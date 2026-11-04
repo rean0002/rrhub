@@ -1,0 +1,2 @@
+### Tjek at appen kører (kræver ikke login)
+GET http://localhost:8082/api/health

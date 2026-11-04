@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Opret en .env-fil, se .env.example}
+      POSTGRES_USER: ${POSTGRES_USER:?Opret en .env-fil, se .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Opret en .env-fil, se .env.example}
+    ports:
+      # 5434 på din Mac, så den kan køre ved siden af billetsystem (5433) og en anden Postgres (5432)
+      - "5434:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Køres kun første gang, når databasen er tom
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      # Opdigtede testdata, kun lokalt
+      - ./database/seed-dev.sql:/docker-entrypoint-initdb.d/02-seed-dev.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Login via Clerk og husstandens medlemmer bruges først fra trin 2
+      CLERK_ISSUER: ${CLERK_ISSUER:-}
+      CLERK_JWKS_URI: ${CLERK_JWKS_URI:-}
+      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-http://localhost:8082}
+      HOUSEHOLD_MEMBERS: ${HOUSEHOLD_MEMBERS:-}
+    ports:
+      - "8082:8082"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

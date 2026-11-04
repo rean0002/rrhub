@@ -1,0 +1,6 @@
+-- =====================================================================
+-- RRhub – opdigtede testdata, kun til lokal udvikling (aldrig i drift).
+-- Køres af docker compose efter schema.sql, første gang databasen er tom.
+-- Tom indtil videre: opdigtede varer og opskrifter kommer i senere trin.
+-- Ingen rigtige navne, opskrifter eller persondata her.
+-- =====================================================================

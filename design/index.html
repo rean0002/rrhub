@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madplan · skitser v1</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { padding-left: 0 !important; }
+  .wrap { max-width: 1680px; margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }
+  .intro { max-width: 62ch; }
+  .intro h1 { font-size: 2.25rem; }
+  .intro p { margin-top: var(--s-3); color: var(--muted); }
+
+  .screens { display: grid; gap: var(--s-6); margin-top: var(--s-6); grid-template-columns: 1fr; }
+  @media (min-width: 820px) { .screens { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); } }
+
+  .screen h2 { font-size: var(--fs-md); }
+  .screen h2 a { color: var(--ink); }
+  .screen .desc { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--s-1); min-height: 2.6em; }
+
+  .phone { display: none; margin-top: var(--s-3); width: 380px; padding: 10px; border-radius: 34px; background: var(--ink); }
+  .phone iframe { display: block; width: 360px; height: 760px; border: 0; border-radius: 26px; background: var(--bg); }
+  @media (min-width: 820px) { .phone { display: block; } }
+
+  .open-link { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; }
+
+  .states { margin-top: var(--s-3); font-size: var(--fs-sm); }
+  .states summary { cursor: pointer; min-height: var(--target); display: flex; align-items: center; font-weight: 600; color: var(--primary-text); }
+  .states ul { padding-left: 1.1em; display: grid; gap: var(--s-1); color: var(--ink); max-width: 380px; }
+
+  .tokens { margin-top: var(--s-7); max-width: 900px; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s-3); margin-top: var(--s-3); list-style: none; }
+  .swatches li { font-size: var(--fs-sm); }
+  .swatches .chip { height: 56px; border-radius: var(--r-sm); border: 1px solid var(--line); margin-bottom: var(--s-1); }
+  .swatches code { color: var(--muted); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="intro">
+    <p class="eyebrow" style="font-size:var(--fs-sm);font-weight:600;color:var(--muted)">RRhub · Madplan · version 1</p>
+    <h1>Skitser til mobil</h1>
+    <p>Statiske mockups af de tre vigtigste skærme, vist i 360 px telefonrammer. Klik ind på hver for at se den i fuld størrelse – siderne fungerer også på computer, hvor bundmenuen bliver til en sidemenu. Mørk tilstand følger systemets indstilling.</p>
+  </header>
+
+  <div class="screens">
+    <section class="screen">
+      <h2><a href="ugeplan.html">Ugeplan</a></h2>
+      <p class="desc">Hjemme/ude, personer og én aftensret pr. dag. Torsdag er tom, tirsdag er rester.</p>
+      <div class="phone"><iframe src="ugeplan.html" title="Ugeplan" loading="lazy"></iframe></div>
+      <a class="open-link" href="ugeplan.html">Åbn ugeplan</a>
+      <details class="states"><summary>Tilstande</summary><ul>
+        <li><b>Tom uge:</b> alle dage "Hjemme" med "Vælg ret"; knappen hedder stadig "Lav indkøbsliste" men er slået fra med hint "Vælg mindst én ret først".</li>
+        <li><b>Indlæser:</b> dagrækker vises som grå pladsholdere i fuld højde (ingen spinner).</li>
+        <li><b>Fejl ved gem:</b> rækken beholder valget, og en toast siger "Kunne ikke gemme. Prøver igen …" med "Prøv nu".</li>
+        <li><b>Ude:</b> dagen foldes sammen til én linje; ret og personer gemmes, hvis man skifter tilbage.</li>
+        <li><b>Rester:</b> kildedagens portioner lægges sammen ("Laves til 4 · 2 i dag og 2 til tirsdag").</li>
+      </ul></details>
+    </section>
+
+    <section class="screen">
+      <h2><a href="ugeplan.html#vaelg-ret">Vælg ret (bottom sheet)</a></h2>
+      <p class="desc">Søgning øverst, favoritter først, så rester og alle retter A–Å.</p>
+      <div class="phone"><iframe src="ugeplan.html#vaelg-ret" title="Vælg ret" loading="lazy"></iframe></div>
+      <a class="open-link" href="ugeplan.html#vaelg-ret">Åbn arket</a>
+      <details class="states"><summary>Tilstande</summary><ul>
+        <li><b>Søgning:</b> filtrerer alle sektioner samtidig; overskrifter uden hits skjules.</li>
+        <li><b>Intet fundet:</b> "Ingen retter matcher 'xyz'." + knap "Opret 'xyz' som ny opskrift".</li>
+        <li><b>Ingen opskrifter endnu:</b> "Du har ingen opskrifter endnu." + "Ny opskrift".</li>
+        <li><b>Rester:</b> vises kun hvis en tidligere dag i ugen har en ret.</li>
+        <li>Luk med kryds, tryk på baggrunden eller Escape; fokus vender tilbage til dagens felt.</li>
+      </ul></details>
+    </section>
+
+    <section class="screen">
+      <h2><a href="opskrift.html">Opskrift</a></h2>
+      <p class="desc">Portioner skaleres direkte; basisvarer nedtonet; kilde-link og favorit.</p>
+      <div class="phone"><iframe src="opskrift.html" title="Opskrift" loading="lazy"></iframe></div>
+      <a class="open-link" href="opskrift.html">Åbn opskrift</a>
+      <details class="states"><summary>Tilstande</summary><ul>
+        <li><b>Skaleret:</b> ændrede mængder i grøn + linjen "Regnet om fra 4 til 2 portioner. Vis original".</li>
+        <li><b>Ingen kilde:</b> link-linjen udelades helt.</li>
+        <li><b>Favorit:</b> hjertet skifter mellem fyldt (paprika) og omrids; aria-pressed.</li>
+      </ul></details>
+    </section>
+
+    <section class="screen">
+      <h2><a href="opskrift.html#rediger">Rediger opskrift</a></h2>
+      <p class="desc">Ingredienser som fri tekst, én pr. linje, med appens tolkning lige under.</p>
+      <div class="phone"><iframe src="opskrift.html#rediger" title="Rediger opskrift" loading="lazy"></iframe></div>
+      <a class="open-link" href="opskrift.html#rediger">Åbn redigering</a>
+      <details class="states"><summary>Tilstande</summary><ul>
+        <li><b>Tolkning:</b> opdateres ca. 400 ms efter man holder op med at skrive.</li>
+        <li><b>Ukendt vare:</b> paprika-boks med "Vælg vare" / "Opret …". Blokerer ikke Gem.</li>
+        <li><b>Mangler navn:</b> ved Gem: "Giv opskriften et navn." under feltet, fokus flyttes dertil.</li>
+        <li><b>Ugyldigt link:</b> "Linket skal starte med https://".</li>
+        <li><b>Gemmer:</b> "Gem" bliver til "Gemmer …" og er slået fra.</li>
+        <li><b>Slet:</b> bekræftelse "Slet opskriften? Den fjernes også fra ugeplaner."</li>
+      </ul></details>
+    </section>
+
+    <section class="screen">
+      <h2><a href="indkoebsliste.html">Indkøbsliste</a></h2>
+      <p class="desc">Netto-afdelinger, "Har vi" og "Købt", klarede nederst, synk-indikator øverst.</p>
+      <div class="phone"><iframe src="indkoebsliste.html" title="Indkøbsliste" loading="lazy"></iframe></div>
+      <a class="open-link" href="indkoebsliste.html">Åbn indkøbsliste</a>
+      <details class="states"><summary>Tilstande</summary><ul>
+        <li><b>Synk:</b> grøn prik + "Opdateret nu". Efter 30 sek. uden svar: grå prik "Sidst opdateret 14:32". Uden net: "Ingen forbindelse – flueben kan ikke gemmes lige nu." Knapperne er slået fra, til forbindelsen er tilbage. (Afkrydsning uden net kommer senere.)</li>
+        <li><b>Den anden krydser af:</b> rækken glider ned i "Klaret" med "Købt af B".</li>
+        <li><b>Samtidig ændring:</b> seneste tryk vinder pr. vare; ingen dialog.</li>
+        <li><b>Ingen liste:</b> "Der er ingen indkøbsliste for uge 46 endnu." + "Gå til ugeplan".</li>
+        <li><b>Alt klaret:</b> "Alt er klaret. God fornøjelse med maden."</li>
+        <li><b>Fortryd:</b> toast i 5 sek. efter hvert flueben.</li>
+      </ul></details>
+    </section>
+  </div>
+
+  <section class="tokens" aria-labelledby="tok">
+    <h2 id="tok">Farver</h2>
+    <ul class="swatches">
+      <li><div class="chip" style="background:var(--bg)"></div>Papir <code>--bg</code></li>
+      <li><div class="chip" style="background:var(--surface)"></div>Flade <code>--surface</code></li>
+      <li><div class="chip" style="background:var(--ink)"></div>Blæk <code>--ink</code></li>
+      <li><div class="chip" style="background:var(--muted)"></div>Dæmpet <code>--muted</code></li>
+      <li><div class="chip" style="background:var(--primary)"></div>Rosmarin <code>--primary</code></li>
+      <li><div class="chip" style="background:var(--primary-soft)"></div>Rosmarin lys <code>--primary-soft</code></li>
+      <li><div class="chip" style="background:var(--accent)"></div>Paprika <code>--accent</code></li>
+      <li><div class="chip" style="background:var(--have)"></div>Har vi <code>--have</code></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

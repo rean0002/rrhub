@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Indkøbsliste · Madplan</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .sync { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+  .sync .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  .sync .avatars { display: inline-flex; }
+  .sync .avatars .avatar + .avatar { margin-left: -8px; }
+
+  .progress { margin: var(--s-2) 0 var(--s-4); }
+  .progress p { display: flex; justify-content: space-between; font-size: var(--fs-sm); color: var(--muted); }
+  .progress p strong { color: var(--ink); }
+  .bar { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: var(--s-2); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 31%; background: var(--primary); border-radius: inherit; }
+
+  .add { display: grid; grid-template-columns: 1fr auto; gap: var(--s-2); align-items: end; margin-bottom: var(--s-2); }
+  .add .field { grid-column: 1 / -1; display: contents; }
+  .add label { grid-column: 1 / -1; font-weight: 600; }
+
+  .dept { margin-top: var(--s-5); }
+  .dept h2 { font-family: var(--font-body); font-size: var(--fs-sm); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
+
+  .items { list-style: none; }
+  .item { display: flex; align-items: center; gap: var(--s-2); min-height: 64px; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+  .item .grow { flex: 1; min-width: 0; padding-right: var(--s-1); }
+  .item .name { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+  .item .qty { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .item .meta { display: block; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .have-btn {
+    min-height: var(--target); min-width: 72px;
+    padding: 0 var(--s-3);
+    border: 1px solid var(--line); border-radius: var(--r-pill);
+    background: var(--surface); color: var(--have);
+    font-weight: 600; font-size: var(--fs-sm); cursor: pointer;
+  }
+  .buy-btn {
+    display: grid; place-items: center;
+    width: 48px; height: 48px;
+    border: 2px solid var(--primary); border-radius: 50%;
+    background: var(--surface); color: transparent; cursor: pointer;
+  }
+  .buy-btn:hover { background: var(--primary-soft); color: var(--primary); }
+
+  /* Klaret */
+  .done-section { margin-top: var(--s-6); }
+  .done-section summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--target); cursor: pointer; list-style: none; font-weight: 700; font-size: var(--fs-sm); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .done-section summary::-webkit-details-marker { display: none; }
+  .done-section summary .chev { transition: transform .15s; }
+  .done-section[open] summary .chev { transform: rotate(180deg); }
+  .item.is-done .name { color: var(--muted); font-weight: 400; }
+  .item.is-bought .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+  .item.is-done .buy-btn { background: var(--primary); color: var(--on-primary); }
+  .item.is-have .have-btn { background: var(--have-soft); border-color: transparent; }
+  .item.is-have .buy-btn { border-color: var(--line); }
+
+  .empty-hint { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--s-2); }
+</style>
+</head>
+<body>
+
+<main class="app">
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Uge 46 · 4 retter</p>
+      <h1>Indkøb</h1>
+    </div>
+    <p class="sync" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <span>Opdateret nu</span>
+      <span class="avatars"><span class="avatar">A</span><span class="avatar b" title="B er også på listen">B</span></span>
+      <span class="sr-only">A og B er på listen</span>
+    </p>
+  </header>
+
+  <div class="progress">
+    <p><span><strong>11</strong> tilbage</span><span>5 klaret</span></p>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="16" aria-valuenow="5" aria-label="Klaret"><span></span></div>
+  </div>
+
+  <form class="add" onsubmit="return false">
+    <label for="ny">Tilføj vare</label>
+    <input class="input" id="ny" placeholder="Fx 1 pk toiletpapir" autocomplete="off" enterkeyhint="done">
+    <button class="btn btn-primary" type="submit" style="min-height:48px">Tilføj</button>
+  </form>
+  <p class="empty-hint">Tryk på cirklen, når varen er i kurven. <b>Har vi</b> flytter den ned uden at købe den.</p>
+
+  <section class="dept" aria-labelledby="g1">
+    <h2 id="g1">Frugt &amp; grønt <span>4</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Kartofler, små <span class="qty">· 800 g</span></span><span class="meta">Laks</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: kartofler">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item">
+        <span class="grow"><span class="name">Løg <span class="qty">· 3 stk</span></span><span class="meta">Kyllingegryde, tacos</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: løg">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item">
+        <span class="grow"><span class="name">Citron <span class="qty">· 1 stk</span></span><span class="meta">Laks</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: citron">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item">
+        <span class="grow"><span class="name">Dild <span class="qty">· 1 bdt</span></span><span class="meta">Laks</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: dild">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <section class="dept" aria-labelledby="g2">
+    <h2 id="g2">Brød <span>1</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Tortillas <span class="qty">· 1 pk</span></span><span class="meta">Tacos</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: tortillas">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <section class="dept" aria-labelledby="g3">
+    <h2 id="g3">Kød &amp; fisk <span>2</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Kyllingelår <span class="qty">· 800 g</span></span><span class="meta">Kyllingegryde (også rester tirsdag)</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: kyllingelår">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item">
+        <span class="grow"><span class="name">Laksefilet <span class="qty">· 300 g</span></span><span class="meta">Laks</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: laksefilet">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <section class="dept" aria-labelledby="g4">
+    <h2 id="g4">Mejeri <span>1</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Revet ost <span class="qty">· 1 pose</span></span><span class="meta">Tacos</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: revet ost">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <section class="dept" aria-labelledby="g5">
+    <h2 id="g5">Kolonial <span>2</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Kikærter <span class="qty">· 2 dåser</span></span><span class="meta">Kyllingegryde</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: kikærter">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item">
+        <span class="grow"><span class="name">Sumak <span class="qty">· 1 knsp</span></span><span class="meta">Fri tekst · Laks</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: sumak">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <section class="dept" aria-labelledby="g7">
+    <h2 id="g7">Husholdning <span>1</span></h2>
+    <ul class="items">
+      <li class="item">
+        <span class="grow"><span class="name">Opvasketabs</span><span class="meta">Tilføjet af B</span></span>
+        <button class="have-btn" type="button" aria-pressed="false">Har vi</button>
+        <button class="buy-btn" type="button" aria-pressed="false" aria-label="Købt: opvasketabs">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+    </ul>
+  </section>
+
+  <details class="done-section" open>
+    <summary>Klaret · 5
+      <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <ul class="items">
+      <li class="item is-done is-bought">
+        <span class="grow"><span class="name">Madlavningsfløde 13% <span class="qty">· 2 dl</span></span><span class="meta">Købt af A · lige nu</span></span>
+        <button class="buy-btn" type="button" aria-pressed="true" aria-label="Købt: fløde. Tryk for at fortryde">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item is-done is-bought">
+        <span class="grow"><span class="name">Tomater, hakkede <span class="qty">· 2 dåser</span></span><span class="meta">Købt af B</span></span>
+        <button class="buy-btn" type="button" aria-pressed="true" aria-label="Købt: hakkede tomater. Tryk for at fortryde">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
+      </li>
+      <li class="item is-done is-have">
+        <span class="grow"><span class="name">Sorte bønner <span class="qty">· 2 dåser</span></span><span class="meta">Har vi · markeret af A</span></span>
+        <button class="have-btn" type="button" aria-pressed="true" aria-label="Har vi: sorte bønner. Tryk for at fortryde">Har vi</button>
+      </li>
+      <li class="item is-done is-have">
+        <span class="grow"><span class="name">Ris <span class="qty">· 400 g</span></span><span class="meta">Har vi · markeret af A</span></span>
+        <button class="have-btn" type="button" aria-pressed="true" aria-label="Har vi: ris. Tryk for at fortryde">Har vi</button>
+      </li>
+      <li class="item is-done is-have">
+        <span class="grow"><span class="name">Spidskommen</span><span class="meta">Har vi · markeret af A</span></span>
+        <button class="have-btn" type="button" aria-pressed="true" aria-label="Har vi: spidskommen. Tryk for at fortryde">Har vi</button>
+      </li>
+    </ul>
+  </details>
+
+  <p class="note-v2">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="margin-top:2px"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+    Priser og ugebudget kommer i version 2.
+  </p>
+</main>
+
+<div class="toast" role="status">
+  <span>Fløde er købt</span>
+  <a href="#">Fortryd</a>
+</div>
+
+<nav class="nav" aria-label="Madplan">
+  <ul>
+    <li><a href="ugeplan.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      Ugeplan</a></li>
+    <li><a href="opskrift.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>
+      Opskrifter</a></li>
+    <li><a href="indkoebsliste.html" aria-current="page">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      Indkøb</a></li>
+  </ul>
+</nav>
+</body>
+</html>

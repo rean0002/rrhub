@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Opskrift · Madplan</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .toolbar { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) 0; margin-left: calc(-1 * var(--s-2)); }
+  .toolbar .back { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--target); padding: 0 var(--s-2); color: var(--ink); text-decoration: none; font-weight: 600; }
+  .toolbar .right { display: flex; gap: var(--s-1); }
+  .fav[aria-pressed="true"] { color: var(--accent); }
+
+  .title { font-size: 2rem; margin-top: var(--s-2); text-wrap: balance; }
+  .source { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--target); margin-top: var(--s-2); font-weight: 600; }
+  .source .domain { color: var(--muted); font-weight: 400; }
+
+  .portions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-5); padding: var(--s-3) 0; border-block: 1px solid var(--line); }
+  .scaled { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--s-2); }
+  .scaled a { font-weight: 600; }
+
+  .ingredients { list-style: none; margin-top: var(--s-3); }
+  .ingredients li { display: grid; grid-template-columns: 6.5rem 1fr; gap: var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+  .ingredients .qty { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+  .ingredients .is-scaled .qty { color: var(--primary-text); }
+  .ingredients .is-basic { color: var(--muted); }
+  .ingredients .is-basic .qty { font-weight: 400; }
+
+  .steps { list-style: none; counter-reset: step; margin-top: var(--s-3); max-width: 65ch; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 2rem 1fr; gap: var(--s-3); padding: var(--s-3) 0; }
+  .steps li::before { content: counter(step); font-family: var(--font-display); font-weight: 700; font-size: var(--fs-lg); color: var(--primary-text); line-height: 1.1; }
+
+  h2.sec { margin-top: var(--s-6); }
+
+  @media (min-width: 720px) {
+    .recipe-cols { display: grid; grid-template-columns: 1fr; }
+  }
+
+  /* Redigering: fuld skærm, åbnes med #rediger */
+  .editor { position: fixed; inset: 0; z-index: 50; display: none; background: var(--bg); overflow-y: auto; }
+  .editor:target { display: block; }
+  .editor-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-2); background: var(--bg); border-bottom: 1px solid var(--line); }
+  .editor-bar h1 { font-size: var(--fs-md); }
+  .editor .app { padding-top: var(--s-4); padding-bottom: var(--s-7); }
+  @media (min-width: 960px) { .editor { left: 0; } .editor .app { margin: 0 auto; } }
+  .form { display: grid; gap: var(--s-5); }
+
+  .parsed { list-style: none; margin-top: var(--s-2); border-top: 1px solid var(--line); }
+  .parsed li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+  .parsed .q { flex: none; width: 4.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .parsed .grow { flex: 1; min-width: 0; }
+  .parsed .item { font-weight: 600; }
+  .parsed .dept { font-size: var(--fs-sm); color: var(--muted); }
+  .parsed .ok { color: var(--primary); flex: none; margin-top: 2px; }
+
+  .parsed li.is-unmatched { display: block; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-md); padding: var(--s-3); margin: var(--s-2) 0; }
+  .parsed li.is-unmatched .head { display: flex; gap: var(--s-2); align-items: flex-start; color: var(--accent); font-weight: 700; }
+  .parsed li.is-unmatched .raw { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9375rem; color: var(--ink); background: var(--surface); padding: 2px 6px; border-radius: 4px; }
+  .parsed li.is-unmatched p { margin-top: var(--s-1); color: var(--ink); }
+  .parsed li.is-unmatched .actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .parsed-sum { font-size: var(--fs-sm); color: var(--muted); margin-top: var(--s-3); }
+  .parsed-sum strong { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<main class="app">
+  <div class="toolbar">
+    <a class="back" href="#">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      Opskrifter
+    </a>
+    <div class="right">
+      <button class="icon-btn fav" type="button" aria-pressed="true" aria-label="Favorit">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.2 1.8-2 3.3-3.2 5.4-3.2 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21Z"/></svg>
+      </button>
+      <a class="btn btn-quiet" href="#rediger">Rediger</a>
+    </div>
+  </div>
+
+  <h1 class="title">Ovnbagt laks med citron og dild</h1>
+  <a class="source" href="#">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+    Se kilden <span class="domain">tiktok.com</span>
+  </a>
+
+  <div class="portions">
+    <span class="label" id="port">Portioner</span>
+    <div class="stepper" role="group" aria-labelledby="port">
+      <button type="button" aria-label="Færre portioner">−</button>
+      <output>2</output>
+      <button type="button" aria-label="Flere portioner">+</button>
+    </div>
+  </div>
+  <p class="scaled" aria-live="polite">Regnet om fra 4 til 2 portioner. <a href="#">Vis original</a></p>
+
+  <h2 class="sec">Ingredienser</h2>
+  <ul class="ingredients">
+    <li class="is-scaled"><span class="qty">300 g</span><span>laksefilet</span></li>
+    <li class="is-scaled"><span class="qty">400 g</span><span>små kartofler</span></li>
+    <li class="is-scaled"><span class="qty">1 dl</span><span>madlavningsfløde 13%</span></li>
+    <li class="is-scaled"><span class="qty">½ stk</span><span>citron</span></li>
+    <li class="is-scaled"><span class="qty">½ bdt</span><span>dild</span></li>
+    <li class="is-basic"><span class="qty">1 spsk</span><span>olivenolie · basisvare</span></li>
+    <li class="is-basic"><span class="qty"></span><span>salt og peber · basisvare</span></li>
+  </ul>
+
+  <h2 class="sec">Fremgangsmåde</h2>
+  <ol class="steps">
+    <li>Tænd ovnen på 200 °C. Halvér kartoflerne og vend dem med olie, salt og peber.</li>
+    <li>Bag kartoflerne i 15 minutter.</li>
+    <li>Læg laksen i fadet, hæld fløden over og riv citronskal ud over.</li>
+    <li>Bag 12–15 minutter, til laksen lige akkurat er gennemstegt. Drys med dild.</li>
+  </ol>
+
+  <p class="note-v2">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="margin-top:2px"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+    Kogetilstand med store trin, én ad gangen, kommer i version 2.
+  </p>
+</main>
+
+<div class="action-bar">
+  <div><a class="btn btn-primary btn-block" href="ugeplan.html">Sæt på ugeplanen</a></div>
+</div>
+
+<!-- Redigering -->
+<section class="editor" id="rediger" aria-labelledby="ed-title">
+  <div class="editor-bar">
+    <a class="btn btn-quiet" href="#">Annullér</a>
+    <h1 id="ed-title">Rediger opskrift</h1>
+    <a class="btn btn-primary" href="#">Gem</a>
+  </div>
+
+  <div class="app">
+    <form class="form" onsubmit="return false">
+      <div class="field">
+        <label for="navn">Navn</label>
+        <input class="input" id="navn" value="Ovnbagt laks med citron og dild">
+      </div>
+
+      <div class="field">
+        <span class="label" id="ed-port">Portioner i opskriften</span>
+        <div class="stepper" role="group" aria-labelledby="ed-port" style="justify-self:start">
+          <button type="button" aria-label="Færre portioner">−</button>
+          <output>4</output>
+          <button type="button" aria-label="Flere portioner">+</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="kilde">Link til kilden <span style="font-weight:400;color:var(--muted)">(valgfri)</span></label>
+        <input class="input" id="kilde" type="url" inputmode="url" placeholder="https://" value="https://www.tiktok.com/…">
+        <span class="help">TikTok, Instagram eller en hjemmeside.</span>
+      </div>
+
+      <div class="field">
+        <label for="ingr">Ingredienser</label>
+        <span class="help" id="ingr-help">Én pr. linje: mængde, enhed, vare. Fx <b>2 dl fløde</b>.</span>
+        <textarea class="textarea" id="ingr" aria-describedby="ingr-help" spellcheck="false" style="min-height:290px">600 g laksefilet
+800 g små kartofler
+2 dl fløde
+1 citron
+1 bdt dild
+1 knsp sumak
+2 spsk olivenolie
+salt og peber</textarea>
+      </div>
+
+      <section aria-labelledby="tolk">
+        <h2 id="tolk" style="font-size:var(--fs-md)">Sådan læser appen det</h2>
+        <ul class="parsed" aria-live="polite">
+          <li><span class="q">600 g</span><span class="grow"><span class="item">Laksefilet</span><br><span class="dept">Kød &amp; fisk</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+          <li><span class="q">800 g</span><span class="grow"><span class="item">Kartofler, små</span><br><span class="dept">Frugt &amp; grønt</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+          <li><span class="q">2 dl</span><span class="grow"><span class="item">Madlavningsfløde 13%</span><br><span class="dept">Mejeri · <a href="#">skift vare</a></span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+          <li><span class="q">1 stk</span><span class="grow"><span class="item">Citron</span><br><span class="dept">Frugt &amp; grønt</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+          <li><span class="q">1 bdt</span><span class="grow"><span class="item">Dild</span><br><span class="dept">Frugt &amp; grønt</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+
+          <li class="is-unmatched">
+            <div class="head">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
+              <span>Kender ikke varen</span>
+            </div>
+            <p><span class="raw">1 knsp sumak</span></p>
+            <p>Vi har ingen vare, der hedder "sumak". Vælg en, der ligner, eller opret den.</p>
+            <div class="actions">
+              <a class="btn" href="#">Vælg vare</a>
+              <a class="btn" href="#">Opret "sumak"</a>
+            </div>
+          </li>
+
+          <li><span class="q">2 spsk</span><span class="grow"><span class="item">Olivenolie</span><br><span class="dept">Basisvare · ikke på listen</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+          <li><span class="q" style="color:var(--muted);font-weight:400">–<span class="sr-only">ingen mængde</span></span><span class="grow"><span class="item">Salt, peber</span><br><span class="dept">Basisvarer · ikke på listen</span></span>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Koblet"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></li>
+        </ul>
+        <p class="parsed-sum">8 linjer, <strong>1 skal tjekkes</strong>. Du kan godt gemme nu – så kommer linjen på indkøbslisten som fri tekst under Kolonial.</p>
+      </section>
+
+      <div class="field">
+        <label for="trin">Fremgangsmåde</label>
+        <span class="help" id="trin-help">Ét trin pr. linje.</span>
+        <textarea class="textarea" id="trin" aria-describedby="trin-help" style="min-height:160px">Tænd ovnen på 200 °C. Halvér kartoflerne og vend dem med olie, salt og peber.
+Bag kartoflerne i 15 minutter.
+Læg laksen i fadet, hæld fløden over og riv citronskal ud over.
+Bag 12–15 minutter, til laksen lige akkurat er gennemstegt. Drys med dild.</textarea>
+      </div>
+
+      <label style="display:flex;align-items:center;gap:var(--s-3);min-height:var(--target);font-weight:600">
+        <input type="checkbox" checked style="width:22px;height:22px;accent-color:var(--primary)"> Favorit
+      </label>
+
+      <a class="btn btn-quiet" href="#" style="justify-self:start;color:var(--accent)">Slet opskrift</a>
+    </form>
+  </div>
+</section>
+
+<nav class="nav" aria-label="Madplan">
+  <ul>
+    <li><a href="ugeplan.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      Ugeplan</a></li>
+    <li><a href="opskrift.html" aria-current="page">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>
+      Opskrifter</a></li>
+    <li><a href="indkoebsliste.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      Indkøb</a></li>
+  </ul>
+</nav>
+</body>
+</html>

@@ -1,0 +1,69 @@
+/* Retning C · Retterne
+ * To lag: øverst en smal ugestribe med syv dage (status på ét blik),
+ * nedenunder ugens retter, ikke ugens dage. En ret, der også giver rester,
+ * står én gang ("mandag · rester tirsdag"), så listen er kortere end ugen
+ * og billederne kan være større. Ude-dage findes kun i striben.
+ */
+:root { --serif: "Instrument Serif", Georgia, serif; }
+.wk h1 { font-size: 2.5rem; }
+
+/* Ugestriben */
+.strip { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.strip a {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  min-height: 72px; padding: var(--s-2) 0;
+  border-radius: var(--r-sm);
+}
+.strip a:hover { background: var(--surface-2); }
+.strip .dl { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.strip .dn { font-family: var(--serif); font-size: var(--fs-lg); line-height: 1; }
+.dot { width: 22px; height: 22px; border-radius: 50%; background: var(--tone); overflow: hidden; display: grid; place-items: center; margin-top: 2px; }
+.dot img { width: 100%; height: 100%; object-fit: cover; }
+.dot.small { width: 14px; height: 14px; margin: 6px 0 2px; } /* rester: samme ret, mindre */
+.dot.out { background: none; width: auto; font-size: var(--fs-xs); color: var(--ink-soft); font-style: italic; font-family: var(--serif); font-size: var(--fs-md); }
+.dot.empty { background: none; box-shadow: inset 0 0 0 1.5px var(--peach-ink); }
+.dot.empty svg { width: 10px; height: 10px; stroke: var(--peach-ink); stroke-width: 2.2; fill: none; stroke-linecap: round; }
+.strip .is-out .dl, .strip .is-out .dn { color: var(--ink-soft); }
+
+/* Ugens retter */
+.label.first { margin-top: var(--s-4); }
+.dishes li + li { margin-top: var(--s-2); }
+.dish { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s-4); min-height: 72px; }
+.sq { position: relative; width: 72px; height: 72px; border-radius: var(--r-md); overflow: hidden; background: var(--tone); }
+.sq img { width: 100%; height: 100%; object-fit: cover; }
+/* Uden billede: et kalenderblad i rettens farve */
+.sq .leaf { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px; }
+.sq .leaf b { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.sq .leaf i { font-family: var(--serif); font-style: normal; font-size: 2.25rem; line-height: .9; }
+.sq img + .leaf { display: none; }
+.no-img .sq .ph:not(.keep) + .leaf { display: flex; }
+
+.nm { font-family: var(--serif); font-size: 1.375rem; line-height: 1.1; display: block; }
+.when { display: block; margin-top: 4px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.when strong { color: var(--ink); font-weight: 500; }
+
+.missing {
+  display: flex; align-items: center; min-height: 52px;
+  padding: 0 0 0 18px; color: var(--peach-ink); font-weight: 600;
+}
+.missing .plus { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--peach-ink); display: grid; place-items: center; flex: none; margin-right: 16px; }
+.missing .plus svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; }
+.missing span.t { flex: 1; }
+
+/* ---------- Ret-vælger ---------- */
+.favgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+.fg { display: flex; flex-direction: column; align-self: start; text-align: left; }
+.fg .pic { display: block; position: relative; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden; background: var(--tone); }
+.fg .pic img { width: 100%; height: 100%; object-fit: cover; }
+.fg .n { display: block; margin-top: 6px; font-family: var(--serif); font-size: var(--fs-md); line-height: 1.15; }
+.list li { border-bottom: 1px solid var(--line); }
+.list button { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; text-align: left; }
+.list .s { position: relative; width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--tone); overflow: hidden; }
+.list .s img { width: 100%; height: 100%; object-fit: cover; }
+.list .n { font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.15; }
+.fg .ini, .list .s .ini { position: absolute; left: 10px; bottom: 2px; font-family: var(--serif); font-size: 3.5rem; line-height: 1; color: var(--ink-on-tone); }
+.fg .pic img + .ini { display: none; }
+.no-img .fg .pic .ph:not(.keep) + .ini { display: block; }
+.list .s .ini { left: 7px; bottom: 0; font-size: 2rem; }
+.list .s img + .ini { display: none; }
+.no-img .list .s .ph:not(.keep) + .ini { display: block; }

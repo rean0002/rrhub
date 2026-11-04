@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>B · Tavlen · Ugeplan</title>
+<!-- Kun i mockup: i produktion selvhostes Fraunces (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..500,0..100,0..1;1,9..144,300..400,0..100,0..1&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="b.css">
+<script src="mock.js"></script>
+</head>
+<body>
+
+<main class="app">
+  <header class="wk">
+    <div>
+      <p class="wk-dates num">9.–15. november</p>
+      <h1>Uge 46</h1>
+    </div>
+    <div class="wk-nav">
+      <button class="icon-btn" aria-label="Forrige uge"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="icon-btn" aria-label="Næste uge"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <!-- Personer vises kun, når de afviger fra husstandens standard (2) -->
+  <div class="board" role="list" aria-label="Aftensmad i uge 46">
+    <a class="tile t2" href="#" data-open><img class="ph" src="https://images.unsplash.com/photo-1574894709920-11b28e7367e3?w=400&h=300&q=70&fit=crop" alt=""><span class="tile-text"><span class="tag">Man <span class="num">9</span></span><span class="nm">Lasagne, <span class="add">4 pers.</span></span></span></a>
+    <a class="tile t2 flat" href="#" data-open><span class="tile-text"><span class="tag">Tir <span class="num">10</span></span><span class="nm">Rester fra mandag</span><span class="sub">Lasagne</span></span></a>
+    <a class="tile t5" href="#" data-open><img class="ph keep" src="https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=400&h=300&q=70&fit=crop" alt=""><span class="tile-text"><span class="tag">Ons <span class="num">11</span></span><span class="nm">Ovnbagt laks med citron</span></span></a>
+    <a class="tile is-empty flat" href="#" data-open><span class="tile-text"><span class="tag">Tor <span class="num">12</span></span><span class="nm"><span class="plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>Vælg ret</span></span></a>
+    <a class="tile is-out flat" href="#" data-open><span class="tile-text"><span class="tag">Fre <span class="num">13</span></span><span class="nm">Ude</span></span></a>
+    <a class="tile t3" href="#" data-open><img class="ph" src="https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?w=400&h=300&q=70&fit=crop" alt=""><span class="tile-text"><span class="tag">Lør <span class="num">14</span></span><span class="nm">Kyllingecurry med ris, <span class="add">4 pers.</span></span></span></a>
+    <a class="tile t4 wide" href="#" data-open><img class="ph" src="https://images.unsplash.com/photo-1476718406336-bb5a9690ee2a?w=400&h=300&q=70&fit=crop" alt=""><span class="tile-text"><span class="tag">Søn <span class="num">15</span></span><span class="nm">Græskarsuppe med ingefær</span></span></a>
+  </div>
+</main>
+
+<footer class="dock">
+  <div class="dock-inner">
+    <a class="btn-primary" href="#">Lav indkøbsliste</a>
+    <nav class="tabbar" aria-label="Hovedmenu">
+      <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Ugeplan</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>Opskrifter</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Indkøb</a>
+    </nav>
+  </div>
+</footer>
+
+<!-- Ret-vælger: åbnes ved tryk på et felt -->
+<div class="scrim" data-close></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+  <div class="sheet-head">
+    <div class="grabber"></div>
+    <div class="sheet-title">
+      <h2 id="sheet-h">Torsdag 12. nov.</h2>
+      <button class="icon-btn" aria-label="Luk" data-close><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="sheet-body">
+    <div class="day-set">
+      <div class="seg" role="group" aria-label="Spiser I hjemme?">
+        <button aria-pressed="true">Hjemme</button><button aria-pressed="false">Ude</button>
+      </div>
+      <div class="stepper" role="group" aria-label="Personer">
+        <button aria-label="Færre personer">−</button><output class="num">2 <span class="add">pers.</span></output><button aria-label="Flere personer">+</button>
+      </div>
+    </div>
+    <button class="leftover-opt">
+      <span><strong>Rester fra onsdag</strong><span>Laksen laves til 4 i stedet for 2</span></span>
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+        <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true">Favoritter</button>
+      <button role="tab" aria-selected="false">Alle retter</button>
+      <button role="tab" aria-selected="false" class="sr-only">Søg</button>
+    </div>
+    <div class="shop">
+      <button class="tile t2"><img class="ph" src="https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?w=400&h=280&q=70&fit=crop" alt=""><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Penne med tomat og basilikum</span><span class="sub">4 pers.</span></span></button>
+      <button class="tile t4 flat"><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Kødboller i tomatsovs</span><span class="sub">4 pers.</span></span></button>
+      <button class="tile t1"><img class="ph" src="https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400&h=280&q=70&fit=crop" alt=""><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Ramen med blødkogt æg</span><span class="sub">2 pers.</span></span></button>
+      <button class="tile t3"><img class="ph" src="https://images.unsplash.com/photo-1574894709920-11b28e7367e3?w=400&h=280&q=70&fit=crop" alt=""><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Lasagne</span><span class="sub">4 pers.</span></span></button>
+      <button class="tile t6 flat"><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Tagliatelle med svampe</span><span class="sub">4 pers.</span></span></button>
+      <button class="tile t5"><img class="ph" src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400&h=280&q=70&fit=crop" alt=""><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span><span class="tile-text"><span class="nm">Buddha bowl med kikærter</span><span class="sub">2 pers.</span></span></button>
+    </div>
+  </div>
+</section>
+</body>
+</html>

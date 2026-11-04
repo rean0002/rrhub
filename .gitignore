@@ -5,3 +5,7 @@ target/
 .DS_Store
 CLAUDE.local.md
 backups/
+
+# Referencebilleder er andres design og deles ikke
+design/references/*
+!design/references/README.md

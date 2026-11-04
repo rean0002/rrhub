@@ -1,0 +1,62 @@
+/* Retning A · Menukortet
+ * Ugen sat som et trykt menukort: dagen i små kapitæler i margenen,
+ * retten i serif, hårfine linjer. Billedet er et lille foto til højre,
+ * og uden billede står menukortet rent typografisk.
+ */
+:root { --serif: "Newsreader", Georgia, serif; }
+
+.menu { border-top: 1px solid var(--ink); }
+.dish-row {
+  display: grid; grid-template-columns: 48px 1fr 52px; align-items: center; gap: var(--s-3);
+  min-height: 70px; padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+  width: 100%; text-align: left;
+}
+.dish-row:hover .name { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.day { display: flex; flex-direction: column; line-height: 1.1; }
+.day .dn { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.day .dd { font-family: var(--serif); font-size: var(--fs-lg); font-weight: 400; margin-top: 2px; }
+.name {
+  font-family: var(--serif); font-size: 1.125rem; font-weight: 450; line-height: 1.2;
+  font-optical-sizing: auto;
+}
+.name .add { font-weight: 300; }
+.meta { display: block; margin-top: 1px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.thumb { width: 52px; height: 52px; border-radius: var(--r-md); object-fit: cover; }
+.thumb-slot { width: 52px; display: grid; place-items: center; }
+.add { white-space: nowrap; }
+
+/* Ude: kort række, alt nedtonet */
+.dish-row.is-out { min-height: 48px; }
+.is-out .day { flex-direction: row; align-items: baseline; gap: 6px; }
+.is-out .dd { font-size: var(--fs-md); margin: 0; }
+.is-out .day, .is-out .name { color: var(--ink-soft); }
+.is-out .name { font-style: italic; font-weight: 300; }
+
+/* Tom dag */
+.is-empty .name { font-family: var(--sans); font-size: var(--fs-md); font-weight: 600; color: var(--peach-ink); }
+.plus { width: 36px; height: 36px; border-radius: 50%; background: var(--peach-soft); display: grid; place-items: center; }
+.plus svg { width: 16px; height: 16px; stroke: var(--peach-ink); stroke-width: 2; fill: none; stroke-linecap: round; }
+
+/* Rester */
+.is-leftover .name { font-style: italic; }
+
+/* Uden billeder: tredje kolonne står tom, og menukortet er rent typografisk.
+   Bredden bevares, så linjerne flugter ens i begge tilstande. */
+
+/* ---------- Ret-vælger ---------- */
+.fav-rail { display: flex; gap: var(--s-3); overflow-x: auto; margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4) var(--s-2); scroll-snap-type: x mandatory; scroll-padding-inline: var(--s-4); scrollbar-width: none; }
+.fav { display: block; flex: none; width: 132px; scroll-snap-align: start; text-align: left; }
+.fav .pic { display: block; position: relative; width: 132px; height: 104px; border-radius: var(--r-md); overflow: hidden; background: var(--tone); }
+.fav .pic img { width: 100%; height: 100%; object-fit: cover; }
+.fav .pic .hb { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
+/* Uden billede: rettens forbogstav i stor, let serif på rettens farveflade */
+.fav .pic .ini { position: absolute; left: 12px; bottom: 4px; font-family: var(--serif); font-style: italic; font-weight: 300; font-size: 64px; line-height: 1; color: var(--ink-on-tone); }
+.fav .pic img + .ini { display: none; }
+.no-img .fav .pic .ph:not(.keep) + .ini { display: block; }
+.fav .n { display: block; margin-top: var(--s-2); font-family: var(--serif); font-size: var(--fs-md); line-height: 1.2; }
+
+.all li { border-bottom: 1px solid var(--line); }
+.all button { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; text-align: left; }
+.all .n { flex: 1; font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.2; }
+.all .letter { width: 16px; flex: none; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .1em; color: var(--ink-soft); }

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ugeplan · tre retninger</title>
+<!-- Kun i mockup: serif-skrifterne hentes fra Google Fonts her. I produktion selvhostes den valgte. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,300..500,0..100&family=Instrument+Serif&family=Newsreader:opsz,wght@6..72,300..500&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  :root { --serif: "Newsreader", Georgia, serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }
+  .intro { max-width: 64ch; }
+  .intro h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; letter-spacing: -.01em; }
+  .intro p { margin-top: var(--s-3); }
+  .note { font-size: var(--fs-sm); color: var(--ink-soft); }
+
+  .dir { margin-top: var(--s-7); padding-top: var(--s-5); border-top: 1px solid var(--ink); }
+  .dir-head { display: grid; gap: var(--s-4) var(--s-6); }
+  @media (min-width: 900px) { .dir-head { grid-template-columns: 1.1fr 1fr; } }
+  .dir h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.05; }
+  .dir h2 .letter { color: var(--ink-soft); font-weight: 300; }
+  .dir .idea { margin-top: var(--s-3); max-width: 58ch; }
+  .dir .meta { margin-top: var(--s-2); font-size: var(--fs-sm); color: var(--ink-soft); }
+  .procon { display: grid; gap: var(--s-4); grid-template-columns: 1fr 1fr; font-size: var(--fs-sm); align-content: start; }
+  @media (max-width: 520px) { .procon { grid-template-columns: 1fr; } }
+  .procon h3 { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: var(--s-2); }
+  .procon li { padding: 6px 0; border-top: 1px solid var(--line); }
+  .open { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; color: var(--peach-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+  .phones {
+    display: flex; gap: var(--s-5); margin: var(--s-5) calc(var(--s-4) * -1) 0; padding: 0 var(--s-4) var(--s-3);
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--s-4);
+  }
+  figure { flex: none; scroll-snap-align: start; }
+  figcaption { font-size: var(--fs-sm); font-weight: 600; margin-bottom: var(--s-2); }
+  figcaption span { font-weight: 400; color: var(--ink-soft); }
+  .phone { width: 362px; border: 1px solid var(--line-strong); border-radius: 30px; overflow: hidden; background: var(--bg); }
+  .phone iframe { display: block; width: 360px; height: 740px; border: 0; }
+  @media (max-width: 400px) {
+    .phone { width: calc(100vw - 32px); }
+    .phone iframe { width: 100%; }
+  }
+
+  .rec { margin-top: var(--s-7); padding: var(--s-5); background: var(--peach-soft); border-radius: var(--r-lg); max-width: 72ch; }
+  .rec h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); }
+  .rec p { margin-top: var(--s-2); }
+
+  .found { margin-top: var(--s-7); display: grid; gap: var(--s-6); }
+  @media (min-width: 900px) { .found { grid-template-columns: 1fr 1fr; } }
+  .found h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); margin-bottom: var(--s-3); }
+  .sw { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--s-3); font-size: var(--fs-sm); }
+  .sw i { display: block; height: 48px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 4px; }
+  .sw code { color: var(--ink-soft); font-size: var(--fs-xs); }
+  .type li { padding: var(--s-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+  .type b { display: block; font-weight: 400; font-size: var(--fs-xl); line-height: 1.2; color: var(--ink); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="intro">
+    <p class="note">RRhub · Madplan · skitser v2</p>
+    <h1>Ugeplanen, tre retninger</h1>
+    <p>Tre forskellige måder at vise ugen på, i samme palet: creme, fersken og serif. Hver retning vises med billeder, uden billeder (kun laksen har et telefonbillede) og med ret-vælgeren åben. Tryk på en dag i en telefon for at åbne vælgeren.</p>
+    <p>Fælles for alle tre: hjemme/ude og personer sættes ved tryk på dagen, ikke pr. række. Der er ingen tællere eller statistik øverst. Ugen er mandag 9.–søndag 15. november med én restedag, én tom dag og én ude-dag.</p>
+    <p class="note">Madfotos er hotlinket fra Unsplash. Serif-skrifterne kommer fra Google Fonts i mockuppen og selvhostes i produktion, ligesom Instrument Sans allerede er i <code>design/fonts</code>.</p>
+  </header>
+
+  <!-- A -->
+  <section class="dir" style="--serif: 'Newsreader', Georgia, serif">
+    <div class="dir-head">
+      <div>
+        <h2><span class="letter">A ·</span> Menukortet</h2>
+        <p class="idea">Ugen sat som et trykt bistro-menukort: dagen i små kapitæler i margenen, retten i serif med antal personer i lys grå, hårfine linjer. Fotoet er et lille kvadrat til højre, og uden billede står kortet rent typografisk, ligesom et rigtigt menukort.</p>
+        <p class="meta">Newsreader + Instrument Sans · personer står altid som grå tilføjelse · vælgeren har favoritter som fotokort og resten som liste</p>
+        <a class="open" href="a.html">Åbn A i fuld skærm</a>
+      </div>
+      <div class="procon">
+        <div><h3>God til</h3><ul><li>Roligst og mest overskueligt; læses oppefra og ned som en uge.</li><li>Ser færdig ud uden et eneste billede.</li><li>Lettest at bygge: én liste, én række-komponent.</li></ul></div>
+        <div><h3>Svag til</h3><ul><li>Billederne er små, så maden er ikke i centrum.</li><li>Kan føles nøgtern, mere »plan« end »lyst«.</li><li>Rester og kildedag hænger kun sammen via tekst.</li></ul></div>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Med billeder</figcaption><div class="phone"><iframe src="a.html" title="A med billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Uden billeder <span>(kun laksen)</span></figcaption><div class="phone"><iframe src="a.html?billeder=nej" title="A uden billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Vælg ret <span>(tryk på torsdag)</span></figcaption><div class="phone"><iframe src="a.html?vaelg" title="A vælg ret" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section class="dir" style="--serif: 'Fraunces', Georgia, serif">
+    <div class="dir-head">
+      <div>
+        <h2><span class="letter">B ·</span> Tavlen</h2>
+        <p class="idea">Ugen som en tavle med syv felter, to og to, og søndag i fuld bredde. Hver ret har sin egen farveflade: med billede fylder fotoet toppen af feltet, uden billede bliver fladen selve forsiden med navnet stort. Rester får samme farve som dagen, de kommer fra.</p>
+        <p class="meta">Fraunces + Instrument Sans · personer vises kun, når de afviger fra standarden (2) · vælgeren er en butik med fotokort i to kolonner</p>
+        <a class="open" href="b.html">Åbn B i fuld skærm</a>
+      </div>
+      <div class="procon">
+        <div><h3>God til</h3><ul><li>Madbillederne er i centrum, og ugen ses som ét billede.</li><li>Uden billeder ligner den et farvekort, ikke en nødløsning.</li><li>Rester og kildedag hører synligt sammen via farven.</li></ul></div>
+        <div><h3>Svag til</h3><ul><li>Lange retnavne skal forkortes til to linjer i felterne.</li><li>Gitteret læses i Z, ikke lige ned, så rækkefølgen er lidt svagere.</li><li>Ude-dage tager lige så meget plads som en ret.</li></ul></div>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Med billeder</figcaption><div class="phone"><iframe src="b.html" title="B med billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Uden billeder <span>(kun laksen)</span></figcaption><div class="phone"><iframe src="b.html?billeder=nej" title="B uden billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Vælg ret <span>(tryk på torsdag)</span></figcaption><div class="phone"><iframe src="b.html?vaelg" title="B vælg ret" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="dir" style="--serif: 'Instrument Serif', Georgia, serif">
+    <div class="dir-head">
+      <div>
+        <h2><span class="letter">C ·</span> Retterne</h2>
+        <p class="idea">To lag: en smal ugestribe med syv dage viser status på ét blik, og under den står ugens retter, ikke ugens dage. Lasagne står én gang som »mandag · rester tirsdag«, så listen bliver kortere og billederne større. Uden billede bliver kvadratet et kalenderblad i rettens farve.</p>
+        <p class="meta">Instrument Serif + Instrument Sans · personer kun ved afvigelse · vælgeren har favoritter i et fotogitter og resten som liste</p>
+        <a class="open" href="c.html">Åbn C i fuld skærm</a>
+      </div>
+      <div class="procon">
+        <div><h3>God til</h3><ul><li>Tænker som kokken: hvad skal vi lave, og hvad giver rester.</li><li>Største billeder pr. ret uden at fylde mere.</li><li>Striben giver et hurtigt overblik over hjemme, ude og tomt.</li></ul></div>
+        <div><h3>Svag til</h3><ul><li>To steder at kigge (stribe og liste) er mere at lære.</li><li>Ude-dage og tomme dage er svagere i listen.</li><li>Striben har små mål (46 px brede), og prikkerne kan være svære at skelne.</li></ul></div>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Med billeder</figcaption><div class="phone"><iframe src="c.html" title="C med billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Uden billeder <span>(kun laksen)</span></figcaption><div class="phone"><iframe src="c.html?billeder=nej" title="C uden billeder" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Vælg ret <span>(tryk på torsdag)</span></figcaption><div class="phone"><iframe src="c.html?vaelg" title="C vælg ret" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <section class="rec">
+    <h2>Anbefaling: B, Tavlen</h2>
+    <p>Det er den eneste, hvor maden både er i centrum med billeder og stadig ser bevidst ud uden. Farvefladen pr. ret bliver rettens identitet i hele appen (opskrift, vælger, liste over retter), og rester kan ses med det samme. Fra A tager vi den stramme typografi og den grå personangivelse, og fra C tager vi formuleringen »rester tirsdag« på kildedagen.</p>
+  </section>
+
+  <section class="found">
+    <div>
+      <h2>Palet</h2>
+      <div class="sw">
+        <div><i style="background:#f6f0e8"></i>Creme<br><code>--bg #f6f0e8</code></div>
+        <div><i style="background:#fffbf6"></i>Ark<br><code>--surface #fffbf6</code></div>
+        <div><i style="background:#2b201a"></i>Blæk<br><code>--ink #2b201a</code></div>
+        <div><i style="background:#766860"></i>Lys grå tekst<br><code>--ink-soft #766860</code></div>
+        <div><i style="background:#f2a27c"></i>Fersken, knap<br><code>--peach #f2a27c</code></div>
+        <div><i style="background:#a4502a"></i>Fersken, tekst<br><code>--peach-ink #a4502a</code></div>
+        <div><i style="background:#f5d5c0"></i>Flade 1 fersken<br><code>#f5d5c0</code></div>
+        <div><i style="background:#f1c9a5"></i>Flade 2 abrikos<br><code>#f1c9a5</code></div>
+        <div><i style="background:#e9dcc7"></i>Flade 3 sand<br><code>#e9dcc7</code></div>
+        <div><i style="background:#ecccc2"></i>Flade 4 rosenler<br><code>#ecccc2</code></div>
+        <div><i style="background:#e6dfd3"></i>Flade 5 havre<br><code>#e6dfd3</code></div>
+        <div><i style="background:#ddd3c6"></i>Flade 6 svampe<br><code>#ddd3c6</code></div>
+      </div>
+      <p class="note" style="margin-top:var(--s-3)">Kontrast: blæk på fersken 8,4:1, lys grå på creme 4,7:1, fersken-tekst på creme 4,9:1, grå tilføjelse på flader min. 5,1:1. Mørk tilstand ligger i tokens.css.</p>
+    </div>
+    <div>
+      <h2>Typografi</h2>
+      <ul class="type">
+        <li><b style="font-family:'Newsreader',serif">Lasagne, <span class="add">4 pers.</span></b>Newsreader · A · rolig bogserif med optisk størrelse</li>
+        <li><b style="font-family:'Fraunces',serif;font-variation-settings:'SOFT' 50">Lasagne, <span class="add">4 pers.</span></b>Fraunces · B · blød og varm, tættest på referencen</li>
+        <li><b style="font-family:'Instrument Serif',serif">Lasagne, <span class="add">4 pers.</span></b>Instrument Serif · C · smal og elegant, kun én vægt</li>
+        <li><b style="font-family:var(--sans);font-size:var(--fs-md);font-weight:600">Lav indkøbsliste</b>Instrument Sans · alle · knapper, dage og hjælpetekst</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

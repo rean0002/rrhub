@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A · Menukortet · Ugeplan</title>
+<!-- Kun i mockup: i produktion selvhostes Newsreader (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="a.css">
+<script src="mock.js"></script>
+</head>
+<body>
+
+<main class="app">
+  <header class="wk">
+    <div>
+      <p class="wk-dates num">9.–15. november</p>
+      <h1>Uge 46</h1>
+    </div>
+    <div class="wk-nav">
+      <button class="icon-btn" aria-label="Forrige uge"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="icon-btn" aria-label="Næste uge"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <ol class="menu" aria-label="Aftensmad i uge 46">
+    <li><a class="dish-row" href="#" data-open>
+      <span class="day"><span class="dn">Man</span><span class="dd num">9</span></span>
+      <span><span class="name">Lasagne, <span class="add">4 pers.</span></span><span class="meta">Også til tirsdag</span></span>
+      <span class="thumb-slot"><img class="thumb ph" src="https://images.unsplash.com/photo-1574894709920-11b28e7367e3?w=200&h=200&q=70&fit=crop" alt=""></span>
+    </a></li>
+    <li><a class="dish-row is-leftover" href="#" data-open>
+      <span class="day"><span class="dn">Tir</span><span class="dd num">10</span></span>
+      <span><span class="name">Rester fra mandag</span><span class="meta">Lasagne</span></span>
+      <span class="thumb-slot"></span>
+    </a></li>
+    <li><a class="dish-row" href="#" data-open>
+      <span class="day"><span class="dn">Ons</span><span class="dd num">11</span></span>
+      <span class="name">Ovnbagt laks med citron, <span class="add">2 pers.</span></span>
+      <span class="thumb-slot"><img class="thumb ph keep" src="https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=200&h=200&q=70&fit=crop" alt=""></span>
+    </a></li>
+    <li><a class="dish-row is-empty" href="#" data-open>
+      <span class="day"><span class="dn">Tor</span><span class="dd num">12</span></span>
+      <span class="name">Vælg ret</span>
+      <span class="thumb-slot"><span class="plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span></span>
+    </a></li>
+    <li><a class="dish-row is-out" href="#" data-open>
+      <span class="day"><span class="dn">Fre</span><span class="dd num">13</span></span>
+      <span class="name">Ude</span>
+      <span class="thumb-slot"></span>
+    </a></li>
+    <li><a class="dish-row" href="#" data-open>
+      <span class="day"><span class="dn">Lør</span><span class="dd num">14</span></span>
+      <span class="name">Kyllingecurry med ris, <span class="add">4 pers.</span></span>
+      <span class="thumb-slot"><img class="thumb ph" src="https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?w=200&h=200&q=70&fit=crop" alt=""></span>
+    </a></li>
+    <li><a class="dish-row" href="#" data-open>
+      <span class="day"><span class="dn">Søn</span><span class="dd num">15</span></span>
+      <span class="name">Græskarsuppe med ingefær, <span class="add">2 pers.</span></span>
+      <span class="thumb-slot"><img class="thumb ph" src="https://images.unsplash.com/photo-1476718406336-bb5a9690ee2a?w=200&h=200&q=70&fit=crop" alt=""></span>
+    </a></li>
+  </ol>
+</main>
+
+<footer class="dock">
+  <div class="dock-inner">
+    <a class="btn-primary" href="#">Lav indkøbsliste</a>
+    <nav class="tabbar" aria-label="Hovedmenu">
+      <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Ugeplan</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>Opskrifter</a>
+      <a href="#"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Indkøb</a>
+    </nav>
+  </div>
+</footer>
+
+<!-- Ret-vælger: åbnes ved tryk på en dag. Dagens indstillinger øverst, retterne under. -->
+<div class="scrim" data-close></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+  <div class="sheet-head">
+    <div class="grabber"></div>
+    <div class="sheet-title">
+      <h2 id="sheet-h">Torsdag 12. nov.</h2>
+      <button class="icon-btn" aria-label="Luk" data-close><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="sheet-body">
+    <div class="day-set">
+      <div class="seg" role="group" aria-label="Spiser I hjemme?">
+        <button aria-pressed="true">Hjemme</button><button aria-pressed="false">Ude</button>
+      </div>
+      <div class="stepper" role="group" aria-label="Personer">
+        <button aria-label="Færre personer">−</button><output class="num">2 <span class="add">pers.</span></output><button aria-label="Flere personer">+</button>
+      </div>
+    </div>
+    <button class="leftover-opt">
+      <span><strong>Rester fra onsdag</strong><span>Laksen laves til 4 i stedet for 2</span></span>
+      <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span class="sr-only">Søg</span><input type="search" placeholder="Søg i jeres retter"></label>
+
+    <p class="label">Favoritter</p>
+    <div class="fav-rail">
+      <button class="fav t2"><span class="pic"><img class="ph" src="https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?w=300&h=240&q=70&fit=crop" alt=""><span class="ini" aria-hidden="true">P</span><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span></span><span class="n">Penne med tomat og basilikum</span></button>
+      <button class="fav t4"><span class="pic"><span class="ini" aria-hidden="true">K</span><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span></span><span class="n">Kødboller i tomatsovs</span></button>
+      <button class="fav t1"><span class="pic"><img class="ph" src="https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=300&h=240&q=70&fit=crop" alt=""><span class="ini" aria-hidden="true">R</span><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span></span><span class="n">Ramen med blødkogt æg</span></button>
+      <button class="fav t3"><span class="pic"><img class="ph" src="https://images.unsplash.com/photo-1574894709920-11b28e7367e3?w=300&h=240&q=70&fit=crop" alt=""><span class="ini" aria-hidden="true">L</span><span class="hb"><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></span></span><span class="n">Lasagne</span></button>
+    </div>
+
+    <p class="label">Alle retter</p>
+    <ul class="all">
+      <li><button><span class="letter">B</span><span class="n">Buddha bowl med kikærter, <span class="add">2 pers.</span></span></button></li>
+      <li><button><span class="letter">G</span><span class="n">Græskarsuppe med ingefær, <span class="add">4 pers.</span></span></button></li>
+      <li><button><span class="letter">K</span><span class="n">Kyllingecurry med ris, <span class="add">4 pers.</span></span></button></li>
+      <li><button><span class="letter"></span><span class="n">Kødboller i tomatsovs, <span class="add">4 pers.</span></span><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></button></li>
+      <li><button><span class="letter">L</span><span class="n">Lasagne, <span class="add">4 pers.</span></span><svg class="heart" viewBox="0 0 24 24" aria-label="Favorit"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg></button></li>
+      <li><button><span class="letter">O</span><span class="n">Ovnbagt laks med citron, <span class="add">2 pers.</span></span></button></li>
+      <li><button><span class="letter">S</span><span class="n">Stegte ris med grøntsager, <span class="add">3 pers.</span></span></button></li>
+      <li><button><span class="letter">T</span><span class="n">Tagliatelle med svampe, <span class="add">4 pers.</span></span></button></li>
+    </ul>
+  </div>
+</section>
+</body>
+</html>

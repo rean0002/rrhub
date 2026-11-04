@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Opskriftsformular · RRhub</title>
+<!-- Kun i mockup: i produktion selvhostes Newsreader (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="../ugeplan-retninger/tokens.css">
+<link rel="stylesheet" href="v1b.css">
+<script>
+  /* Kun til mockups: ?tilstand=ny (tom), ?billede=ja, ?fejl (forkert link), ?tema=dark */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('tema')) document.documentElement.dataset.theme = p.get('tema');
+  })();
+</script>
+</head>
+<body>
+
+<main class="app form t4">
+  <div class="topbar">
+    <a class="text-btn" href="opskrift.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Annullér</a>
+  </div>
+
+  <div class="form-cols">
+    <form class="fields" onsubmit="return false" novalidate>
+      <h1 id="form-h">Rediger opskrift</h1>
+
+      <div class="field">
+        <label for="name">Navn</label>
+        <input class="input" id="name" autocomplete="off" value="Klistrede svineskanker med sesamkål | 4 personer">
+        <p class="ok-msg" id="name-ok">Gemmes som <b>Klistrede svineskanker med sesamkål</b>, til 4 personer.</p>
+      </div>
+
+      <div class="field">
+        <span class="flabel" id="serv-l">Portioner</span>
+        <div class="row2">
+          <p class="help" id="serv-help">Udfyldt fra navnet</p>
+          <div class="stepper" role="group" aria-labelledby="serv-l">
+            <button type="button" aria-label="Færre portioner">−</button>
+            <output class="num" id="serv">4 <span class="add">pers.</span></output>
+            <button type="button" aria-label="Flere portioner">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field" id="src-field">
+        <label for="src">Link til kilden <span class="note">(valgfrit)</span></label>
+        <input class="input" id="src" type="url" inputmode="url" autocomplete="off" value="https://www.tiktok.com/@et-madkonto/video/0000000000" aria-describedby="src-err">
+        <p class="err-msg" id="src-err" hidden>Linket skal starte med https:// eller http://. Kopiér det fra delingsknappen i appen.</p>
+      </div>
+
+      <div class="field">
+        <span class="flabel">Billede <span class="note">(valgfrit)</span></span>
+        <div class="pic-field" id="pic-none">
+          <div class="pic-empty">
+            <span class="nm" id="pic-name">Klistrede svineskanker med sesamkål</span>
+            <span class="hint">Uden billede vises retten på sin egen farve.</span>
+          </div>
+        </div>
+        <div class="pic-actions" id="pic-none-acts">
+          <!-- Begge er <input type="file" accept="image/*">; "Tag billede" har capture="environment" -->
+          <button type="button" class="btn-sec"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Tag billede</button>
+          <button type="button" class="btn-sec"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l4.5-4.5 4 4 2.5-2.5L20 18"/></svg>Vælg billede</button>
+        </div>
+        <div class="pic-field" id="pic-has" hidden>
+          <img src="https://images.unsplash.com/photo-1590301157890-4810ed352733?w=720&h=360&q=70&fit=crop" alt="Nuværende billede af retten">
+        </div>
+        <div class="pic-actions" id="pic-has-acts" hidden>
+          <button type="button" class="btn-sec">Erstat</button>
+          <button type="button" class="btn-sec quiet">Fjern</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="ing">Ingredienser</label>
+        <p class="help" id="ing-help">Én pr. linje. En linje med kolon til sidst bliver en gruppe, fx »Dressing:«.</p>
+        <textarea class="area" id="ing" rows="12" aria-describedby="ing-help" spellcheck="false">Skankerne:
+3-4 svineskanker
+1 dl soya
+1 dl æblecidereddike
+3 spsk honning
+2 fed hvidløg + 1 stk citrongræs + 2
+laurbærblade
++ Vand til at dække kødet
+
+Sesamkål:
+½ spidskål
+2 gulerødder
+2 spsk soya
+1 spsk sukker eller honning
+1 spsk sesamolie
+2 spsk peanuts (hakkede)
+
+Limemayo:
+½ cup mayo
+1 lime (skal og saft)
+1 spsk soya
+
+Desuden:
+Kogte ris
+1 bundt koriander
+Chiliflager</textarea>
+        <a class="check-note" href="#tolkning" id="ing-jump">20 ingredienser læst · 1 skal tjekkes</a>
+      </div>
+
+      <div class="field">
+        <label for="steps">Fremgangsmåde</label>
+        <p class="help" id="steps-help">Ét trin pr. linje. Numre som »1.« fjernes af sig selv.</p>
+        <textarea class="area" id="steps" rows="10" aria-describedby="steps-help">1. Læg svineskankerne i en gryde med alt det andet til skankerne, og hæld vand på, så kødet lige er dækket.
+2. Læg låg på, og sæt gryden i ovnen ved 160 grader i 2½ time, til kødet slipper benet.
+3. Snit spidskålen fint, og riv gulerødderne groft. Vend med soya, sukker, sesamolie og peanuts.
+4. Rør mayo med skal og saft af lime og soya.
+5. Tag kødet op, og pil det fra benet. Kog væsken ind ved høj varme i 10-15 minutter, til den er tyk og blank, og vend kødet i.
+6. Anret med sesamkål, limemayo, koriander og chili.</textarea>
+      </div>
+
+      <div class="field">
+        <label for="tips">Tips <span class="note">(valgfrit)</span></label>
+        <textarea class="area short" id="tips" rows="4">Kødet kan koges dagen før og bliver kun bedre af at trække i væsken natten over.
+Spidskål kan skiftes ud med hvidkål. Snit det så helt tyndt.</textarea>
+      </div>
+    </form>
+
+    <!-- Forhåndsvisning: POST /api/recipes/parse. Opdateres, når et felt mister fokus. -->
+    <section class="preview" id="tolkning" aria-labelledby="pv-h" aria-live="polite">
+      <h2 id="pv-h">Sådan læser vi den</h2>
+      <p class="lead" id="pv-lead">Tjek det med <b>orange</b>, og ret trinene, hvis en ingrediens sidder forkert. Det, du ser her, er det, der gemmes.</p>
+
+      <div id="pv-empty" class="pv-empty" hidden>Når du har skrevet ingredienser og fremgangsmåde, kan du se her, hvordan de bliver læst, og hvilke ingredienser der hører til hvert trin.</div>
+
+      <div id="pv-body">
+        <h3 class="pv-sub">Ingredienser</h3>
+
+        <div class="pv-grp">
+          <h4 class="grp-name">Skankerne</h4>
+          <ul>
+            <li class="pv"><div class="main"><span class="amt">3–4</span><span>svineskanker</span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 dl</span><span>soya<span class="why">= Sojasauce</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 dl</span><span>æblecidereddike</span></div></li>
+            <li class="pv"><div class="main"><span class="amt">3 spsk</span><span>honning</span></div></li>
+            <li class="split">
+              <p class="raw">Delt ved + fra <q>2 fed hvidløg + 1 stk citrongræs + 2 laurbærblade + Vand til at dække kødet</q></p>
+              <ul>
+                <li class="pv"><div class="main"><span class="amt">2 fed</span><span>hvidløg</span></div></li>
+                <li class="pv">
+                  <div class="main"><span class="amt">1</span><span>citrongræs<span class="why warn">Ukendt vare. Den kommer på listen som fri tekst, indtil du kobler den.</span></span></div>
+                  <div class="acts" style="padding-left: calc(5.25rem - 20px + var(--s-3))"><button type="button" class="btn-sec">Vælg vare</button><button type="button" class="btn-sec">Opret vare</button></div>
+                </li>
+                <li class="pv"><div class="main"><span class="amt">2</span><span>laurbærblade</span></div></li>
+                <li class="pv"><div class="main"><span class="amt"></span><span>Vand<span class="why">til at dække kødet · basisvare, kommer ikke på listen</span></span></div></li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+
+        <div class="pv-grp">
+          <h4 class="grp-name">Sesamkål</h4>
+          <ul>
+            <li class="pv"><div class="main"><span class="amt">½</span><span>spidskål</span></div></li>
+            <li class="pv"><div class="main"><span class="amt">2</span><span>gulerødder</span></div></li>
+            <li class="pv"><div class="main"><span class="amt">2 spsk</span><span>soya<span class="why">= Sojasauce</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 spsk</span><span>sukker<span class="why">eller honning · på listen kommer sukker</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 spsk</span><span>sesamolie</span></div></li>
+            <li class="pv"><div class="main"><span class="amt">2 spsk</span><span>peanuts<span class="why">hakkede</span></span></div></li>
+          </ul>
+        </div>
+
+        <div class="pv-grp">
+          <h4 class="grp-name">Limemayo</h4>
+          <ul>
+            <li class="pv"><div class="main"><span class="amt">120 ml</span><span>mayo<span class="why">omregnet fra ½ cup · = Mayonnaise</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1</span><span>lime<span class="why">skal og saft</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 spsk</span><span>soya<span class="why">= Sojasauce</span></span></div></li>
+          </ul>
+        </div>
+
+        <div class="pv-grp">
+          <h4 class="grp-name">Desuden</h4>
+          <ul>
+            <li class="pv"><div class="main"><span class="amt"></span><span>Kogte ris<span class="why">uden mængde · = Ris</span></span></div></li>
+            <li class="pv"><div class="main"><span class="amt">1 bundt</span><span>koriander</span></div></li>
+            <li class="pv"><div class="main"><span class="amt"></span><span>Chiliflager<span class="why">uden mængde</span></span></div></li>
+          </ul>
+        </div>
+
+        <h3 class="pv-sub" id="trin-kobling">Trin og deres ingredienser</h3>
+        <ol>
+          <li class="pv-step">
+            <div class="txt"><span class="n">1</span><p>Læg svineskankerne i en gryde med alt det andet til skankerne, og hæld vand på, så kødet lige er dækket.</p></div>
+            <div class="chips">
+              <span class="chip"><b>3–4</b>svineskanker<button type="button" class="x" aria-label="Fjern svineskanker fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1 dl</b>soya<button type="button" class="x" aria-label="Fjern soya fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1 dl</b>æblecidereddike<button type="button" class="x" aria-label="Fjern æblecidereddike fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>3 spsk</b>honning<button type="button" class="x" aria-label="Fjern honning fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>2 fed</b>hvidløg<button type="button" class="x" aria-label="Fjern hvidløg fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1</b>citrongræs<button type="button" class="x" aria-label="Fjern citrongræs fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>2</b>laurbærblade<button type="button" class="x" aria-label="Fjern laurbærblade fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip">vand<button type="button" class="x" aria-label="Fjern vand fra trin 1"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <button type="button" class="chip-add" aria-expanded="false">+ Tilføj</button>
+            </div>
+          </li>
+          <li class="pv-step">
+            <div class="txt"><span class="n">2</span><p>Læg låg på, og sæt gryden i ovnen ved 160 grader i 2½ time, til kødet slipper benet.</p></div>
+            <div class="chips"><button type="button" class="chip-add" aria-expanded="false">+ Tilføj</button></div>
+          </li>
+          <li class="pv-step">
+            <div class="txt"><span class="n">3</span><p>Snit spidskålen fint, og riv gulerødderne groft. Vend med soya, sukker, sesamolie og peanuts.</p></div>
+            <div class="chips">
+              <span class="chip"><b>½</b>spidskål<button type="button" class="x" aria-label="Fjern spidskål fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>2</b>gulerødder<button type="button" class="x" aria-label="Fjern gulerødder fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>2 spsk</b>soya<button type="button" class="x" aria-label="Fjern soya fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1 spsk</b>sukker<button type="button" class="x" aria-label="Fjern sukker fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1 spsk</b>sesamolie<button type="button" class="x" aria-label="Fjern sesamolie fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>2 spsk</b>peanuts<button type="button" class="x" aria-label="Fjern peanuts fra trin 3"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <button type="button" class="chip-add" aria-expanded="false">+ Tilføj</button>
+            </div>
+          </li>
+          <li class="pv-step">
+            <div class="txt"><span class="n">4</span><p>Rør mayo med skal og saft af lime og soya.</p></div>
+            <div class="chips">
+              <span class="chip"><b>120 ml</b>mayo<button type="button" class="x" aria-label="Fjern mayo fra trin 4"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1</b>lime<button type="button" class="x" aria-label="Fjern lime fra trin 4"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <span class="chip"><b>1 spsk</b>soya <span class="note">&nbsp;(limemayo)</span><button type="button" class="x" aria-label="Fjern soya fra trin 4"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <button type="button" class="chip-add" aria-expanded="false">+ Tilføj</button>
+            </div>
+          </li>
+          <li class="pv-step">
+            <div class="txt"><span class="n">5</span><p>Tag kødet op, og pil det fra benet. Kog væsken ind ved høj varme i 10-15 minutter, til den er tyk og blank, og vend kødet i.</p></div>
+            <div class="chips"><button type="button" class="chip-add" aria-expanded="false">+ Tilføj</button></div>
+          </li>
+          <li class="pv-step">
+            <div class="txt"><span class="n">6</span><p>Anret med sesamkål, limemayo, koriander og chili.</p></div>
+            <div class="chips">
+              <span class="chip"><b>1 bundt</b>koriander<button type="button" class="x" aria-label="Fjern koriander fra trin 6"><svg viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></span>
+              <button type="button" class="chip-add" aria-expanded="true" aria-controls="pick6">+ Tilføj</button>
+            </div>
+            <div class="picker" id="pick6">
+              <p>Tryk for at tilføje til trin 6. Kun ingredienser, der ikke er brugt i et andet trin.</p>
+              <div class="chips">
+                <button type="button" class="opt">Kogte ris</button>
+                <button type="button" class="opt">Chiliflager</button>
+              </div>
+            </div>
+          </li>
+        </ol>
+        <p class="loose"><b>Ikke brugt i et trin:</b> Kogte ris, Chiliflager. Det er helt i orden, de står stadig i ingredienslisten.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="dock">
+  <div class="dock-inner">
+    <button class="btn-primary" id="save" type="button">Gem opskrift</button>
+    <nav class="tabbar" aria-label="Hovedmenu">
+      <a href="../ugeplan-retninger/b.html"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Ugeplan</a>
+      <a href="opskrift.html" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>Opskrifter</a>
+      <a href="indkoebsliste.html"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Indkøb</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var p = new URLSearchParams(location.search), $ = function (id) { return document.getElementById(id); };
+  if (p.get('billede') === 'ja') {
+    $('pic-none').hidden = $('pic-none-acts').hidden = true;
+    $('pic-has').hidden = $('pic-has-acts').hidden = false;
+  }
+  if (p.has('fejl')) {
+    $('src').value = 'tiktok.com/@et-madkonto/video';
+    $('src-field').classList.add('err');
+    $('src').setAttribute('aria-invalid', 'true');
+    $('src-err').hidden = false;
+  }
+  if (p.get('tilstand') === 'ny') {
+    $('form-h').textContent = 'Ny opskrift';
+    document.title = 'Ny opskrift · RRhub';
+    ['name', 'src', 'ing', 'steps', 'tips'].forEach(function (id) { $(id).value = ''; });
+    $('name').placeholder = 'Fx Linsedal | 4 personer';
+    $('ing').placeholder = 'Dressing:\n1 dl yoghurt\n1 fed hvidløg\n\nEller indsæt teksten fra opskriften';
+    $('steps').placeholder = 'Indsæt eller skriv fremgangsmåden';
+    $('tips').placeholder = 'Fx »Kan fryses« eller »Brug mindre chili til børn«';
+    $('name-ok').hidden = true; $('ing-jump').hidden = true;
+    $('serv-help').textContent = 'Eller skriv »| 4 personer« til sidst i navnet';
+    $('pic-name').textContent = 'Din nye ret';
+    $('pv-lead').hidden = true; $('pv-body').hidden = true; $('pv-empty').hidden = false;
+    /* Knappen er aktiv: et tryk uden navn viser fejlen »Giv retten et navn« under Navn */
+  }
+  /* Vis/skjul vælgeren under et trin */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.chip-add'); if (!b) return;
+    var open = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', String(!open));
+    var pk = b.closest('.pv-step').querySelector('.picker'); if (pk) pk.hidden = open;
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Opskrift · RRhub</title>
+<!-- Kun i mockup: i produktion selvhostes Newsreader (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="../ugeplan-retninger/tokens.css">
+<link rel="stylesheet" href="v1b.css">
+<script>
+  /* Kun til mockups: ?billede=nej, ?pers=8, ?tema=dark */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('tema')) document.documentElement.dataset.theme = p.get('tema');
+  })();
+</script>
+</head>
+<body>
+
+<!-- Farvefladen vælges ud fra opskriftens id: id 15 % 6 = 3 → tone 4 (rosenler) -->
+<main class="app recipe t4">
+  <header class="hero" id="hero">
+    <div class="hero-bar">
+      <a class="float-btn" href="#" aria-label="Tilbage til opskrifter"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <div class="right">
+        <a class="float-btn" href="opskrift-formular.html" id="cam" aria-label="Tag billede" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg></a>
+        <a class="float-pill" href="opskrift-formular.html?billede=ja">Rediger</a>
+      </div>
+    </div>
+    <img id="photo" src="https://images.unsplash.com/photo-1590301157890-4810ed352733?w=900&h=640&q=72&fit=crop" alt="Svineskanker med sesamkål, ris og limemayo i en skål">
+    <h1 id="flat-title" hidden>Klistrede svineskanker med sesamkål, <span class="add pers-add">4 pers.</span></h1>
+  </header>
+
+  <div class="recipe-cols">
+    <div class="left">
+      <div class="dish-head">
+        <h1 id="photo-title">Klistrede svineskanker med sesamkål, <span class="add pers-add">4 pers.</span></h1>
+        <div class="meta-row">
+          <a class="src" href="https://www.tiktok.com/" rel="noopener noreferrer" target="_blank">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l9-9M14 5h5v5M19 13.5V19H5V5h5.5"/></svg>
+            <span>Fra tiktok.com</span>
+          </a>
+          <button class="fav-btn" aria-pressed="true" aria-label="Favorit"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 7.9 3 4 6.8 4c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3-2.1 4.6-9.6 9.2-9.6 9.2z"/></svg></button>
+        </div>
+        <a class="check-note" href="opskrift-formular.html?billede=ja#tolkning">1 vare skal tjekkes</a>
+      </div>
+
+      <div class="portions">
+        <span class="lbl" id="pl">Portioner<small id="scaled-from">Opskriften er til 4</small></span>
+        <div class="stepper" role="group" aria-labelledby="pl">
+          <button id="minus" aria-label="Færre portioner">−</button>
+          <output id="pers" class="num" aria-live="polite">4 <span class="add">pers.</span></output>
+          <button id="plus" aria-label="Flere portioner">+</button>
+        </div>
+      </div>
+
+      <section class="sec" aria-labelledby="ing-h">
+        <h2 id="ing-h">Ingredienser</h2>
+        <div id="ings"></div>
+      </section>
+    </div>
+
+    <div class="right">
+      <section class="sec steps-sec" aria-labelledby="steps-h" id="trin">
+        <h2 id="steps-h">Sådan gør du</h2>
+        <p class="sec-note">Mængderne med fed følger antal portioner. Andre tal i teksten, fx tider og grader, ændres ikke.</p>
+        <ol class="steps" id="steps"></ol>
+      </section>
+
+      <section class="tips" aria-labelledby="tips-h">
+        <h2 id="tips-h">Tips</h2>
+        <ul>
+          <li>Kødet kan koges dagen før og bliver kun bedre af at trække i væsken natten over.</li>
+          <li>Spidskål kan skiftes ud med hvidkål. Snit det så helt tyndt.</li>
+        </ul>
+      </section>
+      <p class="end-note">Tilføjet af A · rettet 3. nov.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="dock">
+  <div class="dock-inner">
+    <a class="btn-primary" href="../ugeplan-retninger/b.html?vaelg">Sæt på ugeplanen</a>
+    <nav class="tabbar" aria-label="Hovedmenu">
+      <a href="../ugeplan-retninger/b.html"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Ugeplan</a>
+      <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>Opskrifter</a>
+      <a href="indkoebsliste.html"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Indkøb</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+/*
+ * Mockup-data i samme form som GET /api/recipes/{id}.
+ * Ingredienser: amountMin/amount/unit/unitLabel som i recipe_ingredient.
+ * Trin: tekst + "mentions" = de ord, parseren koblede (forslag til nyt felt).
+ * I produktion bygges alt med textContent og DOM-elementer, aldrig innerHTML.
+ */
+var R = {
+  servings: 4,
+  ingredients: [
+    { id: 1,  group: 'Skankerne', amountMin: 3, amount: 4, unit: 'STK', name: 'svineskanker', step: 0 },
+    { id: 2,  group: 'Skankerne', amount: 1, unit: 'DL', name: 'soya', step: 0 },
+    { id: 3,  group: 'Skankerne', amount: 1, unit: 'DL', name: 'æblecidereddike', step: 0 },
+    { id: 4,  group: 'Skankerne', amount: 3, unit: 'SPSK', name: 'honning', step: 0 },
+    { id: 5,  group: 'Skankerne', amount: 2, unitLabel: 'fed', name: 'hvidløg', step: 0 },
+    { id: 6,  group: 'Skankerne', amount: 1, unit: 'STK', name: 'citrongræs', step: 0, unknown: true },
+    { id: 7,  group: 'Skankerne', amount: 2, unit: 'STK', name: 'laurbærblade', step: 0 },
+    { id: 8,  group: 'Skankerne', name: 'Vand', note: 'til at dække kødet', step: 0 },
+    { id: 9,  group: 'Sesamkål', amount: 0.5, unit: 'STK', name: 'spidskål', step: 2 },
+    { id: 10, group: 'Sesamkål', amount: 2, unit: 'STK', name: 'gulerødder', step: 2 },
+    { id: 11, group: 'Sesamkål', amount: 2, unit: 'SPSK', name: 'soya', step: 2 },
+    { id: 12, group: 'Sesamkål', amount: 1, unit: 'SPSK', name: 'sukker', note: 'eller honning', step: 2 },
+    { id: 13, group: 'Sesamkål', amount: 1, unit: 'SPSK', name: 'sesamolie', step: 2 },
+    { id: 14, group: 'Sesamkål', amount: 2, unit: 'SPSK', name: 'peanuts', note: 'hakkede', step: 2 },
+    { id: 15, group: 'Limemayo', amount: 118.5, unit: 'ML', name: 'mayo', step: 3 },
+    { id: 16, group: 'Limemayo', amount: 1, unit: 'STK', name: 'lime', note: 'skal og saft', step: 3 },
+    { id: 17, group: 'Limemayo', amount: 1, unit: 'SPSK', name: 'soya', step: 3 },
+    { id: 18, group: 'Desuden', name: 'Kogte ris', step: null },
+    { id: 19, group: 'Desuden', amount: 1, unit: 'PK', pkWord: 'bundt', name: 'koriander', step: 5 },
+    { id: 20, group: 'Desuden', name: 'Chiliflager', step: null }
+  ],
+  steps: [
+    ['Læg ', { m: 1, w: 'svineskankerne' }, ' i en gryde med alt det andet til skankerne, og hæld vand på, så kødet lige er dækket.'],
+    ['Læg låg på, og sæt gryden i ovnen ved 160 grader i 2½ time, til kødet slipper benet.'],
+    ['Snit ', { m: 9, w: 'spidskålen' }, ' fint, og riv ', { m: 10, w: 'gulerødderne' }, ' groft. Vend med ', { m: 11, w: 'soya' }, ', ', { m: 12, w: 'sukker' }, ', ', { m: 13, w: 'sesamolie' }, ' og ', { m: 14, w: 'peanuts' }, '.'],
+    ['Rør ', { m: 15, w: 'mayo' }, ' med skal og saft af ', { m: 16, w: 'lime' }, ' og ', { m: 17, w: 'soya' }, '.'],
+    ['Tag kødet op, og pil det fra benet. Kog væsken ind ved høj varme i 10-15 minutter, til den er tyk og blank, og vend kødet i.'],
+    ['Anret med sesamkål, limemayo, ', { m: 19, w: 'koriander' }, ' og chili.']
+  ]
+};
+
+var UNIT = { G: 'g', KG: 'kg', ML: 'ml', DL: 'dl', L: 'l', SPSK: 'spsk', TSK: 'tsk', STK: '', PK: '' };
+var FR = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+
+/* Visningsregler for tal (se spec):
+   stk, pk, fed, spsk, tsk: brøktegn ¼ ½ ¾, ellers højst 1 decimal
+   g, ml: hele tal, rundet til nærmeste 5 fra 50 og op
+   dl, l, kg: højst 1 decimal. Altid decimalkomma. */
+function num(v, unit) {
+  if (unit === 'G' || unit === 'ML') return String(v >= 50 ? Math.round(v / 5) * 5 : Math.round(v));
+  if (unit === 'DL' || unit === 'L' || unit === 'KG') return (Math.round(v * 10) / 10).toString().replace('.', ',');
+  var whole = Math.floor(v + 1e-9), rest = Math.round((v - whole) * 100) / 100;
+  if (rest === 0) return String(whole);
+  if (FR[rest]) return (whole ? whole : '') + FR[rest];
+  return (Math.round(v * 10) / 10).toString().replace('.', ',');
+}
+function amountText(i, f) {
+  if (i.amount == null) return '';
+  var u = i.unitLabel || i.pkWord || UNIT[i.unit] || '';
+  var a = num(i.amount * f, i.unit);
+  if (i.amountMin != null) a = num(i.amountMin * f, i.unit) + '–' + a;
+  return u ? a + ' ' + u : a;
+}
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+var pers = parseInt(new URLSearchParams(location.search).get('pers'), 10) || R.servings;
+
+function render() {
+  var f = pers / R.servings;
+  document.getElementById('pers').firstChild.nodeValue = pers + ' ';
+  document.querySelectorAll('.pers-add').forEach(function (n) { n.textContent = pers + ' pers.'; });
+  var sf = document.getElementById('scaled-from');
+  sf.textContent = '';
+  if (pers === R.servings) sf.textContent = 'Som i opskriften';
+  else sf.textContent = 'Opskriften er til ' + R.servings;
+  document.getElementById('minus').disabled = pers <= 1;
+
+  var box = document.getElementById('ings'); box.textContent = '';
+  var groups = [];
+  R.ingredients.forEach(function (i) { if (groups.indexOf(i.group) < 0) groups.push(i.group); });
+  groups.forEach(function (g) {
+    var wrap = el('div', 'grp');
+    wrap.append(el('h3', 'grp-name', g));
+    var ul = el('ul');
+    R.ingredients.filter(function (i) { return i.group === g; }).forEach(function (i) {
+      var li = el('li', 'ing' + (i.amount == null ? ' free' : ''));
+      var name = el('span', i.amount == null ? 'nm-only' : null, i.name);
+      if (i.note) name.append(el('span', 'note', ', ' + i.note));
+      if (i.amount != null) li.append(el('span', 'amt', amountText(i, f)));
+      li.append(name); ul.append(li);
+    });
+    wrap.append(ul); box.append(wrap);
+  });
+
+  var ol = document.getElementById('steps'); ol.textContent = '';
+  R.steps.forEach(function (parts, si) {
+    var li = el('li', 'step');
+    li.append(el('span', 'n', String(si + 1)));
+    var body = el('div'), p = el('p'), mentioned = [];
+    parts.forEach(function (part) {
+      if (typeof part === 'string') { p.append(part); return; }
+      var i = R.ingredients.find(function (x) { return x.id === part.m; });
+      mentioned.push(i.id);
+      if (i.amount == null) { p.append(part.w); return; }
+      p.append(el('b', null, amountText(i, f) + ' ' + i.name));
+    });
+    body.append(p);
+    /* Koblede ingredienser, som teksten ikke nævner ved navn, står lige under trinnet */
+    var rest = R.ingredients.filter(function (i) { return i.step === si && mentioned.indexOf(i.id) < 0 && i.amount != null; });
+    if (rest.length) {
+      var ul = el('ul', 'also');
+      rest.forEach(function (i) {
+        var r = el('li'); r.append(el('span', 'amt', amountText(i, f)), el('span', null, i.name)); ul.append(r);
+      });
+      body.append(ul);
+    }
+    li.append(body); ol.append(li);
+  });
+}
+document.getElementById('minus').onclick = function () { if (pers > 1) { pers--; render(); } };
+document.getElementById('plus').onclick = function () { if (pers < 50) { pers++; render(); } };
+document.querySelector('.fav-btn').onclick = function () { this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') !== 'true'); };
+
+/* Uden billede: fladen bliver forsiden, og navnet flytter op i den */
+if (new URLSearchParams(location.search).get('billede') === 'nej') {
+  document.getElementById('hero').classList.add('flat');
+  document.getElementById('photo').remove();
+  document.getElementById('flat-title').hidden = false;
+  document.getElementById('photo-title').remove();
+  document.getElementById('cam').hidden = false;
+  document.querySelector('.dish-head').style.paddingTop = 'var(--s-3)';
+}
+render();
+</script>
+</body>
+</html>

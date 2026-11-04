@@ -15,7 +15,8 @@ Godkendt 5. november 2026. Bygges ét trin ad gangen.
 | Indkøbslinjer | Viser, hvilke retter varen kommer fra |
 | Enheder | ML, SPSK, TSK og PK kommer med ud over g/kg/dl/l/stk, fordi opskrifterne bruger dem hele tiden |
 | Opskrifter (5. nov.) | Ingrediensgrupper, rodede mængder, ingredienser vist ved det trin, de bruges i, tips til sidst og ét valgfrit billede pr. ret. Krav fra `design/references/README.md` |
-| Ugeplan-design (5. nov.) | Retning B, Tavlen (`design/ugeplan-retninger/b.html`): felter to og to med en farveflade pr. ret. Billedet fylder feltet, når der er et. Typografien kommer fra A og formuleringen "rester tirsdag" fra C. Personer vises kun, når en dag afviger fra husstandens standard |
+| Ugeplan-design (5. nov.) | Retning B, Tavlen (`design/ugeplan-retninger/b.html`): felter to og to med en farveflade pr. ret. Billedet fylder feltet, når der er et. Typografien kommer fra A (serif: Newsreader) og formuleringen "rester tirsdag" fra C. Personer vises kun, når en dag afviger fra husstandens standard |
+| Opskrift, formular og liste (5. nov.) | Godkendt i `design/v1b/`. Rettens farveflade går igen overalt. Trin viser fede, skalerede mængder i selve teksten. Indkøbslisten har én rund knap pr. vare, og vælgeren "I butikken / Derhjemme" bestemmer, om den betyder Købt eller Har vi. Det skal prøves i praksis, og alternativet er en lille "Har vi"-knap pr. række. Forhåndsvisningen står under felterne i formularen. Ental og flertal ved skalering ("1 gulerødder") accepteres i v1 |
 
 ## Grundvalg
 
@@ -32,7 +33,9 @@ household        id SERIAL PK, name VARCHAR(100) NOT NULL,
                  -- schema.sql indsætter én række ('Husstand')
 
 app_user         id SERIAL PK, household_id FK NOT NULL,
-                 clerk_user_id VARCHAR(64) NOT NULL UNIQUE, created_at TIMESTAMPTZ
+                 clerk_user_id VARCHAR(64) NOT NULL UNIQUE,
+                 initials VARCHAR(3) NOT NULL,           -- vises som "Købt af B"; fra .env
+                 created_at TIMESTAMPTZ
 
 department       id SERIAL PK, household_id FK NOT NULL, name VARCHAR(50) NOT NULL,
                  sort_order SMALLINT NOT NULL, UNIQUE(household_id, name)
@@ -40,7 +43,9 @@ department       id SERIAL PK, household_id FK NOT NULL, name VARCHAR(50) NOT NU
 
 item             id SERIAL PK, household_id FK NOT NULL, name VARCHAR(100) NOT NULL,
                  department_id FK NOT NULL, unit VARCHAR(5) NOT NULL (pakkens enhed),
-                 package_size NUMERIC(10,3) NULL CHECK (>0), is_staple BOOLEAN NOT NULL DEFAULT false,
+                 package_size NUMERIC(10,3) NULL CHECK (>0),
+                 package_label VARCHAR(20) NULL,         -- "bakke", "dåse", "pose": "Ændret til 2 bakker"
+                 is_staple BOOLEAN NOT NULL DEFAULT false,
                  UNIQUE INDEX (household_id, lower(name))
                  -- schema.sql seeder "Vand" som basisvare under Kolonial
 
@@ -72,7 +77,8 @@ recipe_ingredient id SERIAL PK, recipe_id FK ON DELETE CASCADE, position SMALLIN
                  step_id FK recipe_step NULL ON DELETE SET NULL,
                  CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
                  CHECK (unit IS NULL OR amount IS NOT NULL),
-                 CHECK (unit IS NULL OR unit_label IS NULL)
+                 CHECK (unit IS NULL OR unit_label IS NULL OR unit = 'PK')
+                 -- "1 bundt koriander": unit PK + unit_label 'bundt', så ordet kan vises
 
 recipe_image     recipe_id INTEGER PK FK recipe ON DELETE CASCADE,
                  data BYTEA NOT NULL CHECK (octet_length(data) <= 1048576),
@@ -117,10 +123,12 @@ shopping_list_line id SERIAL PK, shopping_list_id FK ON DELETE CASCADE,
 - Antal: `STK`
 - Pakke: `PK` (dåse, pose, bundt) tæller direkte som hele pakker
 - Ord som fed, skiver og stængler er ikke enheder. De gemmes i `unit_label` og kan ikke omregnes.
+- Pakkeord som bundt, dåse og pose giver `PK`, og ordet gemmes også i `unit_label`, så visningen kan skrive "1 bundt".
 
 ### Begrundelser
 
-- **Husstand:** `household_id` står på rodtabellerne, og alle opslag hedder `findByIdAndHouseholdId`. Det forhindrer, at man henter andres data ved at ændre et id i URL'en (OWASP A01). Medlemmer kommer fra `.env` (`HOUSEHOLD_MEMBER_IDS=user_xxx,user_yyy`) og indsættes ved opstart. Der er ingen rigtige id'er i repoet.
+- **Husstand:** `household_id` står på rodtabellerne, og alle opslag hedder `findByIdAndHouseholdId`. Det forhindrer, at man henter andres data ved at ændre et id i URL'en (OWASP A01). Medlemmer og deres initialer kommer fra `.env` (`HOUSEHOLD_MEMBERS=user_xxx:A,user_yyy:B`) og indsættes ved opstart. Der er ingen rigtige id'er eller navne i repoet.
+- **Fede mængder i trinteksten:** hvor i teksten en ingrediens nævnes, gemmes ikke. Serveren regner det ud ved `GET` med samme matcher som regel 11, kun for de ingredienser, der er koblet til trinnet, og sender `steps[].mentions: [{ingredientId, start, end}]`. Koblede ingredienser, som teksten ikke nævner, vises i en kort liste under trinnet.
 - **Standardantal personer:** `household.default_persons` bruges, når en dag sættes til hjemme. Tavlen viser kun personer, når en dag afviger.
 - **Måltid:** `meal_type` har kun 'DINNER' nu. Personer ligger pr. måltid. "Hjemme" betyder, at der findes en `plan_meal` for dagen.
 - **Ugedag:** `day_of_week` (1-7) i stedet for en dato, så en dag ikke kan ligge uden for ugen.
@@ -240,8 +248,8 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 - `GET /api/departments`, `PUT /api/departments/order` `{ids:[...]}`
 - `GET /api/items?q=`, `POST /api/items`, `PUT /api/items/{id}`, `DELETE /api/items/{id}` (409 hvis den bruges)
 - `POST /api/items/{id}/aliases` `{alias}`
-- `POST /api/recipes/parse` `{name, ingredientsText, stepsText}` → `{name, servings|null, ingredients:[{rawText, group, amountMin, amount, unit, unitLabel, name, note, itemId, itemName, convertedFrom|null, stepIndex|null}], steps:[{text}], notes, unknownCount}`
-- `GET /api/recipes?q=&favorite=` (med `imageVersion`), `GET /api/recipes/{id}` (med `steps[].ingredientIds`, `notes` og `imageVersion`)
+- `POST /api/recipes/parse` `{name, ingredientsText, stepsText}` → `{name, servings|null, ingredients:[{rawText, splitFrom|null, group, amountMin, amount, unit, unitLabel, name, note, itemId, itemName, isStaple, convertedFrom|null, stepIndex|null}], steps:[{text}], notes, unknownCount}`. `itemName` er katalognavnet ("= Sojasauce"), og `splitFrom` er den oprindelige "+"-linje
+- `GET /api/recipes?q=&favorite=` (med `imageVersion`), `GET /api/recipes/{id}` (med `steps[].ingredientIds`, `steps[].mentions`, `notes` og `imageVersion`)
 - `POST /api/recipes`, `PUT /api/recipes/{id}` `{name, servings, sourceUrl, notes, steps:[{text}], ingredients:[{rawText, group, amountMin, amount, unit, unitLabel, name, note, itemId, stepIndex}]}`. PUT erstatter trin og ingredienser i én transaktion, og en `stepIndex` uden for `steps` giver 400.
 - `PATCH /api/recipes/{id}/favorite`, `DELETE /api/recipes/{id}`
 - `PUT /api/recipes/{id}/image` (multipart, feltet `image`) → 200 `{imageVersion}`, 413 hvis filen er for stor, og 415 eller 400 hvis den er ugyldig
@@ -249,7 +257,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 - `DELETE /api/recipes/{id}/image` → 204
 - `GET /api/weeks/{weekStart}` (tomt skelet, hvis ugen ikke findes)
 - `PUT /api/weeks/{weekStart}/days/{dayOfWeek}` `{persons, recipeId|null, leftoversFromDay|null}` og `DELETE` på samme sti (ikke hjemme). Begge genberegner listen.
-- `GET /api/weeks/{weekStart}/shopping-list?sinceRevision=n` → 204 eller hele listen grupperet pr. afdeling
+- `GET /api/weeks/{weekStart}/shopping-list?sinceRevision=n` → 204 eller hele listen grupperet pr. afdeling. Hver linje har `amountText`, `packages`, `packageLabel`, `recipeNames`, `status`, `needsRecheck` og `updatedBy` (initialer)
 - `POST /api/weeks/{weekStart}/shopping-list/regenerate`
 - `POST /api/weeks/{weekStart}/shopping-list/lines` `{text, itemId?, departmentId?}`
 - `PATCH /api/shopping-list-lines/{id}` `{status}` → 200 (seneste tryk vinder)
@@ -262,7 +270,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | # | Trin | Agent | Færdig når |
 |---|---|---|---|
 | 0a | Ugeplan i retning B (Tavlen) | designer | ✅ Valgt 5. nov. |
-| 0b | Opskrift og opskriftsformular i Tavlens stil: grupper, trin med fede skalerede mængder, tips, med og uden billede, formular med tre felter og forhåndsvisning af koblinger til trin. Indkøbslisten tilpasses til samme stil | designer | Du har godkendt opskrift, formular og indkøbsliste |
+| 0b | Opskrift, formular og indkøbsliste i Tavlens stil (`design/v1b/`) | designer | ✅ Godkendt 5. nov. |
 | 1 | Skelet: pom.xml, Dockerfile, compose, `.env.example` og schema.sql med household, app_user og department | developer | `docker compose up --build` starter, og skemaet valideres |
 | 2 | Login og husstand: Clerk-genbrug, medlemsliste fra `.env`, login-side og `/api/me` | developer → code-reviewer | I kan begge logge ind, og en tredje bruger får 403 |
 | 3 | Varekatalog: afdelinger og varer, side til opret/ret og afdelingsrækkefølge | developer | Varer kan oprettes og rettes på mobilen |
@@ -275,10 +283,10 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 6d | Billede, backend: `recipe_image`, de tre endpoints, validering og omkodning | developer → code-reviewer | PNG eller tekst forklædt som JPEG giver 415, over 1 MB giver 413, over 1600 px giver 400, fremmed id giver 404, og det gemte billede har ingen EXIF |
 | 6e | Billede, frontend: tag eller vælg billede, skalér i browseren, vis via blob, erstat eller slet | developer | Et telefonbillede vises på retten og i listen og er under 400 KB. Retter uden billede ser ud som i designet |
 | 7a | Ugeplan, backend med restereglerne og standardantal personer | developer → qa-tester | Tests for gyldige og ugyldige rester består |
-| 7b | Ugeplan, frontend i Tavlens stil: ugeskift, ark med hjemme/ude, personer, rester og ret-vælger med billeder | developer | En uge med en restedag og en ude-dag gemmes og vises korrekt, med og uden billeder |
+| 7b | Ugeplan, frontend i Tavlens stil (serif skiftes til Newsreader): ugeskift, ark med hjemme/ude, personer, rester og ret-vælger med billeder | developer | En uge med en restedag og en ude-dag gemmes og vises korrekt, med og uden billeder |
 | 8 | Listeberegning: skalering, rester, intervaller (den høje værdi), konvertering, summering, pakker, `unit_label`, basisvarer, ukendte varer og "fra hvilke retter" | developer → qa-tester | Unit tests dækker alle regler ovenfor, også "3-4 andelår" giver 4, "3 fed hvidløg" giver "3 fed" og 1 pakke, og vand kommer ikke på listen |
 | 9 | Liste-persistens: sammenfletning, revision, PATCH og manuelle linjer | developer → qa-tester → code-reviewer | En afkrydsning overlever en planændring, og to samtidige PATCH på forskellige linjer gemmes begge |
-| 10 | Liste, frontend: afdelinger, "har vi"/"købt", manuelle linjer og polling | developer → qa-tester | To browsere krydser af samtidig, og begge ser alt inden for få sekunder |
+| 10 | Liste, frontend: afdelinger, rund knap med "I butikken / Derhjemme", "Klaret" med "Flyt tilbage", manuelle linjer og polling | developer → qa-tester | To browsere krydser af samtidig, og begge ser alt inden for få sekunder |
 | 11a | Deploy: VPS (kun SSH-nøgler, firewall 22/80/443), prod-compose, Caddy og Clerk-produktion | developer → code-reviewer | Appen kører på HTTPS på en telefon |
 | 11b | Backup: natlig `pg_dump -Fc`, kryptering, upload, 14 dages opbevaring og gendannelsestest | developer → code-reviewer | En backup med et billede er gendannet lokalt, og billedet vises |
 | 12 | PWA: manifest, ikoner og en service worker, der kun cacher app-skallen | developer | Appen kan installeres på hjemmeskærmen |
@@ -324,5 +332,5 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 
 - v2: priser og budget, pris pr. portion, "sidst lavet" og forslag, kogetilstand og timere ud fra tider i trinene, gram pr. stk, afkrydsning uden net.
 - v2: tal i trinteksten skaleres ikke, kun de koblede ingredienser. Det skal stå i UI'et.
-- v2: samme ingrediens ved flere trin, et "ikke indkøb"-flag pr. linje, valg mellem alternativer på listen (v1 køber det første), flere billeder pr. ret og opdeling i trin ved punktum.
+- v2: ental og flertal ved skalering (fx `name_singular` på varen), samme ingrediens ved flere trin, et "ikke indkøb"-flag pr. linje, valg mellem alternativer på listen (v1 køber det første), flere billeder pr. ret og opdeling i trin ved punktum.
 - v3: forside med flere moduler, import fra URL og AI-forslag.

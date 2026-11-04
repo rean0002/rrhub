@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Indkøb · RRhub</title>
+<!-- Kun i mockup: i produktion selvhostes Newsreader (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="../ugeplan-retninger/tokens.css">
+<link rel="stylesheet" href="v1b.css">
+<script>
+  /* Kun til mockups: ?tilstand=hjemme | tom, ?net=nej, ?tema=dark */
+  (function () {
+    var p = new URLSearchParams(location.search), r = document.documentElement;
+    if (p.get('tema')) r.dataset.theme = p.get('tema');
+    if (p.get('net') === 'nej') r.classList.add('offline');
+    if (p.get('tilstand') === 'hjemme') r.classList.add('home-mode');
+  })();
+</script>
+</head>
+<body>
+
+<main class="app list">
+  <header class="list-head">
+    <div>
+      <p class="wk-dates num">Uge 46 · 9.–15. november</p>
+      <h1>Indkøb</h1>
+    </div>
+    <div class="sync" role="status">
+      <span class="who" aria-hidden="true"><span>A</span><span>B</span></span>
+      <span class="dot" aria-hidden="true"></span>
+      <span id="sync-txt">Opdateret nu</span>
+    </div>
+  </header>
+
+  <div class="mode" role="group" aria-label="Hvor er I?">
+    <button type="button" id="m-shop" aria-pressed="true">I butikken</button>
+    <button type="button" id="m-home" aria-pressed="false">Derhjemme</button>
+  </div>
+  <p class="mode-hint" id="mode-hint">Tryk på cirklen, når varen er i kurven.</p>
+
+  <p class="banner" id="offline" role="alert" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.4M19 13a10 10 0 0 0-2.2-1.6M2 9.5a15 15 0 0 1 4.5-2.8M22 9.5A15 15 0 0 0 11 5.1"/><circle cx="12" cy="19.5" r=".8"/></svg>
+    <span>Ingen forbindelse – flueben kan ikke gemmes lige nu</span>
+  </p>
+
+  <div id="list"></div>
+</main>
+
+<footer class="dock">
+  <div class="dock-inner">
+    <form class="add-line" onsubmit="return false">
+      <label for="new" class="sr-only">Tilføj vare</label>
+      <input class="input" id="new" placeholder="Tilføj vare, fx køkkenrulle" autocomplete="off">
+      <button type="submit" aria-label="Tilføj"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+    </form>
+    <nav class="tabbar" aria-label="Hovedmenu">
+      <a href="../ugeplan-retninger/b.html"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Ugeplan</a>
+      <a href="opskrift.html"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>Opskrifter</a>
+      <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Indkøb</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+/*
+ * Mockup-data i samme form som GET /api/weeks/{weekStart}/shopping-list.
+ * q = amount_text (+ pakker), from = recipe_names. Ugen er Tavlens uge 46,
+ * hvor torsdag har fået Linsedal. Ingen priser i v1.
+ */
+var D = [
+  { dept: 'Frugt & grønt', lines: [
+    { id: 1, n: 'Løg', q: '3 stk', from: 'Lasagne, Linsedal' },
+    { id: 2, n: 'Gulerødder', q: '500 g · 1 pose', from: 'Linsedal, Græskarsuppe' },
+    { id: 3, n: 'Hokkaidogræskar', q: '1 stk', from: 'Græskarsuppe med ingefær' },
+    { id: 4, n: 'Ingefær', q: '40 g', from: 'Græskarsuppe, Kyllingecurry' },
+    { id: 5, n: 'Hvidløg', q: '5 fed', from: 'Lasagne, Kyllingecurry' },
+    { id: 6, n: 'Citroner', q: '2 stk', from: 'Ovnbagt laks med citron' } ] },
+  { dept: 'Kød & fisk', lines: [
+    { id: 7, n: 'Hakket oksekød 8-12 %', q: '500 g', from: 'Lasagne' },
+    { id: 8, n: 'Kyllingebryst', q: '800 g · 2 bakker', from: 'Kyllingecurry med ris', flag: 'Ændret til 2 bakker, efter lørdag blev sat til 4 pers.' },
+    { id: 9, n: 'Laksefilet', q: '400 g', from: 'Ovnbagt laks med citron' } ] },
+  { dept: 'Mejeri', lines: [
+    { id: 10, n: 'Piskefløde', q: '2,5 dl · 1 bæger', from: 'Græskarsuppe med ingefær' },
+    { id: 11, n: 'Revet mozzarella', q: '1 pose', from: 'Lasagne' },
+    { id: 12, n: 'Mælk', q: '5 dl', from: 'Lasagne' } ] },
+  { dept: 'Kolonial', lines: [
+    { id: 13, n: 'Hakkede tomater', q: '3 dåser', from: 'Lasagne, Linsedal' },
+    { id: 14, n: 'Røde linser', q: '250 g', from: 'Linsedal' },
+    { id: 15, n: 'Lasagneplader', q: '1 pk.', from: 'Lasagne' },
+    { id: 16, n: 'Kokosmælk', q: '2 dåser', from: 'Kyllingecurry, Græskarsuppe' },
+    { id: 17, n: 'garam masala', q: '2 tsk', from: 'Kyllingecurry med ris', free: true } ] },
+  { dept: 'Husholdning', lines: [
+    { id: 18, n: 'Køkkenrulle', by: 'B' } ] }
+];
+var DONE = [
+  { id: 19, n: 'Parmesan', dept: 'Mejeri', q: '1 stk', from: 'Lasagne', state: 'BOUGHT', who: 'B' },
+  { id: 20, n: 'Basmatiris', dept: 'Kolonial', q: '300 g', from: 'Kyllingecurry med ris', state: 'HAVE', who: 'A' },
+  { id: 21, n: 'Smør', dept: 'Mejeri', q: '50 g', from: 'Lasagne', state: 'HAVE', who: 'A' }
+];
+
+var p = new URLSearchParams(location.search), root = document.documentElement;
+var home = p.get('tilstand') === 'hjemme', offline = p.get('net') === 'nej';
+if (p.get('tilstand') === 'tom') { D = []; DONE = []; }
+
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function sub(l) {
+  var s = el('span', 'sub');
+  if (l.q) s.append(el('span', 'q', l.q));
+  if (l.from) s.append((l.q ? ' · ' : '') + 'fra ' + l.from);
+  if (l.by && !l.q) s.append('Tilføjet af ' + l.by);
+  return s;
+}
+var CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function render() {
+  var box = document.getElementById('list'); box.textContent = '';
+  var open = D.filter(function (d) { return d.lines.length; });
+  if (!open.length && !DONE.length) {
+    var e = el('div', 'empty-list');
+    e.append(el('h2', null, 'Listen er tom'),
+      el('p', null, 'Når I vælger retter på ugeplanen, kommer varerne her, sorteret efter Nettos afdelinger.'));
+    var a = el('a', null, 'Gå til ugeplanen'); a.href = '../ugeplan-retninger/b.html'; e.append(a);
+    box.append(e); return;
+  }
+  if (!open.length) {
+    var all = el('div', 'empty-list');
+    all.append(el('h2', null, 'Alt er klaret'), el('p', null, 'God tur hjem. Varerne står under Klaret, hvis noget skal tilbage på listen.'));
+    box.append(all);
+  }
+  open.forEach(function (d) {
+    var sec = el('section', 'dept'); sec.append(el('h2', null, d.dept));
+    var ul = el('ul');
+    d.lines.forEach(function (l) {
+      var li = el('li', 'line'), txt = el('div');
+      txt.append(el('span', 'nm', l.n), sub(l));
+      if (l.free) txt.append(el('span', 'sub', 'Fri tekst, ikke koblet til en vare'));
+      if (l.flag) txt.append(el('span', 'flag', l.flag));
+      var b = el('button', 'tick'); b.type = 'button';
+      b.innerHTML = CHECK; b.append(el('span', 'h', 'Har vi'));
+      b.setAttribute('aria-label', (home ? 'Har vi: ' : 'Købt: ') + l.n);
+      if (offline) b.setAttribute('aria-disabled', 'true');
+      b.onclick = function () {
+        if (offline) return;
+        d.lines = d.lines.filter(function (x) { return x !== l; });
+        l.dept = d.dept; l.state = home ? 'HAVE' : 'BOUGHT'; l.who = 'A';
+        DONE.unshift(l); render();
+      };
+      li.append(txt, b); ul.append(li);
+    });
+    sec.append(ul); box.append(sec);
+  });
+
+  if (DONE.length) {
+    var ds = el('section', 'done-sec'); ds.id = 'bund'; ds.append(el('h2', null, 'Klaret'));
+    var ul2 = el('ul');
+    DONE.forEach(function (l) {
+      var li = el('li', 'line done'), txt = el('div');
+      txt.append(el('span', 'nm', l.n),
+        el('span', 'sub', (l.state === 'HAVE' ? 'Har vi · markeret af ' : 'Købt af ') + l.who));
+      var b = el('button', 'back', 'Flyt tilbage'); b.type = 'button';
+      b.setAttribute('aria-label', 'Flyt ' + l.n + ' tilbage på listen');
+      if (offline) b.setAttribute('aria-disabled', 'true');
+      b.onclick = function () {
+        if (offline) return;
+        DONE = DONE.filter(function (x) { return x !== l; });
+        var d = D.find(function (x) { return x.dept === l.dept; });
+        if (!d) { d = { dept: l.dept, lines: [] }; D.push(d); }
+        d.lines.push(l); render();
+      };
+      li.append(txt, b); ul2.append(li);
+    });
+    ds.append(ul2); box.append(ds);
+  }
+}
+
+function setMode(h) {
+  home = h;
+  root.classList.toggle('home-mode', h);
+  document.getElementById('m-shop').setAttribute('aria-pressed', String(!h));
+  document.getElementById('m-home').setAttribute('aria-pressed', String(h));
+  document.getElementById('mode-hint').textContent = h
+    ? 'Gå skabene igennem, og tryk på det, I allerede har.'
+    : 'Tryk på cirklen, når varen er i kurven.';
+  render();
+}
+document.getElementById('m-shop').onclick = function () { setMode(false); };
+document.getElementById('m-home').onclick = function () { setMode(true); };
+if (offline) {
+  document.getElementById('offline').hidden = false;
+  document.getElementById('sync-txt').textContent = 'Offline';
+  document.getElementById('new').disabled = true;
+}
+setMode(home);
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madplan v1b · skitser</title>
+<!-- Kun i mockup: Newsreader hentes fra Google Fonts her. I produktion selvhostes den som woff2. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="../ugeplan-retninger/tokens.css">
+<style>
+  :root { --serif: "Newsreader", Georgia, serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }
+  .intro { max-width: 66ch; }
+  .intro h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; letter-spacing: -.01em; }
+  .intro p { margin-top: var(--s-3); }
+  .note { font-size: var(--fs-sm); color: var(--ink-soft); }
+  .links { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin-top: var(--s-3); }
+  .links a, .open { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; color: var(--peach-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+  .scr { margin-top: var(--s-7); padding-top: var(--s-5); border-top: 1px solid var(--ink); }
+  .scr-head { display: grid; gap: var(--s-4) var(--s-6); }
+  @media (min-width: 900px) { .scr-head { grid-template-columns: 1.1fr 1fr; } }
+  .scr h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.05; }
+  .scr .idea { margin-top: var(--s-3); max-width: 60ch; }
+  .dec h3 { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: var(--s-2); }
+  .dec li { padding: 6px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+
+  .phones {
+    display: flex; gap: var(--s-5); margin: var(--s-5) calc(var(--s-4) * -1) 0; padding: 0 var(--s-4) var(--s-3);
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--s-4);
+  }
+  figure { flex: none; scroll-snap-align: start; }
+  figcaption { font-size: var(--fs-sm); font-weight: 600; margin-bottom: var(--s-2); }
+  figcaption span { font-weight: 400; color: var(--ink-soft); }
+  .phone { width: 362px; border: 1px solid var(--line-strong); border-radius: 30px; overflow: hidden; background: var(--bg); }
+  .phone iframe { display: block; width: 360px; height: 740px; border: 0; }
+  @media (max-width: 400px) { .phone { width: calc(100vw - 32px); } .phone iframe { width: 100%; } }
+
+  .v2 { margin-top: var(--s-7); padding: var(--s-5); background: var(--surface-2); border-radius: var(--r-lg); max-width: 72ch; }
+  .v2 h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); }
+  .v2 p { margin-top: var(--s-2); font-size: var(--fs-sm); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="intro">
+    <p class="note">RRhub · Madplan · trin 0b · skitser v1b</p>
+    <h1>Opskrift, formular og indkøbsliste i Tavlens stil</h1>
+    <p>Samme grundlag som ugeplanen: creme og fersken, Newsreader i overskrifterne og en farveflade pr. ret, regnet ud fra opskriftens id. Fladen følger retten hele vejen: forsiden uden billede, trinnumrene, chipsene i formularen og tips. Retten her er opdigtet, men har samme opbygning som en rigtig TikTok-opskrift: tre grupper plus »Desuden«, et navn der går igen (soya), et interval, »fed«, en linje med »+«, »eller« og linjer uden mængde.</p>
+    <div class="links">
+      <a href="../ugeplan-retninger/b.html">Ugeplanen (B, Tavlen)</a>
+      <a href="opskrift.html">Opskrift</a>
+      <a href="opskrift-formular.html">Formular</a>
+      <a href="indkoebsliste.html">Indkøbsliste</a>
+    </div>
+    <p class="note">Telefonerne er 360 px brede, og de kan bruges: portionsvælgeren skalerer, cirklerne på listen flytter varer ned under »Klaret«, og »+ Tilføj« åbner vælgeren på et trin. Madfotos er hotlinket fra Unsplash. Newsreader og Instrument Sans er SIL OFL og selvhostes i produktion.</p>
+  </header>
+
+  <!-- Ugeplanen -->
+  <section class="scr">
+    <div class="scr-head">
+      <div>
+        <h2>Ugeplanen</h2>
+        <p class="idea">Valgt 5. november. Vist her, så hele appen kan ses samlet. Ugeplanen bruger stadig Fraunces fra retning B, men i produktion skal den have Newsreader ligesom resten.</p>
+        <a class="open" href="../ugeplan-retninger/b.html">Åbn ugeplanen</a>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Ugeplan</figcaption><div class="phone"><iframe src="../ugeplan-retninger/b.html" title="Ugeplan" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <!-- Opskrift -->
+  <section class="scr">
+    <div class="scr-head">
+      <div>
+        <h2>Opskriften</h2>
+        <p class="idea">Billedet eller rettens farveflade øverst og navnet i serif med antal personer i lys grå. Ingredienserne står i grupper med mængden i sin egen kolonne, så navnene flugter. Det vigtigste er trinene: hvert trin har sine egne mængder med fed, skaleret til det antal personer, man har valgt. Står en ingrediens ikke i teksten, kommer den på en kort liste lige under trinnet, så man aldrig skal scrolle tilbage.</p>
+        <a class="open" href="opskrift.html">Åbn opskriften</a>
+      </div>
+      <div class="dec">
+        <h3>Beslutninger</h3>
+        <ul>
+          <li>Trintekst 18 px og 1,55 i linjehøjde: den skal kunne læses på en armslængde ved komfuret.</li>
+          <li>Intervaller med tankestreg (3–4 bliver 6–8). Stk, fed og spsk vises med ½ og ¼, mens g og ml rundes til hele tal.</li>
+          <li>Noten om, at tal i teksten ikke skaleres, står én gang under »Sådan gør du« i stedet for ved hvert trin.</li>
+          <li>Uden billede flytter navnet op i fladen og står stort. En kameraknap i hjørnet gør det nemt at tage et billede, når retten står på bordet.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Med billede <span>(4 pers.)</span></figcaption><div class="phone"><iframe src="opskrift.html" title="Opskrift med billede" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Uden billede <span>(skaleret til 8)</span></figcaption><div class="phone"><iframe src="opskrift.html?billede=nej&amp;pers=8" title="Opskrift uden billede, 8 personer" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Trinene <span>(8 pers.)</span></figcaption><div class="phone"><iframe src="opskrift.html?billede=nej&amp;pers=8#trin" title="Opskriftens trin" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Mørk tilstand <span>(2 pers.)</span></figcaption><div class="phone"><iframe src="opskrift.html?tema=dark&amp;pers=2#trin" title="Opskrift i mørk tilstand" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <!-- Formular -->
+  <section class="scr">
+    <div class="scr-head">
+      <div>
+        <h2>Formularen</h2>
+        <p class="idea">Tre store felter, hvor man indsætter teksten, som den står i kilden. Under felterne viser »Sådan læser vi den« præcis, hvad der bliver gemt: grupper, linjer delt ved »+«, omregnede cups, ukendte varer og hvilke ingredienser hvert trin har fået. En forkert kobling rettes med ét tryk på × eller »+ Tilføj«.</p>
+        <a class="open" href="opskrift-formular.html">Åbn formularen</a>
+      </div>
+      <div class="dec">
+        <h3>Beslutninger</h3>
+        <ul>
+          <li>»| 4 personer« i navnet bliver stående i feltet, men lige under står, hvad der gemmes, og portionerne er udfyldt.</li>
+          <li>Det orange er det eneste, der kræver noget: ukendte varer og linket ned til tolkningen.</li>
+          <li>Chipsene har rettens farve og er 44 px høje. Krydset er sin egen knap med et mærke som »Fjern soya fra trin 4«.</li>
+          <li>Ingredienser uden trin er i orden og bliver kun nævnt nederst, uden advarsel.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>Ny opskrift <span>(tom)</span></figcaption><div class="phone"><iframe src="opskrift-formular.html?tilstand=ny" title="Ny opskrift" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Rediger <span>(uden billede)</span></figcaption><div class="phone"><iframe src="opskrift-formular.html" title="Rediger opskrift" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Med billede <span>og forkert link</span></figcaption><div class="phone"><iframe src="opskrift-formular.html?billede=ja&amp;fejl#src-field" title="Formular med billede og fejl" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Forhåndsvisning <span>(ingredienser)</span></figcaption><div class="phone"><iframe src="opskrift-formular.html#tolkning" title="Forhåndsvisning af ingredienser" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Forhåndsvisning <span>(trin og koblinger)</span></figcaption><div class="phone"><iframe src="opskrift-formular.html#trin-kobling" title="Forhåndsvisning af trin" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <!-- Indkøbsliste -->
+  <section class="scr">
+    <div class="scr-head">
+      <div>
+        <h2>Indkøbslisten</h2>
+        <p class="idea">Funktionen fra Nettos delte liste i vores egne farver: afdelinger i serif, en stor rund cirkel til højre for hver vare, og det klarede flytter ned under »Klaret«, streget over og nedtonet med »Flyt tilbage«. Øverst vælger man, om man står i butikken eller går skabene igennem derhjemme. Det bestemmer, om cirklen betyder »Købt« eller »Har vi«, så hver række kun har én knap.</p>
+        <a class="open" href="indkoebsliste.html">Åbn listen</a>
+      </div>
+      <div class="dec">
+        <h3>Beslutninger</h3>
+        <ul>
+          <li>Under varen står mængden med fed og »fra Lasagne, Linsedal«.</li>
+          <li>»Tilføj vare« ligger i bunden, hvor tommelfingeren er. Listen har ingen anden primær knap.</li>
+          <li>A og B øverst til højre viser, at listen er delt og opdateret. »Købt af B« står på varen.</li>
+          <li>Uden net bliver cirklerne grå og kan ikke trykkes, og en mørk linje forklarer hvorfor.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="phones">
+      <figure><figcaption>I butikken</figcaption><div class="phone"><iframe src="indkoebsliste.html" title="Indkøbsliste i butikken" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Klaret og fri tekst <span>(rul ned)</span></figcaption><div class="phone"><iframe src="indkoebsliste.html#bund" title="Klaret-sektionen" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Derhjemme</figcaption><div class="phone"><iframe src="indkoebsliste.html?tilstand=hjemme" title="Indkøbsliste derhjemme" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Ingen forbindelse <span>(mørk)</span></figcaption><div class="phone"><iframe src="indkoebsliste.html?net=nej&amp;tema=dark" title="Indkøbsliste uden forbindelse" loading="lazy"></iframe></div></figure>
+      <figure><figcaption>Tom liste</figcaption><div class="phone"><iframe src="indkoebsliste.html?tilstand=tom" title="Tom indkøbsliste" loading="lazy"></iframe></div></figure>
+    </div>
+  </section>
+
+  <section class="v2">
+    <h2>Ikke i v1</h2>
+    <p>Priser og budget venter til v2. Når de kommer, kan totalen ligge fast i bunden over »Tilføj vare«, med ører hævet som i Nettos app, og hver vare kan få sin pris til højre for navnet. Kogetilstand med timere ud fra tiderne i trinene er også v2.</p>
+  </section>
+</main>
+</body>
+</html>

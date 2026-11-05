@@ -1,0 +1,86 @@
+/*
+ * RRhub – fælles stil. Farver og skrift er taget fra design/ugeplan-retninger/tokens.css.
+ * Kun det, login og forsiden bruger nu. Flere tokens tilføjes, når skærmene bygges.
+ *
+ * Instrument Sans er selvhostet (SIL OFL, se /fonts/OFL-InstrumentSans.txt), så brugernes IP ikke sendes videre.
+ */
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f0e8;
+  --surface: #fffbf6;
+  --surface-2: #efe7dc;
+  --line-strong: #9c8b7e;
+  --ink: #2b201a;
+  --ink-soft: #766860;
+  --peach: #f2a27c;
+  --peach-press: #e88f66;
+  --peach-ink: #a4502a;
+  --on-peach: #2b201a;
+  --error: #a4502a;
+  --focus: #a4502a;
+
+  --sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --serif: Georgia, serif;
+  --fs-sm: .875rem;
+  --fs-md: 1rem;
+  --fs-2xl: 1.75rem;
+  --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --r-md: 12px; --r-pill: 999px;
+  --target: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line-strong: #8a7a6d;
+    --ink: #f3eae0; --ink-soft: #b5a79b; --peach-ink: #f2a27c; --error: #f2a27c; --focus: #f2a27c;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line-strong: #8a7a6d;
+  --ink: #f3eae0; --ink-soft: #b5a79b; --peach-ink: #f2a27c; --error: #f2a27c; --focus: #f2a27c;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--sans); font-size: var(--fs-md); line-height: 1.45;
+  color: var(--ink); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.page {
+  max-width: 480px; margin: 0 auto; min-height: 100dvh;
+  padding: var(--s-6) var(--s-4);
+  display: flex; flex-direction: column; gap: var(--s-4);
+}
+.page h1 {
+  font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); line-height: 1.15; margin: 0;
+}
+.page p { margin: 0; }
+.muted { color: var(--ink-soft); }
+.error { color: var(--error); font-weight: 600; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--target); padding: 0 var(--s-5);
+  border-radius: var(--r-pill); border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer;
+  align-self: flex-start;
+}
+.btn:hover { background: var(--surface-2); }
+
+/* Clerks login-komponent må ikke gøre siden bredere end skærmen */
+.clerk-sign-in { max-width: 100%; overflow-x: auto; }

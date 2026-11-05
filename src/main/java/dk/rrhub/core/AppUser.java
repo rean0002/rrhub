@@ -57,6 +57,11 @@ public class AppUser {
         return initials;
     }
 
+    /** Initialerne kommer fra HOUSEHOLD_MEMBERS og kan ændres der. */
+    public void changeInitials(String initials) {
+        this.initials = initials;
+    }
+
     public OffsetDateTime getCreatedAt() {
         return createdAt;
     }

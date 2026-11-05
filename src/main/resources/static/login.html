@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log ind – RRhub</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/login.js" defer></script>
+</head>
+<body>
+<main class="page">
+    <h1>Log ind på RRhub</h1>
+
+    <p id="logged-out" class="muted" role="status" hidden>Du er logget ud.</p>
+    <p id="loading" class="muted" role="status">Henter login …</p>
+    <p id="login-error" class="error" role="alert" hidden></p>
+
+    <!-- Clerks login-formular indsættes her af login.js -->
+    <div id="clerk-sign-in" class="clerk-sign-in"></div>
+</main>
+</body>
+</html>

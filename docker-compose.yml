@@ -25,10 +25,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      # Login via Clerk og husstandens medlemmer bruges først fra trin 2
-      CLERK_ISSUER: ${CLERK_ISSUER:-}
-      CLERK_JWKS_URI: ${CLERK_JWKS_URI:-}
+      # Login via Clerk (se README). Nøglen er offentlig, men hører til jeres egen Clerk-app.
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
       CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-http://localhost:8082}
+      # Husstandens medlemmer (Clerk-bruger-id:initialer). Kun dem på listen kan logge ind.
       HOUSEHOLD_MEMBERS: ${HOUSEHOLD_MEMBERS:-}
     ports:
       - "8082:8082"

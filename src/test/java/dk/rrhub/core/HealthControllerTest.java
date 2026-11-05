@@ -1,9 +1,13 @@
 package dk.rrhub.core;
 
+import dk.rrhub.core.security.HouseholdMembers;
+import dk.rrhub.core.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,13 +16,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Health-endpointet svarer uden login, og resten af /api er låst (trin 1). Kræver ingen database. */
+/** Health-endpointet og siderne svarer uden login, og resten af /api kræver login. Kræver ingen database. */
 @WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, HouseholdMembers.class})
 class HealthControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    // Tokens tjekkes ikke i disse tests
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @Test
     void healthSvarerOkUdenLogin() throws Exception {
@@ -28,15 +36,23 @@ class HealthControllerTest {
     }
 
     @Test
-    void forsidenKanHentesUdenLogin() throws Exception {
+    void siderneKanHentesUdenLogin() throws Exception {
         mvc.perform(get("/index.html"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("kommer snart")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("RRhub")));
+        mvc.perform(get("/login.html")).andExpect(status().isOk());
+        mvc.perform(get("/js/clerk.js")).andExpect(status().isOk());
+        mvc.perform(get("/css/app.css")).andExpect(status().isOk());
     }
 
     @Test
-    void restenAfApiErLåst() throws Exception {
-        mvc.perform(get("/api/me")).andExpect(status().isForbidden());
-        mvc.perform(post("/api/health")).andExpect(status().isForbidden());
+    void restenAfApiKræverLogin() throws Exception {
+        mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/health")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void ukendteAdresserUdenForApiAfvises() throws Exception {
+        mvc.perform(get("/admin")).andExpect(status().isUnauthorized());
     }
 }

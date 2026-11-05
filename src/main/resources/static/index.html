@@ -4,22 +4,23 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RRhub</title>
-    <style>
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            padding: 0 16px;
-            font-family: system-ui, sans-serif;
-            background: #faf8f4;
-            color: #1f1d1a;
-        }
-    </style>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/app.js" defer></script>
 </head>
 <body>
-<main>
-    <h1>RRhub – kommer snart</h1>
+<main class="page">
+    <p id="loading" class="muted" role="status">Henter …</p>
+
+    <!-- Logget ind som medlem -->
+    <section id="welcome" hidden>
+        <h1>Hej <span id="initials"></span> – RRhub kommer snart</h1>
+    </section>
+
+    <!-- Logget ind, men ikke på husstandens medlemsliste, eller en anden fejl -->
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <button type="button" class="btn" id="sign-out" hidden>Log ud</button>
 </main>
 </body>
 </html>

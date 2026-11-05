@@ -1,2 +1,12 @@
 ### Tjek at appen kører (kræver ikke login)
 GET http://localhost:8082/api/health
+
+### Clerks offentlige nøgle til login-siden (kræver ikke login)
+GET http://localhost:8082/api/clerk-config
+
+### Det indloggede medlem: initialer, husstand og standardantal personer.
+# Uden token: 401. Logget ind, men ikke på HOUSEHOLD_MEMBERS: 403.
+# Token: log ind i browseren og kør `await Clerk.session.getToken()` i konsollen (gælder ca. et minut).
+@token = indsæt-token-her
+GET http://localhost:8082/api/me
+Authorization: Bearer {{token}}

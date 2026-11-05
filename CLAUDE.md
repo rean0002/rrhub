@@ -2,7 +2,7 @@
 
 RRhub is a personal app hub for two users who share a household. Each program is a module inside one app with one login. The first module is a meal planner: recipes, weekly plan, shopping list and (v2) budget. **Read `BRIEF.md` first**: it has the problem, users, features per version and the decisions made so far.
 
-Status: plan and mockups done, no code yet. The data model and step-by-step build plan for version 1 are in `docs/plan-v1.md`; mobile mockups of the weekly plan, recipe and shopping list are in `design/`. Build one step of the plan at a time.
+Status: building version 1, one step at a time (see the build plan in `docs/plan-v1.md`; README's "Hvad der virker nu" says which steps are done). The data model and step-by-step build plan for version 1 are in `docs/plan-v1.md`; mobile mockups of the weekly plan, recipe and shopping list are in `design/`. Build one step of the plan at a time.
 
 ## Stack (decided)
 

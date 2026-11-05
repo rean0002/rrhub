@@ -169,16 +169,21 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
 **Ingredienser, linje for linje:**
 
 1. En linje uden tal i starten, der ender på ":", er en gruppeoverskrift. Den gælder for linjerne under den.
-2. **Live Text:** linjer, der er brudt midt i en ingrediens, sættes sammen. Det sker, når den forrige linje ender på "+" eller et tal alene, eller når linjen selv starter med "+".
+2. **Live Text:** linjer, der er brudt midt i en ingrediens, sættes sammen. Det sker, når den forrige linje ender på "+", eller når linjen selv starter med "+". Det sker også, når den forrige linje (eller dens sidste "+"-del) kun er en mængde med eller uden enhed ("1", "1 dl", "3 fed"), og linjen ikke starter med et tal og ikke er en overskrift.
+   - Punkttegn, emoji og symboler i starten af en linje fjernes ("•", "✅", "👉"). Det samme gør nummerering foran en mængde ("1. 2 æg", "2) 1 dl mælk").
 3. En linje deles ved "+", og hver del tolkes for sig i samme gruppe.
-4. **Mængde:** "2", "1,5", "1.5", "1/2", "½" og "1 ½". Intervallet "3-4" (eller "3–4") giver `amount_min` 3 og `amount` 4.
-5. **Enhed:** synonymer oversættes (gram, liter, dåse, pose …). Fed, skive(r), stængel/stængler, knivspids og håndfuld bliver `unit_label`. Mængde uden enhed giver `STK`. Ingen mængde ("salt", "Kogte ris") giver mængde og enhed NULL.
+4. **Mængde:** "2", "1,5", "1.5", "1/2", "½" og "1 ½". Intervallet "3-4" (eller "3–4", "3 til 4" og "4 eller 5") giver `amount_min` 3 og `amount` 4.
+   - Punktum efterfulgt af præcis 3 cifre er tusindtal ("1.000 g" er 1000 g). Komma er altid decimaltegn.
+   - "ca.", "cirka" og "evt." foran mængden bliver note ("ca.", "evt.").
+   - "2 x 400 g" giver 800 g med noten "2 x 400 g". Det sker kun, når der står et tal med enhed efter x.
+5. **Enhed:** synonymer oversættes (gram, liter, ltr, dåse, ds, pk, pose …). "pk" og "ds" giver `PK` med label "pk" og "dåse". Fed, skive(r), stængel/stængler, knivspids og håndfuld bliver `unit_label`. Mængde uden enhed giver `STK`. Ingen mængde ("salt", "Kogte ris") giver mængde og enhed NULL.
 6. **Amerikanske enheder** omregnes, og `raw_text` beholder det skrevne. tbsp bliver SPSK, tsp bliver TSK, 1 cup bliver 237 ml, 1 oz bliver 28 g, 1 lb bliver 454 g, og 1 fl oz bliver 30 ml. Forhåndsvisningen viser "omregnet fra 1 cup".
 7. **Navn og note:**
    - Tekst i parentes og tekst efter komma bliver note.
    - Ved " eller " bliver første alternativ navnet, og resten bliver note ("eller sirup").
    - Navnet er det længste ord-prefix, der matcher en vare eller et alias, og resten bliver note.
    - Uden match markeres linjen som ukendt med to valg: "Vælg vare" (gemmer alias) eller "Opret vare".
+   - "lidt" og "en smule" uden mængde bliver note ("lidt salt" giver salt med noten "lidt"). En "+"-del, der kun er "lidt …" uden en kendt vare ("100 g smør + lidt ekstra"), bliver note på delen før.
 
 **Fremgangsmåde:**
 
@@ -210,6 +215,10 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
 | `2 spsk sesamfrø (ristede)` | 2, SPSK, "sesamfrø", note "ristede" |
 | `150 g mayo` | 150, G, "mayo" |
 | `Kogte ris` | ingen mængde, "kogte ris" |
+| `1.000 g mel` | 1000, G, "mel" |
+| `ca. 500 g kartofler` | 500, G, "kartofler", note "ca." |
+| `2 x 400 g kikærter` | 800, G, "kikærter", note "2 x 400 g" |
+| `100 g smør + lidt ekstra` | én ingrediens: 100, G, "smør", note "lidt ekstra" |
 | `1 cup` / `8 oz` / `1 tbsp` | 237 ml / 227 g / 1 SPSK, markeret som omregnet |
 | Trin `Bland mayo med gochujang og soya.` | kobles til mayo, gochujang og soya fra gruppen "Gochujang-mayo" |
 | Trin `Kom andelår samt øvrige ingredienser til pulled and i en gryde …` | hele gruppen "Pulled and" |

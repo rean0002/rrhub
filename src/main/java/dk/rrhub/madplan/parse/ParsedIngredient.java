@@ -1,0 +1,38 @@
+package dk.rrhub.madplan.parse;
+
+import dk.rrhub.madplan.Unit;
+
+import java.math.BigDecimal;
+
+/**
+ * Én tolket ingrediens fra forhåndsvisningen (regel 1-7 i docs/plan-v1.md, afsnittet "Parser").
+ *
+ * @param rawText       kun sin egen del af en "+"-linje, fx "3 skiver ingefær"
+ * @param splitFrom     den oprindelige (evt. sammensatte) linje, når den er delt ved "+", ellers null
+ * @param group         gruppeoverskriften over linjen ("Pulled and"), eller null
+ * @param amountMin     laveste tal i et interval ("3-4" giver 3), ellers null
+ * @param amount        mængden (ved interval den høje værdi), eller null uden mængde
+ * @param unit          enheden, STK når der er en mængde uden enhed, null uden mængde eller ved et ord som "fed"
+ * @param unitLabel     ord som "fed", "skiver", "knivspids", og pakkeord som "dåse" (så med unit PK), ellers null
+ * @param name          det tolkede navn som skrevet i linjen (kan være tomt, fx "1 cup")
+ * @param note          resten: parentes, tekst efter komma, "eller …" og ord efter varens navn, eller null
+ * @param convertedFrom det skrevne ved amerikanske enheder, fx "1 cup", ellers null
+ * @param itemId        varen i kataloget, eller null for en ukendt vare
+ * @param itemName      katalognavnet ("Sojasauce" når der stod aliasset "soya"), eller null
+ * @param isStaple      om varen er en basisvare (fx vand); false for ukendte varer
+ */
+public record ParsedIngredient(
+        String rawText,
+        String splitFrom,
+        String group,
+        BigDecimal amountMin,
+        BigDecimal amount,
+        Unit unit,
+        String unitLabel,
+        String name,
+        String note,
+        String convertedFrom,
+        Integer itemId,
+        String itemName,
+        boolean isStaple) {
+}

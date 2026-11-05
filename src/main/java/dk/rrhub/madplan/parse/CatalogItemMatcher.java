@@ -1,0 +1,58 @@
+package dk.rrhub.madplan.parse;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Matcher i hukommelsen mod en liste af varenavne og aliasser. Bygges én gang pr. parse
+ * (se {@link IngredientParseService}), så der ikke laves et databaseopslag pr. ord.
+ *
+ * Findes samme tekst flere gange, vinder den første i listen. Kataloget tillader ikke, at et ord peger på
+ * to varer (docs/plan-v1.md, "item_alias"), så det sker kun ved data, der er ældre end reglen.
+ */
+public final class CatalogItemMatcher implements ItemMatcher {
+
+    /** Et navn eller alias og den vare, det peger på. */
+    public record Entry(String text, int itemId, String itemName, boolean staple) {
+    }
+
+    private final Map<String, Entry> byKey = new HashMap<>();
+    private final int maxWords;
+
+    public CatalogItemMatcher(Collection<Entry> entries) {
+        int max = 0;
+        for (Entry entry : entries) {
+            String key = normalize(entry.text());
+            if (!key.isEmpty() && byKey.putIfAbsent(key, entry) == null) {
+                max = Math.max(max, key.split(" ").length);
+            }
+        }
+        this.maxWords = max;
+    }
+
+    @Override
+    public Optional<ItemMatch> longestPrefixMatch(List<String> words) {
+        // Ingen grund til at prøve prefixer, der er længere end det længste navn i kataloget
+        for (int count = Math.min(words.size(), maxWords); count >= 1; count--) {
+            Entry entry = byKey.get(normalize(String.join(" ", words.subList(0, count))));
+            if (entry != null) {
+                return Optional.of(new ItemMatch(entry.itemId(), entry.itemName(), entry.staple(), count));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Små bogstaver, ét mellemrum mellem ordene og uden afsluttende tegnsætning ("Brun  Farin." -> "brun farin"). */
+    static String normalize(String text) {
+        String collapsed = String.join(" ", text.strip().split("\\s+")).toLowerCase(Locale.ROOT);
+        int end = collapsed.length();
+        while (end > 0 && ".,;:!?".indexOf(collapsed.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        return collapsed.substring(0, end).strip();
+    }
+}

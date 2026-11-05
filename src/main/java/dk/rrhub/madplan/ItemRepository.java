@@ -20,6 +20,13 @@ public interface ItemRepository extends JpaRepository<Item, Integer> {
             order by d.sortOrder, d.id, lower(i.name)""")
     List<Item> search(Integer householdId, String pattern);
 
+    /** Hele husstandens katalog med aliasser i én forespørgsel. Ingrediensparseren matcher mod det. */
+    @Query("""
+            select distinct i from Item i left join fetch i.aliases
+            where i.household.id = :householdId
+            order by i.id""")
+    List<Item> findAllWithAliases(Integer householdId);
+
     @Query("select count(i) > 0 from Item i where i.household.id = :householdId and lower(i.name) = lower(:name)")
     boolean existsByName(Integer householdId, String name);
 

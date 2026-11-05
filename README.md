@@ -46,7 +46,11 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 3)
+## Hvad der virker nu (trin 4a)
+
+- Ingrediensparseren (`dk.rrhub.madplan.parse.IngredientParser`) tolker et ingrediensfelt efter regel 1-7 i planen: grupper, Live Text, "+", mængder og intervaller, enheder (også pakkeord og amerikanske enheder), navn og note, og matcher navnet mod varer og aliasser. Den har ingen side eller endpoint endnu og bruges først fra opskriftsformularen i trin 6b.
+
+## Trin 3: varekatalog
 
 - Varekataloget på http://localhost:8082/varer.html (link fra forsiden). Varerne står grupperet efter afdeling, og der kan søges i navnene.
 - Tryk på en vare for at rette navn, afdeling, enhed, pakkestørrelse, pakkeord ("pose", "dåse"), basisvare og andre navne (aliasser). "Ny vare" i bunden opretter en vare. En vare kan slettes, og dens aliasser slettes med.

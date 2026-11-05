@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Varer – RRhub</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/varer.js" defer></script>
+</head>
+<body>
+<main class="page catalog">
+    <nav class="topbar" aria-label="Tilbage">
+        <a class="text-btn" href="/">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            Forside
+        </a>
+    </nav>
+
+    <h1>Varer</h1>
+
+    <p id="loading" class="state" role="status">Henter varer …</p>
+    <!-- Ingen adgang, ikke logget ind korrekt eller serveren svarer ikke -->
+    <p id="page-error" class="state error" role="alert" hidden></p>
+
+    <div id="content" hidden>
+        <div class="seg" role="group" aria-label="Vis">
+            <button type="button" id="show-items" aria-pressed="true" aria-controls="items-view">Varer</button>
+            <button type="button" id="show-departments" aria-pressed="false" aria-controls="departments-view">Afdelinger</button>
+        </div>
+
+        <!-- Varerne grupperet efter afdeling -->
+        <section id="items-view" aria-label="Varer">
+            <div class="search">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <label for="search" class="sr-only">Søg i varer</label>
+                <input id="search" type="search" placeholder="Søg i varer" autocomplete="off" enterkeyhint="search">
+            </div>
+            <p id="items-state" class="state" role="status" aria-live="polite"></p>
+            <div id="items-empty" class="empty-box" hidden>
+                <h2>Ingen varer endnu</h2>
+                <p>Opret de varer, I plejer at købe. Så kan opskrifterne kobles til dem, og indkøbslisten sorteres efter afdeling.</p>
+            </div>
+            <div id="item-list"></div>
+        </section>
+
+        <!-- Afdelingernes rækkefølge i butikken -->
+        <section id="departments-view" aria-labelledby="departments-heading" hidden>
+            <h2 id="departments-heading" class="sr-only">Afdelinger</h2>
+            <p class="help">Indkøbslisten følger denne rækkefølge. Flyt afdelingerne, så de passer med jeres vej gennem butikken.</p>
+            <ol id="department-order" class="order"></ol>
+            <p id="order-state" class="save-state" role="status" aria-live="polite"></p>
+        </section>
+    </div>
+</main>
+
+<div class="dock" id="dock" hidden>
+    <div class="dock-inner">
+        <button type="button" class="btn-primary" id="new-item">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Ny vare
+        </button>
+    </div>
+</div>
+
+<!-- Ark: opret eller ret en vare -->
+<dialog id="item-sheet" class="sheet" aria-labelledby="sheet-title">
+    <form id="item-form" novalidate>
+        <div class="sheet-head">
+            <h2 id="sheet-title">Ny vare</h2>
+            <button type="button" class="icon-btn" id="close-sheet" aria-label="Luk">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+
+        <div class="sheet-body">
+            <p id="form-error" class="err-msg" role="alert" hidden></p>
+
+            <div class="field">
+                <label for="f-name">Navn</label>
+                <input class="input" id="f-name" name="name" maxlength="100" autocomplete="off"
+                       aria-describedby="err-name" required>
+                <p class="err-msg" id="err-name" hidden></p>
+            </div>
+
+            <div class="field">
+                <label for="f-department">Afdeling</label>
+                <select class="input" id="f-department" name="departmentId" aria-describedby="err-departmentId" required></select>
+                <p class="err-msg" id="err-departmentId" hidden></p>
+            </div>
+
+            <div class="cols">
+                <div class="field">
+                    <label for="f-size">Pakkestørrelse</label>
+                    <input class="input" id="f-size" name="packageSize" inputmode="decimal" autocomplete="off"
+                           placeholder="fx 500" aria-describedby="err-packageSize">
+                </div>
+                <div class="field">
+                    <label for="f-unit">Enhed</label>
+                    <select class="input" id="f-unit" name="unit" aria-describedby="err-unit" required></select>
+                </div>
+            </div>
+            <p class="err-msg" id="err-packageSize" hidden></p>
+            <p class="err-msg" id="err-unit" hidden></p>
+
+            <div class="field">
+                <label for="f-label">Pakkeord <span class="muted">(valgfrit)</span></label>
+                <p class="hint" id="hint-label">Fx pose, dåse eller bakke</p>
+                <input class="input" id="f-label" name="packageLabel" maxlength="20" autocomplete="off"
+                       aria-describedby="hint-label err-packageLabel">
+                <p class="err-msg" id="err-packageLabel" hidden></p>
+            </div>
+
+            <div class="switch-row">
+                <label for="f-staple">Basisvare
+                    <span class="hint" id="hint-staple">Fx salt og olie. Kommer ikke automatisk på indkøbslisten.</span>
+                </label>
+                <span class="switch-wrap">
+                    <input type="checkbox" class="switch" id="f-staple" name="isStaple" role="switch" aria-describedby="hint-staple">
+                </span>
+            </div>
+
+            <!-- Aliasser: gemmes med det samme, så kun for en vare, der findes -->
+            <div class="field" id="alias-field">
+                <span class="flabel" id="alias-heading">Andre navne</span>
+                <p class="hint" id="alias-hint">Navne, opskrifter bruger om varen, fx »fløde« for Piskefløde.</p>
+                <ul class="chips" id="alias-list" aria-labelledby="alias-heading"></ul>
+                <div class="add-alias">
+                    <label for="f-alias" class="sr-only">Nyt navn for varen</label>
+                    <input class="input" id="f-alias" maxlength="100" autocomplete="off" placeholder="Tilføj navn"
+                           aria-describedby="alias-hint err-alias" enterkeyhint="done">
+                    <button type="button" class="btn-sec" id="add-alias">Tilføj</button>
+                </div>
+                <p class="err-msg" id="err-alias" role="alert" hidden></p>
+            </div>
+            <p class="hint" id="alias-later" hidden>Andre navne kan tilføjes, når varen er gemt.</p>
+        </div>
+
+        <div class="sheet-foot">
+            <button type="submit" class="btn-primary" id="save-item">Gem</button>
+            <button type="button" class="text-btn danger" id="delete-item" hidden>Slet vare</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

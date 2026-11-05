@@ -10,3 +10,65 @@ GET http://localhost:8082/api/clerk-config
 @token = indsæt-token-her
 GET http://localhost:8082/api/me
 Authorization: Bearer {{token}}
+
+### ---------- Varekatalog (trin 3) ----------
+
+### Afdelingerne i butikkens rækkefølge
+GET http://localhost:8082/api/departments
+Authorization: Bearer {{token}}
+
+### Ny rækkefølge: listen skal indeholde præcis husstandens afdelinger (ellers 400). Id'erne står i svaret ovenfor.
+PUT http://localhost:8082/api/departments/order
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"ids": [1, 2, 3, 4, 5, 6, 7]}
+
+### Alle varer, sorteret efter afdeling og navn
+GET http://localhost:8082/api/items
+Authorization: Bearer {{token}}
+
+### Søg i navnene (store og små bogstaver er ligegyldige)
+GET http://localhost:8082/api/items?q=tomat
+Authorization: Bearer {{token}}
+
+### Én vare med aliasser. Et id fra en anden husstand giver 404.
+GET http://localhost:8082/api/items/1
+Authorization: Bearer {{token}}
+
+### Opret vare -> 201. Samme navn igen (uanset store/små bogstaver) -> 409.
+# unit: G, KG, ML, DL, L, SPSK, TSK, STK eller PK. packageSize og packageLabel må udelades.
+POST http://localhost:8082/api/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Kokosmælk", "departmentId": 5, "unit": "ML", "packageSize": 400, "packageLabel": "dåse", "isStaple": false}
+
+### Ugyldig vare -> 400 med en besked pr. felt
+POST http://localhost:8082/api/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": " ", "departmentId": null, "unit": "KOP", "packageSize": 0}
+
+### Ret vare (alle felter sendes)
+PUT http://localhost:8082/api/items/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Vand", "departmentId": 5, "unit": "L", "packageSize": null, "packageLabel": null, "isStaple": true}
+
+### Tilføj alias -> 201. Et alias, der allerede findes i husstanden -> 409.
+POST http://localhost:8082/api/items/1/aliases
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"alias": "postevand"}
+
+### Fjern alias -> 204
+DELETE http://localhost:8082/api/items/1/aliases/1
+Authorization: Bearer {{token}}
+
+### Slet vare og dens aliasser -> 204
+DELETE http://localhost:8082/api/items/1
+Authorization: Bearer {{token}}

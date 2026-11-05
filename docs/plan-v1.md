@@ -140,7 +140,7 @@ shopping_list_line id SERIAL PK, shopping_list_id FK ON DELETE CASCADE,
 - **Billedet i Postgres** (bytea, egen tabel): det kommer automatisk med i backup, slettes sammen med retten og bruger samme husstandstjek. JPA bruger `byte[]` **uden** `@Lob`, ellers fejler `ddl-auto=validate`.
 - **Farveflade pr. ret** regnes ud fra opskriftens id (fx `id % 6`), så der gemmes ingenting.
 - **Pris:** venter til v2 (én migration: `package_price_ore INTEGER`).
-- **item_alias:** har man én gang koblet "fløde" til "Piskefløde 38%", matcher det automatisk næste gang.
+- **item_alias:** har man én gang koblet "fløde" til "Piskefløde 38%", matcher det automatisk næste gang. Et ord må kun pege på én vare: et alias må ikke være en anden vares navn, og en vare må ikke hedde det samme som en anden vares alias (409 i begge retninger, besluttet 5. nov.). Derfor finder parseren altid højst ét match.
 - **Slettede opskrifter:** `recipe_id ON DELETE SET NULL` i gamle ugeplaner. Til v2 bliver det måske en `archived`-kolonne.
 
 ### Regler for indkøbslisten

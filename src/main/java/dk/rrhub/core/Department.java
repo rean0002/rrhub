@@ -50,4 +50,9 @@ public class Department {
     public short getSortOrder() {
         return sortOrder;
     }
+
+    /** Afdelingens plads i butikken (1 = først). Sættes af DepartmentService. */
+    public void changeSortOrder(short sortOrder) {
+        this.sortOrder = sortOrder;
+    }
 }

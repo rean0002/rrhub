@@ -37,6 +37,35 @@ CREATE TABLE IF NOT EXISTS department (
 );
 
 -- ---------------------------------------------------------------------
+-- item: en vare i husstandens katalog. unit er pakkens enhed (se Unit.java).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS item (
+    id            SERIAL        PRIMARY KEY,
+    household_id  INTEGER       NOT NULL REFERENCES household(id),
+    name          VARCHAR(100)  NOT NULL,
+    department_id INTEGER       NOT NULL REFERENCES department(id),
+    unit          VARCHAR(5)    NOT NULL
+                  CHECK (unit IN ('G', 'KG', 'ML', 'DL', 'L', 'SPSK', 'TSK', 'STK', 'PK')),
+    package_size  NUMERIC(10,3) NULL CHECK (package_size > 0),
+    package_label VARCHAR(20)   NULL,             -- "bakke", "dåse", "pose": "Ændret til 2 bakker"
+    is_staple     BOOLEAN       NOT NULL DEFAULT false  -- basisvare: kommer aldrig automatisk på listen
+);
+-- Samme navn må kun findes én gang pr. husstand, uanset store og små bogstaver
+CREATE UNIQUE INDEX IF NOT EXISTS item_household_name_uq ON item (household_id, lower(name));
+
+-- ---------------------------------------------------------------------
+-- item_alias: andre navne for en vare ("fløde" -> "Piskefløde 38%"). Slettes sammen med varen.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS item_alias (
+    id           SERIAL       PRIMARY KEY,
+    household_id INTEGER      NOT NULL REFERENCES household(id),
+    alias        VARCHAR(100) NOT NULL,
+    item_id      INTEGER      NOT NULL REFERENCES item(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS item_alias_household_alias_uq ON item_alias (household_id, lower(alias));
+CREATE INDEX IF NOT EXISTS item_alias_item_idx ON item_alias (item_id);
+
+-- ---------------------------------------------------------------------
 -- Startdata: én husstand og de 7 Netto-afdelinger
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)
@@ -56,3 +85,11 @@ CROSS JOIN (VALUES
     ('Husholdning',   7)
 ) AS d(name, sort_order)
 ON CONFLICT (household_id, name) DO NOTHING;
+
+-- Vand er en basisvare under Kolonial, så "Vand til at dække kødet" kan kobles uden at komme på listen
+INSERT INTO item (household_id, name, department_id, unit, is_staple)
+SELECT d.household_id, 'Vand', d.id, 'L', true
+FROM department d
+WHERE d.name = 'Kolonial'
+  AND d.household_id = (SELECT id FROM household ORDER BY id LIMIT 1)
+ON CONFLICT DO NOTHING;

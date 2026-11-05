@@ -17,6 +17,15 @@ docker compose up --build
 
 Skemaet i `database/schema.sql` (og de opdigtede testdata i `database/seed-dev.sql`) køres kun første gang, når databasen er tom. Vil du starte forfra med en tom database: `docker compose down -v`.
 
+**Efter en ændring i `database/schema.sql`** skal den lokale database nulstilles, ellers starter appen ikke (Hibernate tjekker, at tabellerne passer):
+
+```
+docker compose down -v
+docker compose up --build
+```
+
+Det sletter alle lokale data. Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som migrationer i `database/migrations/`.
+
 ## Tests
 
 ```
@@ -37,7 +46,16 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 2)
+## Hvad der virker nu (trin 3)
+
+- Varekataloget på http://localhost:8082/varer.html (link fra forsiden). Varerne står grupperet efter afdeling, og der kan søges i navnene.
+- Tryk på en vare for at rette navn, afdeling, enhed, pakkestørrelse, pakkeord ("pose", "dåse"), basisvare og andre navne (aliasser). "Ny vare" i bunden opretter en vare. En vare kan slettes, og dens aliasser slettes med.
+- Under "Afdelinger" flyttes afdelingerne op og ned. Rækkefølgen gemmes med det samme og bruges senere på indkøbslisten.
+- Enheder: g, kg, ml, dl, l, spsk, tsk, stk og pakke. Omregning inden for samme slags (fx dl til l) ligger i `Unit.java` og bruges først i trin 8.
+- Vand findes altid som basisvare under Kolonial. Lokalt lægger `database/seed-dev.sql` en håndfuld opdigtede varer ind.
+- API: `GET /api/departments`, `PUT /api/departments/order`, `GET/POST /api/items`, `GET/PUT/DELETE /api/items/{id}`, `POST /api/items/{id}/aliases` og `DELETE /api/items/{id}/aliases/{aliasId}` (se `http/requests.http`). Et navn eller alias, der findes i forvejen, giver 409, og en vare fra en anden husstand giver 404.
+
+## Trin 2: login og husstand
 
 - Appen og databasen starter med `docker compose up --build`.
 - Login via Clerk på http://localhost:8082. Uden login sendes man til `/login.html`.

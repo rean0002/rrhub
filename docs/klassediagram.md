@@ -2,7 +2,7 @@
 
 Java-klasserne, som de ser ud efter trin 4a. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i fire, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
 
-Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet).
+Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
 ## 1. Entiteter (model)
 
@@ -352,7 +352,7 @@ Parseren er ren Java uden Spring og uden database. Den kan derfor testes med et 
 
 `RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse` (endpointet kommer i trin 5/6b): ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i listen ved parse og ingrediensens id ved GET. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET i trin 5 skal give `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen.
 
-## Fejlhåndtering (core.web)
+## Fejlhåndtering (core.exception)
 
 `ApiExceptionHandler` laver undtagelser om til ensartede svar `{message, fields}` på dansk:
 

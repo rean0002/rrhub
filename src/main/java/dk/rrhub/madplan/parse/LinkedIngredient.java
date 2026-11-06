@@ -1,6 +1,6 @@
 package dk.rrhub.madplan.parse;
 
-import dk.rrhub.madplan.Unit;
+import dk.rrhub.madplan.model.Unit;
 
 import java.math.BigDecimal;
 

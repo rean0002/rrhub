@@ -1,6 +1,6 @@
 package dk.rrhub.madplan.parse;
 
-import dk.rrhub.core.web.InvalidInputException;
+import dk.rrhub.core.exception.InvalidInputException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

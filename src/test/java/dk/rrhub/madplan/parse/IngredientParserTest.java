@@ -1,6 +1,6 @@
 package dk.rrhub.madplan.parse;
 
-import dk.rrhub.madplan.Unit;
+import dk.rrhub.madplan.model.Unit;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

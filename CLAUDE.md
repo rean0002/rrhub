@@ -30,5 +30,6 @@ Same setup and conventions as the developer's earlier billetsystem project (its 
 
 - UI text, README and commit messages in Danish. Code identifiers in English.
 - Commit messages: short imperative Danish sentence.
+- Packages: per module `controller`, `service`, `repository`, `model`, `dto`; plus `core.security`, `core.exception`, `madplan.parse`.
 - Design: simple, calm and distinctive through color, typography and spacing. No decorative gimmicks.
 - The shopping list is sorted by Netto department: Frugt & grønt, Brød, Kød & fisk, Mejeri, Kolonial, Frost, Husholdning (order adjustable).

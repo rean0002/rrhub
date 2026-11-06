@@ -1,12 +1,12 @@
 package dk.rrhub.madplan.parse;
 
-import dk.rrhub.core.CurrentHousehold;
-import dk.rrhub.core.Department;
-import dk.rrhub.core.Household;
-import dk.rrhub.core.web.InvalidInputException;
-import dk.rrhub.madplan.Item;
-import dk.rrhub.madplan.ItemRepository;
-import dk.rrhub.madplan.Unit;
+import dk.rrhub.core.exception.InvalidInputException;
+import dk.rrhub.core.model.Department;
+import dk.rrhub.core.model.Household;
+import dk.rrhub.core.service.CurrentHousehold;
+import dk.rrhub.madplan.model.Item;
+import dk.rrhub.madplan.model.Unit;
+import dk.rrhub.madplan.repository.ItemRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 

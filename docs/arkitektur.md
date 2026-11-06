@@ -51,22 +51,38 @@ flowchart TB
 | Lag | Ansvar | Eksempel |
 |---|---|---|
 | Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js` |
-| Controller | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
-| Service | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |
-| Repository | Forespørgsler, altid med `householdId` | `ItemRepository` |
-| Entity | Tabellerne som Java-objekter | `Item`, `ItemAlias` |
-| Ren logik | Kode uden Spring, der er nem at teste | `IngredientParser`, `Unit` |
+| Controller (`controller`) | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
+| DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)` | `ItemRequest`, `ItemDetail` |
+| Service (`service`) | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |
+| Repository (`repository`) | Forespørgsler, altid med `householdId` | `ItemRepository` |
+| Entity (`model`) | Tabellerne som Java-objekter | `Item`, `ItemAlias` |
+| Ren logik (`parse`, `model`) | Kode uden Spring, der er nem at teste | `IngredientParser`, `Unit` |
 
 ## Pakker
 
 ```
 dk.rrhub
-├── core                 husstand, medlemmer, afdelinger, /api/me
-│   ├── security         Clerk, medlemsliste, SecurityConfig
-│   └── web              fejlsvar (ApiExceptionHandler)
+├── RrhubApplication
+├── core                 fælles for alle moduler: husstand, medlemmer, afdelinger, /api/me
+│   ├── controller       MeController, DepartmentController, HealthController, ClerkConfigController
+│   ├── service          DepartmentService, CurrentHousehold, HouseholdMemberSync
+│   ├── repository       AppUserRepository, HouseholdRepository, DepartmentRepository
+│   ├── model            Household, AppUser, Department
+│   ├── dto              MeResponse, DepartmentResponse, OrderRequest
+│   ├── security         ClerkConfig, SecurityConfig, HouseholdMembers, HouseholdMemberConverter
+│   └── exception        ApiExceptionHandler, ApiError, NotFoundException, ConflictException, InvalidInputException
 └── madplan              varer, alternative navne, enheder
-    └── parse            ingrediensparser
+    ├── controller       ItemController
+    ├── service          ItemService
+    ├── repository       ItemRepository, ItemAliasRepository
+    ├── model            Item, ItemAlias, Unit
+    ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse
+    └── parse            opskriftsparseren (ren Java): IngredientParser, StepParser, StepLinker,
+                         IngredientMentions, FahrenheitConverter, ItemMatcher, CatalogItemMatcher,
+                         IngredientParseService, RecipeParseService og deres records
 ```
+
+Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `parse` er en selvstændig komponent uden database og er derfor ikke delt op i lag.
 
 `core` er fælles for alle fremtidige moduler i RRhub. `madplan` er det første modul.
 

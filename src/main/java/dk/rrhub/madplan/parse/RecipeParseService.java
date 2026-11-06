@@ -1,6 +1,6 @@
 package dk.rrhub.madplan.parse;
 
-import dk.rrhub.core.web.InvalidInputException;
+import dk.rrhub.core.exception.InvalidInputException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;

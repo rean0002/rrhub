@@ -17,6 +17,7 @@ Godkendt 5. november 2026. Bygges ét trin ad gangen.
 | Opskrifter (5. nov.) | Ingrediensgrupper, rodede mængder, ingredienser vist ved det trin, de bruges i, tips til sidst og ét valgfrit billede pr. ret. Krav fra `design/references/README.md` |
 | Ugeplan-design (5. nov.) | Retning B, Tavlen (`design/ugeplan-retninger/b.html`): felter to og to med en farveflade pr. ret. Billedet fylder feltet, når der er et. Typografien kommer fra A (serif: Newsreader) og formuleringen "rester tirsdag" fra C. Personer vises kun, når en dag afviger fra husstandens standard |
 | Opskrift, formular og liste (5. nov.) | Godkendt i `design/v1b/`. Rettens farveflade går igen overalt. Trin viser fede, skalerede mængder i selve teksten. Indkøbslisten har én rund knap pr. vare, og vælgeren "I butikken / Derhjemme" bestemmer, om den betyder Købt eller Har vi. Det skal prøves i praksis, og alternativet er en lille "Har vi"-knap pr. række. Forhåndsvisningen står under felterne i formularen. Ental og flertal ved skalering ("1 gulerødder") accepteres i v1 |
+| Kogetilstand (6. nov.) | En simpel udgave flyttes fra v2 til v1 (trin 6f): ▶ Start på en opskrift giver ét trin ad gangen i fuld skærm med trinnets egne, skalerede ingredienser, swipe eller Næste/Tilbage, skærmen holdes tændt (Wake Lock), og tips vises til sidst. Timere og oplæsning bliver i v2 |
 
 ## Grundvalg
 
@@ -297,6 +298,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 6c  | Ret koblinger til trin i forhåndsvisningen. Når en opskrift rettes, beholdes manuelle koblinger på trin, hvis tekst er uændret                                   | developer                             | En forkert kobling kan rettes med to tryk, og rettelsen overlever gem og genåbning                                                                  |
 | 6d  | Billede, backend: `recipe_image`, de tre endpoints, validering og omkodning                                                                                      | developer → code-reviewer             | PNG eller tekst forklædt som JPEG giver 415, over 1 MB giver 413, over 1600 px giver 400, fremmed id giver 404, og det gemte billede har ingen EXIF |
 | 6e  | Billede, frontend: tag eller vælg billede, skalér i browseren, vis via blob, erstat eller slet                                                                   | developer                             | Et telefonbillede vises på retten og i listen og er under 400 KB. Retter uden billede ser ud som i designet                                         |
+| 6f  | Kogetilstand: designeren skitserer skærmen i Tavlens stil, derefter ▶ Start på opskriften, ét trin ad gangen med egne skalerede ingredienser, swipe/Næste/Tilbage, "trin 2 af 5", Wake Lock og tips til sidst. Kun frontend, data kommer fra `GET /api/recipes/{id}` | designer → developer | En opskrift kan laves fra start til slut på telefonen uden at forlade kogetilstanden, og skærmen slukker ikke undervejs |
 | 7a  | Ugeplan, backend med restereglerne og standardantal personer                                                                                                     | developer → qa-tester                 | Tests for gyldige og ugyldige rester består                                                                                                         |
 | 7b  | Ugeplan, frontend i Tavlens stil (serif skiftes til Newsreader): ugeskift, ark med hjemme/ude, personer, rester og ret-vælger med billeder                       | developer                             | En uge med en restedag og en ude-dag gemmes og vises korrekt, med og uden billeder                                                                  |
 | 8   | Listeberegning: skalering, rester, intervaller (den høje værdi), konvertering, summering, pakker, `unit_label`, basisvarer, ukendte varer og "fra hvilke retter" | developer → qa-tester                 | Unit tests dækker alle regler ovenfor, også "3-4 andelår" giver 4, "3 fed hvidløg" giver "3 fed" og 1 pakke, og vand kommer ikke på listen          |
@@ -352,7 +354,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 
 **Bevidst udskudt**
 
-- v2: priser og budget, pris pr. portion, "sidst lavet" og forslag, kogetilstand og timere ud fra tider i trinene, gram pr. stk, afkrydsning uden net.
+- v2: priser og budget, pris pr. portion, "sidst lavet" og forslag, timere og oplæsning i kogetilstanden, gram pr. stk, afkrydsning uden net.
 - v2: tal i trinteksten skaleres ikke, kun de koblede ingredienser. Det skal stå i UI'et.
 - v2: ental og flertal ved skalering (fx `name_singular` på varen), samme ingrediens ved flere trin, et "ikke indkøb"-flag pr. linje, valg mellem alternativer på listen (v1 køber det første), flere billeder pr. ret og opdeling i trin ved punktum.
 - v3: forside med flere moduler, import fra URL og AI-forslag.

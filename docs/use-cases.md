@@ -47,7 +47,7 @@ flowchart LR
 | UC1 | Log ind | Begge | ✅ Bygget (trin 2) |
 | UC2 | Vedligehold varekatalog | Kokken | ✅ Bygget (trin 3) |
 | UC3 | Opret opskrift fra tekst | Kokken | 🟡 Tolkning (4a-4b) og API til at gemme (5) er bygget. Formularen kommer i trin 6b-6e |
-| UC4 | Se opskrift og lav mad | Kokken | Planlagt (trin 6a) |
+| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | Planlagt (trin 6a og 6f) |
 | UC5 | Planlæg ugen | Begge | Planlagt (trin 7) |
 | UC6 | Lav indkøbsliste | Kokken | Planlagt (trin 8-9) |
 | UC7 | Kryds af hjemme ("Har vi") | Kokken | Planlagt (trin 10) |

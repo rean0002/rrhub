@@ -1,0 +1,383 @@
+package dk.rrhub.madplan.service;
+
+import dk.rrhub.core.exception.InvalidInputException;
+import dk.rrhub.core.exception.NotFoundException;
+import dk.rrhub.core.model.Department;
+import dk.rrhub.core.model.Household;
+import dk.rrhub.core.repository.HouseholdRepository;
+import dk.rrhub.core.service.CurrentHousehold;
+import dk.rrhub.madplan.dto.MentionResponse;
+import dk.rrhub.madplan.dto.RecipeDetail;
+import dk.rrhub.madplan.dto.RecipeIngredientRequest;
+import dk.rrhub.madplan.dto.RecipeRequest;
+import dk.rrhub.madplan.dto.RecipeStepResponse;
+import dk.rrhub.madplan.dto.RecipeSummary;
+import dk.rrhub.madplan.dto.StepRequest;
+import dk.rrhub.madplan.model.Item;
+import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeIngredient;
+import dk.rrhub.madplan.model.RecipeStep;
+import dk.rrhub.madplan.model.Unit;
+import dk.rrhub.madplan.parse.IngredientParseService;
+import dk.rrhub.madplan.parse.RecipeParseService;
+import dk.rrhub.madplan.repository.ItemRepository;
+import dk.rrhub.madplan.repository.RecipeRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Forretningsreglerne for opskrifter, uden database. Alle opskrifter og varer er opdigtede. */
+class RecipeServiceTest {
+
+    private static final int HOUSEHOLD = 1;
+
+    private final RecipeRepository recipes = mock(RecipeRepository.class);
+    private final ItemRepository items = mock(ItemRepository.class);
+    private final HouseholdRepository households = mock(HouseholdRepository.class);
+    private final CurrentHousehold current = mock(CurrentHousehold.class);
+    private final RecipeParseService parseService = mock(RecipeParseService.class);
+    // Ægte service mod det mockede katalog, så mentions bruger samme katalogopslag som i drift
+    private final IngredientParseService ingredientParseService = new IngredientParseService(items, current);
+    private final RecipeService service = new RecipeService(recipes, items, households, current, parseService,
+            ingredientParseService);
+
+    private Household household;
+    private Item loeg;
+    private Item floede;
+    private Item salt;
+
+    @BeforeEach
+    void setUp() {
+        household = withId(new Household("Testhusstand"), HOUSEHOLD);
+        Department dept = withId(new Department(household, "Kolonial", (short) 5), 50);
+        loeg = withId(new Item(household, "Løg", dept, Unit.KG, null, null, false), 3);
+        floede = withId(new Item(household, "Piskefløde", dept, Unit.DL, null, null, false), 4);
+        withId(floede.addAlias("fløde"), 40);
+        salt = withId(new Item(household, "Salt", dept, Unit.G, null, null, true), 5);
+        when(current.householdId()).thenReturn(HOUSEHOLD);
+        when(households.getReferenceById(HOUSEHOLD)).thenReturn(household);
+        when(items.findAllWithAliases(HOUSEHOLD)).thenReturn(List.of(loeg, floede, salt));
+        when(items.findAllByIdInAndHouseholdId(any(), eq(HOUSEHOLD))).thenAnswer(invocation -> {
+            java.util.Collection<Integer> ids = invocation.getArgument(0);
+            return List.of(loeg, floede, salt).stream().filter(i -> ids.contains(i.getId())).toList();
+        });
+    }
+
+    private static <T> T withId(T entity, int id) {
+        ReflectionTestUtils.setField(entity, "id", id);
+        return entity;
+    }
+
+    private static RecipeIngredientRequest ingredient(String name, Integer itemId, Integer stepIndex) {
+        return new RecipeIngredientRequest("1 " + name, null, null, new BigDecimal("1"), Unit.STK, null, name, null,
+                itemId, stepIndex);
+    }
+
+    private static RecipeRequest request(String name, List<String> steps, List<RecipeIngredientRequest> ingredients) {
+        return new RecipeRequest(name, 4, null, null, steps.stream().map(StepRequest::new).toList(), ingredients);
+    }
+
+    private Recipe savedRecipe() {
+        ArgumentCaptor<Recipe> captor = ArgumentCaptor.forClass(Recipe.class);
+        verify(recipes).saveAndFlush(captor.capture());
+        return captor.getValue();
+    }
+
+    // ---------- Opret ----------
+
+    @Test
+    void opretMapperStepIndexTilDeRigtigeTrin() {
+        RecipeDetail detail = service.create(request("Testgryde", List.of("Hak løget.", "Kom fløden i.", "Smag til."),
+                List.of(ingredient("fløde", 4, 1), ingredient("løg", 3, 0), ingredient("persille", null, null),
+                        ingredient("salt", 5, 2))));
+
+        Recipe recipe = savedRecipe();
+        assertSame(household, recipe.getHousehold());
+        List<RecipeStep> steps = recipe.getSteps();
+        assertEquals(3, steps.size());
+        assertEquals(List.of(0, 1, 2), steps.stream().map(s -> (int) s.getPosition()).toList());
+        List<RecipeIngredient> ingredients = recipe.getIngredients();
+        assertSame(steps.get(1), ingredients.get(0).getStep());
+        assertSame(steps.get(0), ingredients.get(1).getStep());
+        assertNull(ingredients.get(2).getStep());
+        assertSame(steps.get(2), ingredients.get(3).getStep());
+        assertSame(floede, ingredients.get(0).getItem());
+        assertEquals(List.of(0, 1, 2, 3), ingredients.stream().map(i -> (int) i.getPosition()).toList());
+
+        assertEquals(1, detail.ingredients().get(0).stepIndex());
+        assertEquals(0, detail.ingredients().get(1).stepIndex());
+        assertNull(detail.ingredients().get(2).stepIndex());
+        assertEquals("Piskefløde", detail.ingredients().get(0).itemName());
+        assertTrue(detail.ingredients().get(3).isStaple());
+        assertEquals(1, detail.unknownCount());
+    }
+
+    @Test
+    void opretGemmerTrinFørIngredienser() {
+        List<Integer> stateAtSave = new ArrayList<>();
+        when(recipes.saveAndFlush(any())).thenAnswer(invocation -> {
+            Recipe r = invocation.getArgument(0);
+            stateAtSave.add(r.getSteps().size());
+            stateAtSave.add(r.getIngredients().size());
+            return r;
+        });
+        service.create(request("Testgryde", List.of("Hak løget.", "Smag til."),
+                List.of(ingredient("løg", 3, 0), ingredient("salt", 5, 1))));
+        // Trinene er på, men ingredienserne kommer først efter, at trinene er gemt
+        assertEquals(List.of(2, 0), stateAtSave);
+        InOrder order = inOrder(recipes);
+        order.verify(recipes).saveAndFlush(any());
+        order.verify(recipes).flush();
+    }
+
+    @Test
+    void feltfejlStårIRækkefølge() {
+        List<RecipeIngredientRequest> ingredients = new ArrayList<>();
+        for (int i = 0; i < 11; i++) {
+            ingredients.add(ingredient("x" + i, i == 2 || i == 10 ? 99 : null, null));
+        }
+        InvalidInputException e = assertThrows(InvalidInputException.class,
+                () -> service.create(request("Testret", List.of(), ingredients)));
+        assertEquals(List.of("ingredients[2].itemId", "ingredients[10].itemId"), List.copyOf(e.fields().keySet()));
+    }
+
+    @Test
+    void opretGemmerUkendteLinjerOgPakkeord() {
+        RecipeIngredientRequest bundt = new RecipeIngredientRequest("1 bundt persille", "Desuden", null,
+                new BigDecimal("1"), Unit.PK, "bundt", "persille", null, null, null);
+        RecipeIngredientRequest interval = new RecipeIngredientRequest("3-4 gulerødder", "Desuden",
+                new BigDecimal("3"), new BigDecimal("4"), Unit.STK, null, "gulerødder", "ca.", null, 0);
+        RecipeDetail detail = service.create(new RecipeRequest("Testsalat", 2, "https://example.com/salat",
+                "Tip: server kold.", List.of(new StepRequest("Skær gulerødderne.")), List.of(bundt, interval)));
+
+        Recipe recipe = savedRecipe();
+        assertEquals("https://example.com/salat", recipe.getSourceUrl());
+        assertEquals("Tip: server kold.", recipe.getNotes());
+        RecipeIngredient saved = recipe.getIngredients().get(1);
+        assertEquals("Desuden", saved.getGroupName());
+        assertEquals(new BigDecimal("3"), saved.getAmountMin());
+        assertEquals("ca.", saved.getNote());
+        assertEquals("bundt", detail.ingredients().get(0).unitLabel());
+        assertEquals(Unit.PK, detail.ingredients().get(0).unit());
+        assertEquals(2, detail.unknownCount());
+        assertFalse(detail.isFavorite());
+    }
+
+    @Test
+    void vareFraAndenHusstandAfvises() {
+        // Vare 99 findes ikke i husstanden (findAllByIdInAndHouseholdId giver den ikke)
+        RecipeRequest request = request("Testgryde", List.of("Hak løget."),
+                List.of(ingredient("løg", 3, 0), ingredient("fremmed", 99, null)));
+
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(request));
+        assertEquals("Varen findes ikke.", e.fields().get("ingredients[1].itemId"));
+        assertFalse(e.fields().containsKey("ingredients[0].itemId"));
+        verify(items).findAllByIdInAndHouseholdId(Set.of(3, 99), HOUSEHOLD);
+        verify(recipes, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void stepIndexUdenforTrinneneAfvisesOgsåIServicen() {
+        RecipeRequest request = request("Testgryde", List.of("Hak løget."), List.of(ingredient("løg", 3, 1)));
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(request));
+        assertEquals("Trinnet findes ikke.", e.fields().get("ingredients[0].stepIndex"));
+        verify(recipes, never()).saveAndFlush(any());
+    }
+
+    // ---------- Ret ----------
+
+    private Recipe existing() {
+        Recipe recipe = withId(new Recipe(household, "Gammel ret", (short) 2, null, "Gamle noter"), 7);
+        RecipeStep first = withId(recipe.addStep("Gammelt trin 1."), 70);
+        withId(recipe.addStep("Gammelt trin 2."), 71);
+        withId(recipe.addStep("Gammelt trin 3."), 72);
+        withId(recipe.addIngredient(data("løg"), loeg, first), 700);
+        withId(recipe.addIngredient(data("smør"), null, null), 701);
+        return recipe;
+    }
+
+    private static RecipeIngredient.Data data(String name) {
+        return new RecipeIngredient.Data(null, "1 " + name, name, null, new BigDecimal("1"), Unit.STK, null, null);
+    }
+
+    @Test
+    void putErstatterAltITrinOgIngredienser() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+
+        RecipeDetail detail = service.update(7, new RecipeRequest("Ny ret", 6, "http://example.com", null,
+                List.of(new StepRequest("Kom fløden i.")), List.of(ingredient("fløde", 4, 0))));
+
+        assertEquals("Ny ret", recipe.getName());
+        assertEquals(6, recipe.getServings());
+        assertEquals("http://example.com", recipe.getSourceUrl());
+        assertNull(recipe.getNotes());
+        assertEquals(1, recipe.getSteps().size());
+        assertEquals("Kom fløden i.", recipe.getSteps().get(0).getText());
+        assertEquals(0, recipe.getSteps().get(0).getPosition());
+        assertEquals(1, recipe.getIngredients().size());
+        assertSame(floede, recipe.getIngredients().get(0).getItem());
+        assertSame(recipe.getSteps().get(0), recipe.getIngredients().get(0).getStep());
+        assertEquals(0, detail.unknownCount());
+        assertEquals(List.of("Kom fløden i."), detail.steps().stream().map(RecipeStepResponse::text).toList());
+        // Der flushes efter sletningen (UNIQUE recipe_id, position), efter de nye trin og efter ingredienserne
+        InOrder order = inOrder(recipes);
+        order.verify(recipes).findForUpdate(7, HOUSEHOLD);
+        order.verify(recipes, org.mockito.Mockito.times(3)).flush();
+    }
+
+    @Test
+    void putMedTommeListerFjernerAlt() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        RecipeDetail detail = service.update(7, request("Gammel ret", List.of(), List.of()));
+        assertTrue(recipe.getSteps().isEmpty());
+        assertTrue(recipe.getIngredients().isEmpty());
+        assertTrue(detail.steps().isEmpty());
+        assertEquals(0, detail.unknownCount());
+    }
+
+    @Test
+    void putMedFremmedVareÆndrerIngenting() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        assertThrows(InvalidInputException.class, () -> service.update(7,
+                request("Ny ret", List.of("Trin."), List.of(ingredient("fremmed", 99, null)))));
+        assertEquals("Gammel ret", recipe.getName());
+        assertEquals(3, recipe.getSteps().size());
+        verify(recipes, never()).flush();
+    }
+
+    // ---------- Hent ----------
+
+    @Test
+    void mentionsVedGetBrugerAliasserOgKunKobledeIngredienser() {
+        Recipe recipe = withId(new Recipe(household, "Testgryde", (short) 4, null, null), 7);
+        RecipeStep step0 = withId(recipe.addStep("Hak løget fint."), 70);
+        RecipeStep step1 = withId(recipe.addStep("Hæld fløden og løget i gryden, og smag til med salt."), 71);
+        // "piskefløde" nævnes kun via varens alias "fløde" ("fløden")
+        withId(recipe.addIngredient(data("piskefløde"), floede, step1), 700);
+        withId(recipe.addIngredient(data("løg"), loeg, step0), 701);
+        // Salt er koblet til trin 1, men "løget" i trin 1 tilhører ikke trinnet (løg er koblet til trin 0)
+        withId(recipe.addIngredient(data("salt"), salt, step1), 702);
+        // Koblet til trin 0, men nævnes ikke: står i ingredientIds uden mention
+        withId(recipe.addIngredient(data("persille"), null, step0), 703);
+        when(recipes.findWithIngredients(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+
+        RecipeDetail detail = service.get(7);
+
+        RecipeStepResponse first = detail.steps().get(0);
+        assertEquals(List.of(701, 703), first.ingredientIds());
+        assertEquals(List.of(new MentionResponse(701, 4, 9)), first.mentions());
+
+        RecipeStepResponse second = detail.steps().get(1);
+        String text = second.text();
+        assertEquals(List.of(700, 702), second.ingredientIds());
+        assertEquals(List.of(
+                new MentionResponse(700, text.indexOf("fløden"), text.indexOf("fløden") + "fløden".length()),
+                new MentionResponse(702, text.indexOf("salt"), text.indexOf("salt") + 4)), second.mentions());
+        assertEquals(1, detail.unknownCount());
+        assertEquals(1, detail.ingredients().get(0).stepIndex());
+        assertEquals(700, detail.ingredients().get(0).id());
+        verify(items).findAllWithAliases(HOUSEHOLD);
+    }
+
+    @Test
+    void udenAliasBlivesFlødenIkkeFed() {
+        // Kontrol: samme trin uden aliasset i kataloget giver ingen mention
+        Item udenAlias = withId(new Item(household, "Piskefløde", floede.getDepartment(), Unit.DL, null, null,
+                false), 4);
+        when(items.findAllWithAliases(HOUSEHOLD)).thenReturn(List.of(udenAlias));
+        Recipe recipe = withId(new Recipe(household, "Testgryde", (short) 4, null, null), 7);
+        RecipeStep step = withId(recipe.addStep("Hæld fløden i."), 70);
+        withId(recipe.addIngredient(data("piskefløde"), udenAlias, step), 700);
+        when(recipes.findWithIngredients(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+
+        assertTrue(service.get(7).steps().get(0).mentions().isEmpty());
+    }
+
+    // ---------- Liste ----------
+
+    @Test
+    void listenErSorteretDanskMedUnknownCount() {
+        Recipe aa = withId(new Recipe(household, "Ålesuppe", (short) 2, null, null), 1);
+        Recipe ae = withId(new Recipe(household, "Æblekage", (short) 8, null, null), 2);
+        Recipe b = withId(new Recipe(household, "bønnegryde", (short) 4, null, null), 3);
+        Recipe z = withId(new Recipe(household, "Zucchinisuppe", (short) 4, null, null), 4);
+        when(recipes.search(HOUSEHOLD, "%%", null)).thenReturn(new ArrayList<>(List.of(aa, ae, b, z)));
+        when(recipes.countUnknownByRecipe(HOUSEHOLD)).thenReturn(List.<Object[]>of(new Object[]{3, 2L}));
+
+        List<RecipeSummary> list = service.search(null, null);
+
+        assertEquals(List.of("bønnegryde", "Zucchinisuppe", "Æblekage", "Ålesuppe"),
+                list.stream().map(RecipeSummary::name).toList());
+        assertEquals(2, list.get(0).unknownCount());
+        assertEquals(0, list.get(1).unknownCount());
+        assertNull(list.get(0).imageVersion());
+    }
+
+    @Test
+    void søgningEscaperOgFiltrererPåFavorit() {
+        when(recipes.search(HOUSEHOLD, "%50\\%%", true)).thenReturn(List.of());
+        when(recipes.countUnknownByRecipe(HOUSEHOLD)).thenReturn(List.of());
+        assertTrue(service.search(" 50% ", true).isEmpty());
+        verify(recipes).search(HOUSEHOLD, "%50\\%%", true);
+    }
+
+    // ---------- Favorit, slet og fremmede id'er ----------
+
+    @Test
+    void favoritSættesOgUnknownCountRegnes() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        RecipeSummary summary = service.setFavorite(7, true);
+        assertTrue(recipe.isFavorite());
+        assertTrue(summary.isFavorite());
+        assertEquals(1, summary.unknownCount());
+    }
+
+    @Test
+    void sletterOpskriften() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        service.delete(7);
+        verify(recipes).delete(recipe);
+    }
+
+    @Test
+    void fremmedIdGiverNotFound() {
+        when(recipes.findForUpdate(anyInt(), eq(HOUSEHOLD))).thenReturn(Optional.empty());
+        when(recipes.findWithIngredients(anyInt(), eq(HOUSEHOLD))).thenReturn(Optional.empty());
+        RecipeRequest request = request("Ret", List.of(), List.of());
+
+        assertEquals("Opskriften findes ikke.", assertThrows(NotFoundException.class, () -> service.get(99)).getMessage());
+        assertThrows(NotFoundException.class, () -> service.update(99, request));
+        assertThrows(NotFoundException.class, () -> service.setFavorite(99, true));
+        assertThrows(NotFoundException.class, () -> service.delete(99));
+        verify(recipes, never()).delete(any());
+        verify(recipes, never()).flush();
+    }
+}

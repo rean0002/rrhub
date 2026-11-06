@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * Tolker ingredienser mod det indloggede medlems varekatalog. Kataloget (navne og aliasser) hentes én gang
- * pr. kald, og kun for husstanden. Bruges af {@code POST /api/recipes/parse}, når det kommer (trin 5/6b).
+ * pr. kald, og kun for husstanden. Bruges af {@code POST /api/recipes/parse}.
  */
 @Service
 public class IngredientParseService {
@@ -52,6 +52,16 @@ public class IngredientParseService {
         }
         CatalogItemMatcher matcher = matcherForCurrentHousehold();
         return new WithCatalog(new IngredientParser(matcher).parse(ingredientsText), matcher.namesByItemId());
+    }
+
+    /**
+     * Katalogets navne og aliasser pr. vare fra ét opslag, præcis som {@link #parseWithCatalog} giver dem til
+     * trinkoblingen. Bruges til de fede ord ({@code steps[].mentions}) ved {@code GET /api/recipes/{id}}, så de
+     * følger samme regel som koblingen.
+     */
+    @Transactional(readOnly = true)
+    public Map<Integer, List<String>> catalogNames() {
+        return matcherForCurrentHousehold().namesByItemId();
     }
 
     /** Varenavne først og aliasser bagefter, så et navn vinder, hvis gamle data skulle have samme ord to steder. */

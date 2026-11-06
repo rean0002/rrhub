@@ -66,6 +66,62 @@ CREATE UNIQUE INDEX IF NOT EXISTS item_alias_household_alias_uq ON item_alias (h
 CREATE INDEX IF NOT EXISTS item_alias_item_idx ON item_alias (item_id);
 
 -- ---------------------------------------------------------------------
+-- recipe: en ret. Trin og ingredienser slettes sammen med den.
+-- image_updated_at bruges af billedet (trin 6d): NULL = intet billede, ellers ?v= til cache.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe (
+    id               SERIAL       PRIMARY KEY,
+    household_id     INTEGER      NOT NULL REFERENCES household(id),
+    name             VARCHAR(150) NOT NULL,
+    servings         SMALLINT     NOT NULL CHECK (servings BETWEEN 1 AND 50),
+    source_url       VARCHAR(500) NULL CHECK (source_url ~ '^https?://'),
+    notes            TEXT         NULL,             -- tips til sidst
+    is_favorite      BOOLEAN      NOT NULL DEFAULT false,
+    image_updated_at TIMESTAMPTZ  NULL,
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS recipe_household_idx ON recipe (household_id);
+
+-- ---------------------------------------------------------------------
+-- recipe_step: et trin i fremgangsmåden. position starter ved 0.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe_step (
+    id        SERIAL        PRIMARY KEY,
+    recipe_id INTEGER       NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+    position  SMALLINT      NOT NULL,
+    text      VARCHAR(2000) NOT NULL,
+    UNIQUE (recipe_id, position)
+);
+
+-- ---------------------------------------------------------------------
+-- recipe_ingredient: en ingrediens. item_id NULL = ukendt vare (kan kobles senere).
+-- Interval "3-4" giver amount_min 3 og amount 4. "1 bundt koriander": unit PK og unit_label 'bundt'.
+-- step_id: det trin, ingrediensen bruges i (højst ét).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe_ingredient (
+    id         SERIAL        PRIMARY KEY,
+    recipe_id  INTEGER       NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+    position   SMALLINT      NOT NULL,
+    group_name VARCHAR(60)   NULL,                 -- "Sauce", "Desuden"
+    raw_text   VARCHAR(200)  NOT NULL,             -- kun sin egen del af en "+"-linje
+    name       VARCHAR(100)  NOT NULL,             -- tolket navn
+    item_id    INTEGER       NULL REFERENCES item(id) ON DELETE RESTRICT,
+    amount_min NUMERIC(10,3) NULL,
+    amount     NUMERIC(10,3) NULL CHECK (amount > 0),
+    unit       VARCHAR(5)    NULL
+               CHECK (unit IN ('G', 'KG', 'ML', 'DL', 'L', 'SPSK', 'TSK', 'STK', 'PK')),
+    unit_label VARCHAR(20)   NULL,                 -- "fed", "skiver", "knivspids", "dåse"
+    note       VARCHAR(100)  NULL,
+    step_id    INTEGER       NULL REFERENCES recipe_step(id) ON DELETE SET NULL,
+    CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
+    CHECK (unit IS NULL OR amount IS NOT NULL),
+    CHECK (unit IS NULL OR unit_label IS NULL OR unit = 'PK')
+);
+CREATE INDEX IF NOT EXISTS recipe_ingredient_recipe_idx ON recipe_ingredient (recipe_id);
+CREATE INDEX IF NOT EXISTS recipe_ingredient_item_idx ON recipe_ingredient (item_id);
+
+-- ---------------------------------------------------------------------
 -- Startdata: én husstand og de 7 Netto-afdelinger
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)

@@ -4,12 +4,16 @@ import dk.rrhub.madplan.model.Item;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface ItemRepository extends JpaRepository<Item, Integer> {
 
     Optional<Item> findByIdAndHouseholdId(Integer id, Integer householdId);
+
+    /** Varerne blandt {@code ids}, der hører til husstanden. Bruges til at tjekke en opskrifts itemId'er. */
+    List<Item> findAllByIdInAndHouseholdId(Collection<Integer> ids, Integer householdId);
 
     /**
      * Husstandens varer, hvis navn indeholder mønsteret (allerede med små bogstaver, % og escapede tegn).

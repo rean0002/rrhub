@@ -3,8 +3,8 @@ package dk.rrhub.madplan.parse;
 import java.util.List;
 
 /**
- * Forhåndsvisningen af en opskrift, som {@code POST /api/recipes/parse} skal svare med (endpointet kommer i
- * trin 5/6b). Titlen og "| 4 personer" klares i frontend og er derfor ikke med her.
+ * Forhåndsvisningen af en opskrift, som {@code POST /api/recipes/parse} svarer med.
+ * Titlen og "| 4 personer" klares i frontend og er derfor ikke med her.
  *
  * @param ingredients  ingredienserne i rækkefølge med deres trin
  * @param steps        trinene uden nummerering og med °F omregnet

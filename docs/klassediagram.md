@@ -1,6 +1,6 @@
 # Klassediagram
 
-Java-klasserne, som de ser ud efter trin 4a. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i fire, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
+Java-klasserne, som de ser ud efter trin 5. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i fem, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
@@ -350,7 +350,107 @@ classDiagram
 
 Parseren er ren Java uden Spring og uden database. Den kan derfor testes med et katalog i hukommelsen, og det er grunden til, at den har over 300 tests. Servicen henter husstandens varer og alternative navne én gang og giver dem til parseren.
 
-`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse` (endpointet kommer i trin 5/6b): ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i listen ved parse og ingrediensens id ved GET. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET i trin 5 skal give `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen.
+`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse`: ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i ingredienslisten; ved GET bliver det til ingrediensens id i svaret. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET giver `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen (se afsnit 5).
+
+## 5. Opskrifter
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Recipe {
+        <<Entity>>
+        -Integer id
+        -String name
+        -short servings
+        -String sourceUrl
+        -String notes
+        -boolean favorite
+        -OffsetDateTime imageUpdatedAt
+        -OffsetDateTime createdAt
+        -OffsetDateTime updatedAt
+        +update(name, servings, sourceUrl, notes)
+        +setFavorite(boolean)
+        +clearContent()
+        +addStep(text) RecipeStep
+        +addIngredient(Data, Item, RecipeStep) RecipeIngredient
+        +unknownCount() int
+    }
+    class RecipeStep {
+        <<Entity>>
+        -Integer id
+        -short position
+        -String text
+    }
+    class RecipeIngredient {
+        <<Entity>>
+        -Integer id
+        -short position
+        -String groupName
+        -String rawText
+        -String name
+        -BigDecimal amountMin
+        -BigDecimal amount
+        -Unit unit
+        -String unitLabel
+        -String note
+    }
+
+    Recipe "*" --> "1" Household
+    Recipe "1" *-- "*" RecipeStep : steps
+    Recipe "1" *-- "*" RecipeIngredient : ingredients
+    RecipeIngredient "*" --> "0..1" Item : item
+    RecipeIngredient "*" --> "0..1" RecipeStep : step
+    RecipeIngredient --> Unit
+
+    class RecipeController {
+        <<RestController /api/recipes>>
+        +parse(RecipeParseRequest) RecipeParseResponse
+        +list(q, favorite) List~RecipeSummary~
+        +get(id) RecipeDetail
+        +create(RecipeRequest) RecipeDetail
+        +update(id, RecipeRequest) RecipeDetail
+        +favorite(id, FavoriteRequest) RecipeSummary
+        +delete(id)
+    }
+    class RecipeService {
+        <<Service>>
+        +parse(ingredientsText, stepsText) RecipeParseResult
+        +search(query, favorite) List~RecipeSummary~
+        +get(id) RecipeDetail
+        +create(RecipeRequest) RecipeDetail
+        +update(id, RecipeRequest) RecipeDetail
+        +setFavorite(id, favorite) RecipeSummary
+        +delete(id)
+    }
+    class RecipeRepository {
+        <<JpaRepository>>
+        +findByIdAndHouseholdId(id, householdId)
+        +findForUpdate(id, householdId)
+        +findWithIngredients(id, householdId)
+        +search(householdId, pattern, favorite)
+        +countUnknownByRecipe(householdId)
+    }
+    class RecipeRequestValidator {
+        <<ConstraintValidator>>
+        +isValid(RecipeRequest, context) boolean
+    }
+
+    RecipeController --> RecipeService
+    RecipeController ..> RecipeRequestValidator : valideres
+    RecipeService --> RecipeRepository
+    RecipeService --> ItemRepository : findAllByIdInAndHouseholdId
+    RecipeService --> CurrentHousehold
+    RecipeService --> RecipeParseService : parse
+    RecipeService --> IngredientParseService : catalogNames
+    RecipeService ..> IngredientMentions : mentions ved GET
+```
+
+`Recipe` ejer sine trin og ingredienser (`cascade` og `orphanRemoval`), og begge lister er sorteret efter `position`, der starter ved 0. En ingrediens peger på højst ét trin (`step_id`) og på en vare, eller på ingen vare, når den er ukendt. `PUT` tømmer begge lister, flusher (så de gamle trin er slettet, før de nye rammer `UNIQUE (recipe_id, position)`), lægger de nye trin på og flusher igen, før ingredienserne lægges på. Så indsættes `step_id` med det samme. Det hele sker i én transaktion, og `stepIndex` i forespørgslen bliver til det tilsvarende `RecipeStep`. Ret, favorit og slet henter opskriften med `findForUpdate` (`SELECT ... FOR UPDATE`), så to samtidige ændringer af samme opskrift venter på hinanden, og den sidste vinder.
+
+Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndex`) med felt-stier som `ingredients[3].stepIndex`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
+
+Ved `GET` regner servicen de fede ord ud med `IngredientMentions.find` for de ingredienser, der er koblet til hvert trin. Varens navn og aliasser (`Target.otherNames`) og katalogets kendte navne kommer fra ét katalogopslag (`IngredientParseService.catalogNames`), så de fede ord følger samme regel som koblingen. Svarene (`RecipeDetail`, `RecipeSummary`) bygges i servicen, inden transaktionen slutter.
 
 ## Fejlhåndtering (core.exception)
 
@@ -358,8 +458,8 @@ Parseren er ren Java uden Spring og uden database. Den kan derfor testes med et 
 
 | Undtagelse | HTTP |
 |---|---|
-| `InvalidInputException`, valideringsfejl, ulæselig JSON, forkert type i URL | 400 |
+| `InvalidInputException` (ét felt eller flere, fx `ingredients[3].itemId`), valideringsfejl, ulæselig JSON, forkert type i URL | 400 |
 | `NotFoundException` | 404 |
-| `ConflictException` (fx dublet-navn), `DataIntegrityViolationException` | 409 |
+| `ConflictException` (fx dublet-navn), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet) | 409 |
 
 401 og 403 klares af Spring Security, ikke af `ApiExceptionHandler`. Det gælder også `AccessDeniedException` fra `CurrentHousehold`.

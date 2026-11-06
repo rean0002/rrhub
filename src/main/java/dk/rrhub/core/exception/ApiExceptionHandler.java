@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,9 +39,23 @@ public class ApiExceptionHandler {
         return withField(e.getMessage(), e.field());
     }
 
+    /**
+     * Sikkerhedsnet, hvis to ændrer det samme på én gang, og den ene række allerede er ændret eller slettet.
+     * Opskrifter låses ved ret, favorit og slet (RecipeRepository.findForUpdate), så det bør ikke ske.
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiError concurrentChange(ObjectOptimisticLockingFailureException e) {
+        log.info("Samtidig ændring afvist: {}", e.getPersistentClassName());
+        return ApiError.of("Opskriften blev ændret samtidig. Hent den igen.");
+    }
+
     @ExceptionHandler(InvalidInputException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiError invalidInput(InvalidInputException e) {
+        if (!e.fields().isEmpty()) {
+            return new ApiError(e.getMessage(), e.fields());
+        }
         return withField(e.getMessage(), e.field());
     }
 
@@ -81,10 +96,15 @@ public class ApiExceptionHandler {
         return ApiError.of("Ændringen strider mod data, der allerede findes. Hent siden igen og prøv igen.");
     }
 
-    // "ids[2]" -> "ids", så frontenden kan finde feltet
-    private static String fieldName(String path) {
-        int bracket = path.indexOf('[');
-        return bracket < 0 ? path : path.substring(0, bracket);
+    /**
+     * Et element i en liste uden eget felt peger på listen: "ids[2]" -> "ids". Et felt i et element beholder hele
+     * stien, så formularen kan finde den rigtige linje: "ingredients[3].stepIndex".
+     */
+    static String fieldName(String path) {
+        if (!path.endsWith("]")) {
+            return path;
+        }
+        return path.substring(0, path.lastIndexOf('['));
     }
 
     private static ApiError withField(String message, String field) {

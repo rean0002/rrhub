@@ -72,3 +72,91 @@ Authorization: Bearer {{token}}
 ### Slet vare og dens aliasser -> 204
 DELETE http://localhost:8082/api/items/1
 Authorization: Bearer {{token}}
+
+### ---------- Opskrifter (trin 5) ----------
+# Rækkefølge: parse -> opret -> hent -> ret -> favorit -> slet. Id'erne nedenfor passer til en ny lokal database
+# (seed-dev.sql har opskrift 1 og 2, så den første nye får id 3). Varernes id'er står i GET /api/items.
+
+### Forhåndsvisning: ingredienser og trin tolkes og kobles, intet gemmes. name sendes tilbage uændret, servings er null.
+# Over 10.000 tegn eller 200 ingredienslinjer -> 400.
+POST http://localhost:8082/api/recipes/parse
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Testgryde | 4 personer",
+ "ingredientsText": "Gryde:\n1 løg\n2 fed hvidløg\n3-4 gulerødder\n1 dåse hakkede tomater\n1 dl fløde\n\nDesuden:\n400 g pasta\nsalt\n1 bundt persille",
+ "stepsText": "1. Hak løget og hvidløget, og riv gulerødderne.\n2. Kom tomaterne og fløden i, og lad gryden simre i 20 minutter.\n3. Kog pastaen i vand med salt.\n\nTip: Persillen kan drysses over til sidst."}
+
+### Opret -> 201 med Location. Ukendte varer (itemId null) er tilladt. stepIndex peger på et trin i "steps" (0 = første).
+# Brug itemId'er fra GET /api/items. Med den lokale seed er typisk Løg 4 og Piskefløde 9 (tjek listen).
+POST http://localhost:8082/api/recipes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Testgryde", "servings": 4, "sourceUrl": "https://example.com/testgryde", "notes": "Kan fryses.",
+ "steps": [{"text": "Hak løget."}, {"text": "Kom fløden i, og lad det simre."}],
+ "ingredients": [
+   {"rawText": "1 løg", "group": "Gryde", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndex": 0},
+   {"rawText": "1 dl fløde", "group": "Gryde", "amount": 1, "unit": "DL", "name": "fløde", "itemId": 9, "stepIndex": 1},
+   {"rawText": "3-4 gulerødder", "group": "Gryde", "amountMin": 3, "amount": 4, "unit": "STK", "name": "gulerødder"},
+   {"rawText": "1 bundt persille", "group": "Desuden", "amount": 1, "unit": "PK", "unitLabel": "bundt", "name": "persille"}
+ ]}
+
+### Ugyldig -> 400 med feltstier, fx ingredients[0].stepIndex (trinnet findes ikke), ingredients[1].amountMin
+# (skal være mindre end amount), ingredients[2].unitLabel (enhed + ord kun ved PK) og sourceUrl (kun http/https)
+POST http://localhost:8082/api/recipes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Ugyldig", "servings": 2, "sourceUrl": "javascript:alert(1)",
+ "steps": [{"text": "Bland alt."}],
+ "ingredients": [
+   {"rawText": "salt", "name": "salt", "stepIndex": 5},
+   {"rawText": "4-4 æg", "amountMin": 4, "amount": 4, "unit": "STK", "name": "æg"},
+   {"rawText": "2 dl fed", "amount": 2, "unit": "DL", "unitLabel": "fed", "name": "hvidløg"},
+   {"rawText": "1 cup", "amount": 237, "unit": "ML", "name": ""}
+ ]}
+
+### Alle opskrifter sorteret efter navn (med unknownCount og imageVersion)
+GET http://localhost:8082/api/recipes
+Authorization: Bearer {{token}}
+
+### Søg i navnene, kun favoritter (favorite=false giver kun ikke-favoritter)
+GET http://localhost:8082/api/recipes?q=gryde&favorite=true
+Authorization: Bearer {{token}}
+
+### Hele opskriften: ingredienser med stepIndex, trin med ingredientIds og mentions (hvor teksten nævner dem).
+# Et id fra en anden husstand (eller et, der ikke findes) -> 404.
+GET http://localhost:8082/api/recipes/3
+Authorization: Bearer {{token}}
+
+### Ret: erstatter alle trin og ingredienser i én transaktion
+PUT http://localhost:8082/api/recipes/3
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Testgryde med pasta", "servings": 2, "sourceUrl": null, "notes": null,
+ "steps": [{"text": "Hak løget."}, {"text": "Kog pastaen."}, {"text": "Bland det hele."}],
+ "ingredients": [
+   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndex": 0},
+   {"rawText": "200 g pasta", "amount": 200, "unit": "G", "name": "pasta", "stepIndex": 1}
+ ]}
+
+### Favorit til og fra
+PATCH http://localhost:8082/api/recipes/3/favorite
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"favorite": true}
+
+### Slet opskriften med trin og ingredienser -> 204
+DELETE http://localhost:8082/api/recipes/3
+Authorization: Bearer {{token}}
+
+### Fremmed eller ukendt id -> 404
+GET http://localhost:8082/api/recipes/999999
+Authorization: Bearer {{token}}
+
+### En vare, der bruges i en opskrift, kan ikke slettes -> 409 (Løg bruges af seed-opskrifterne)
+DELETE http://localhost:8082/api/items/4
+Authorization: Bearer {{token}}

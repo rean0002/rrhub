@@ -2,7 +2,7 @@
 
 Databasens tabeller i version 1. Tabellerne øverst er bygget i `database/schema.sql`. De øvrige står i datamodellen i [[plan-v1]] og bygges i de kommende trin. Se [[domaenemodel]] for begreberne bag.
 
-## Bygget (trin 1-3)
+## Bygget (trin 1-5)
 
 ```mermaid
 erDiagram
@@ -12,6 +12,11 @@ erDiagram
     household ||--o{ item_alias : ""
     department ||--o{ item : "indeholder"
     item ||--o{ item_alias : "kaldes også"
+    household ||--o{ recipe : "har opskrifter"
+    recipe ||--o{ recipe_step : "trin"
+    recipe ||--o{ recipe_ingredient : "ingredienser"
+    recipe_step |o--o{ recipe_ingredient : "bruges i"
+    item |o--o{ recipe_ingredient : "er (null = ukendt)"
 
     household {
         serial id PK
@@ -47,17 +52,46 @@ erDiagram
         varchar alias "unik pr. husstand"
         int item_id FK "slettes med varen"
     }
+    recipe {
+        serial id PK
+        int household_id FK
+        varchar name
+        smallint servings "1-50"
+        varchar source_url "kun http(s)"
+        text notes "tips"
+        boolean is_favorite
+        timestamptz image_updated_at "null = intet billede (6d)"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    recipe_step {
+        serial id PK
+        int recipe_id FK "slettes med opskriften"
+        smallint position "unik pr. opskrift, fra 0"
+        varchar text
+    }
+    recipe_ingredient {
+        serial id PK
+        int recipe_id FK "slettes med opskriften"
+        smallint position
+        varchar group_name
+        varchar raw_text
+        varchar name
+        int item_id FK "null = ukendt vare, RESTRICT"
+        numeric amount_min "interval: 3-4"
+        numeric amount "> 0"
+        varchar unit
+        varchar unit_label "fed, dåse"
+        varchar note
+        int step_id FK "SET NULL"
+    }
 ```
 
-## Planlagt (trin 5-9)
+## Planlagt (trin 6-9)
 
 ```mermaid
 erDiagram
-    recipe ||--o{ recipe_step : "trin"
-    recipe ||--o{ recipe_ingredient : "ingredienser"
     recipe ||--o| recipe_image : "billede"
-    recipe_step |o--o{ recipe_ingredient : "bruges i"
-    item |o--o{ recipe_ingredient : "er (null = ukendt)"
     week_plan ||--o{ plan_meal : "dage hjemme"
     recipe |o--o{ plan_meal : "laves"
     plan_meal |o--o{ plan_meal : "rester fra"
@@ -67,35 +101,7 @@ erDiagram
     app_user |o--o{ shopping_list_line : "ændret af"
 
     recipe {
-        serial id PK
-        int household_id FK
-        varchar name
-        smallint servings
-        varchar source_url "kun http(s)"
-        text notes "tips"
-        boolean is_favorite
-        timestamptz image_updated_at
-    }
-    recipe_step {
-        serial id PK
-        int recipe_id FK
-        smallint position
-        varchar text
-    }
-    recipe_ingredient {
-        serial id PK
-        int recipe_id FK
-        smallint position
-        varchar group_name
-        varchar raw_text
-        varchar name
-        int item_id FK "null = ukendt vare"
-        numeric amount_min "interval: 3-4"
-        numeric amount
-        varchar unit
-        varchar unit_label "fed, dåse"
-        varchar note
-        int step_id FK
+        serial id PK "bygget, se ovenfor"
     }
     recipe_image {
         int recipe_id PK
@@ -141,6 +147,7 @@ erDiagram
 
 - **Husstand:** alle rodtabeller har `household_id`, og alle opslag i koden filtrerer på den.
 - **Unikke navne** uden forskel på store og små bogstaver: `UNIQUE INDEX (household_id, lower(name))` på `item` og `lower(alias)` på `item_alias`. Reglen om, at et alias ikke må være en anden vares navn, tjekkes i koden, fordi den går på tværs af to tabeller.
-- **Enheder** er en CHECK-liste. Java-enum'en `Unit` har de samme værdier.
+- **Enheder** er en CHECK-liste på `item.unit` og `recipe_ingredient.unit`. Java-enum'en `Unit` har de samme værdier.
+- **Opskriftens ingredienser** har de samme regler som i Java: et interval kræver `amount_min < amount`, en enhed kræver en mængde, og enhed og ord (`unit_label`) står kun sammen ved `PK` ("1 bundt"). En vare, der bruges i en opskrift, kan ikke slettes (`RESTRICT`, 409 i API'et). Slettes et trin, mister ingrediensen bare sin kobling (`SET NULL`).
 - **Penge** gemmes i øre som heltal, når priser kommer i v2.
 - **Skemaændringer:** indtil første deploy rettes kun `schema.sql`, og den lokale database nulstilles med `docker compose down -v`. Efter deploy kommer ændringer som migrationer i `database/migrations/`.

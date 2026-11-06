@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Samler forhåndsvisningen af en opskrift: ingredienser (regel 1-7), trin og tips (regel 8-10) og den
- * automatiske kobling mellem dem (regel 11). Bruges af {@code POST /api/recipes/parse}, når det kommer.
+ * automatiske kobling mellem dem (regel 11). Bruges af {@code POST /api/recipes/parse}.
  */
 @Service
 public class RecipeParseService {

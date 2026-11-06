@@ -291,7 +291,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 3   | Varekatalog: afdelinger og varer, side til opret/ret og afdelingsrækkefølge                                                                                      | developer                             | ✅ Færdig 5. nov. (`bb1a58e`): Varer kan oprettes og rettes på mobilen |
 | 4a  | Ingrediensparser (regel 1-7) med alias-match                                                                                                                     | developer → qa-tester                 | ✅ Færdig 5. nov. (`abb4023`): Alle ingredienslinjer i testtabellen består som unit tests |
 | 4b  | Trinparser og automatisk kobling (regel 8-11)                                                                                                                    | developer → qa-tester                 | ✅ Færdig 6. nov.: Testene for trin og kobling består med en opdigtet ret |
-| 5   | Opskrifter, backend: CRUD med trin, grupper, interval, label, tips og `step_id`, favorit, URL-validering og ukendte linjer tilladt                               | developer                             | API'et virker i `http/requests.http`. En ugyldig `stepIndex` giver 400, og fremmede id'er giver 404                                                 |
+| 5   | Opskrifter, backend: CRUD med trin, grupper, interval, label, tips og `step_id`, favorit, URL-validering og ukendte linjer tilladt                               | developer                             | ✅ Færdig 6. nov.: API'et virker i `http/requests.http`. En ugyldig `stepIndex` giver 400, og fremmede id'er giver 404 |
 | 6a  | Opskrifter, frontend: liste, søgning, favoritter og visning med grupper, trin med egne skalerede mængder og tips                                                 | developer                             | Opskriften kan følges på mobilen uden at scrolle tilbage til ingredienslisten                                                                       |
 | 6b  | Opskriftsformular: tre felter → parse → forhåndsvisning, hvor ukendte varer kobles eller oprettes. Titel-reglen "\| 4 personer"                                  | developer                             | En opskrift med grupper kan tastes ind på under 3 minutter på mobilen                                                                               |
 | 6c  | Ret koblinger til trin i forhåndsvisningen. Når en opskrift rettes, beholdes manuelle koblinger på trin, hvis tekst er uændret                                   | developer                             | En forkert kobling kan rettes med to tryk, og rettelsen overlever gem og genåbning                                                                  |
@@ -334,6 +334,13 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 - Backups er krypterede og ligger aldrig i repoet. Referencebillederne i `design/references/` er git-ignorerede.
 
 **Afrunding:** `persons/servings` kan give 2,000001 og dermed én pakke for meget. Derfor rundes der til 3 decimaler før `ceil`.
+
+**Til trin 6b (fra code-review af trin 5):**
+
+- "Gem" slås fra, mens der gemmes. Ellers giver et dobbelttryk på POST to ens opskrifter.
+- Forhåndsvisningen tillader længere tekst end gem. Formularen skal derfor kunne vise feltfejl som `steps[i].text`, `ingredients[i].rawText` og `ingredients[i].name` (fx "1 cup" uden navn) ved den rigtige linje.
+- En ugyldig enum-værdi i JSON giver feltet `unit` uden linjenummer. Det sker ikke i praksis, fordi frontenden sender værdier fra parse-svaret.
+- NUL-tegn i tekstfelter giver en misvisende 409. Det kan rettes ved at fjerne kontroltegn i DTO'erne.
 
 **Automatisk kobling** rammer ikke altid rigtigt. Det vigtige er, at den er hurtig at rette. Derfor er "færdig når" i 6c den test, der tæller.
 

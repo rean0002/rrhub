@@ -1,0 +1,30 @@
+package dk.rrhub.madplan.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import dk.rrhub.madplan.model.Item;
+import dk.rrhub.madplan.model.RecipeIngredient;
+import dk.rrhub.madplan.model.Unit;
+
+import java.math.BigDecimal;
+
+import static dk.rrhub.madplan.dto.Decimals.plain;
+
+/**
+ * En ingrediens i {@code GET /api/recipes/{id}}. Mængder er uden overflødige nuller (400, ikke 400.000).
+ *
+ * @param itemName  katalognavnet, eller null for en ukendt vare
+ * @param stepIndex index i opskriftens {@code steps}, eller null
+ */
+public record RecipeIngredientResponse(Integer id, int position, String group, String rawText, String name,
+                                       Integer itemId, String itemName, @JsonProperty("isStaple") boolean isStaple,
+                                       BigDecimal amountMin, BigDecimal amount, Unit unit, String unitLabel,
+                                       String note, Integer stepIndex) {
+
+    public static RecipeIngredientResponse of(RecipeIngredient i, Integer stepIndex) {
+        Item item = i.getItem();
+        return new RecipeIngredientResponse(i.getId(), i.getPosition(), i.getGroupName(), i.getRawText(),
+                i.getName(), item == null ? null : item.getId(), item == null ? null : item.getName(),
+                item != null && item.isStaple(), plain(i.getAmountMin()), plain(i.getAmount()), i.getUnit(),
+                i.getUnitLabel(), i.getNote(), stepIndex);
+    }
+}

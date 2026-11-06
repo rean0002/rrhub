@@ -46,11 +46,25 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 4b)
+## Hvad der virker nu (trin 5)
+
+Opskrifter i backend. Der er endnu ingen side; API'et prøves med `http/requests.http` (se "Login" øverst i filen for at få et token).
+
+- **Skemaet er ændret** (tabellerne `recipe`, `recipe_step` og `recipe_ingredient`), så den lokale database skal nulstilles: `docker compose down -v` og `docker compose up --build`. Seed-dataene lægger to opdigtede opskrifter ind.
+- `POST /api/recipes/parse` tolker de tre felter fra formularen (titel, ingredienser og fremgangsmåde) og giver forhåndsvisningen med grupper, mængder, varer, trin, tips og automatisk kobling til trin. Intet gemmes. Titlen sendes tilbage uændret, og "| 4 personer" klares senere i frontend.
+- `GET /api/recipes?q=&favorite=` giver husstandens opskrifter sorteret efter navn, med antal ukendte varer (`unknownCount`).
+- `GET /api/recipes/{id}` giver hele opskriften: ingredienser med gruppe, interval (`amountMin`), enhed eller ord ("fed", "bundt"), vare og trin (`stepIndex`), og trin med de koblede ingredienser og hvor teksten nævner dem (`mentions`, til fede mængder). Ordene findes med samme regel som koblingen, også via varens andre navne ("fløden" for Piskefløde).
+- `POST /api/recipes` og `PUT /api/recipes/{id}` gemmer en opskrift med trin og ingredienser. PUT erstatter alle trin og ingredienser på én gang. Ukendte varer (uden `itemId`) er tilladt.
+- `PATCH /api/recipes/{id}/favorite` og `DELETE /api/recipes/{id}`.
+- Fejl giver 400 med en besked pr. felt, fx `ingredients[3].stepIndex`, når trinnet ikke findes, eller `sourceUrl`, når linket ikke starter med http:// eller https://. En opskrift fra en anden husstand giver 404, og en vare fra en anden husstand giver 400.
+- En vare, der bruges i en opskrift, kan ikke slettes (409 "Varen bruges og kan ikke slettes.").
+- Retter to personer den samme opskrift på samme tid, venter den ene på den anden, og den sidste vinder.
+
+## Trin 4b: trinparser og kobling
 
 - Trinparseren (`dk.rrhub.madplan.parse.StepParser`) deler fremgangsmåden efter regel 8-10 i planen: ét trin pr. linje uden nummerering, Live Text-linjer sættes sammen, tips flyttes til noter, hashtags fjernes, og °F omregnes til °C ("350°F" bliver "175 °C").
 - `StepLinker` kobler hver ingrediens til det første trin, der nævner den (også i bøjet form og via katalogets aliasser: "agurken", "fløden"), eller som tydeligt nævner dens gruppe ("til saucen", "dressingen") (regel 11). `IngredientMentions` finder de samme ord i teksten, så de kan vises med fed. På fem opdigtede testopskrifter rammer koblingen 63 af 68 ingredienser uden fejlkoblinger.
-- `RecipeParseService` samler ingredienser, trin, noter og kobling til forhåndsvisningen. Der er stadig intet endpoint eller nogen side; `POST /api/recipes/parse` kommer i trin 5/6b.
+- `RecipeParseService` samler ingredienser, trin, noter og kobling til forhåndsvisningen (`POST /api/recipes/parse` fra trin 5).
 
 ## Trin 4a: ingrediensparser
 

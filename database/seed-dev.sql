@@ -35,3 +35,66 @@ FROM (VALUES
 ) AS a(alias, item_name)
 JOIN item i ON i.name = a.item_name
 ON CONFLICT DO NOTHING;
+
+-- To opdigtede, generiske opskrifter med grupper, interval, pakkeord, ukendte varer og koblinger til trin.
+-- Springes over, hvis husstanden allerede har opskrifter.
+DO $$
+DECLARE
+    h  INTEGER;
+    r  INTEGER;
+    s0 INTEGER;
+    s1 INTEGER;
+    s2 INTEGER;
+BEGIN
+    SELECT id INTO h FROM household ORDER BY id LIMIT 1;
+    IF h IS NULL OR EXISTS (SELECT 1 FROM recipe WHERE household_id = h) THEN
+        RETURN;
+    END IF;
+
+    -- 1) Pasta med kødsauce: to grupper, interval, "fed", dåse (PK) og én ukendt vare (parmesan)
+    INSERT INTO recipe (household_id, name, servings, notes)
+    VALUES (h, 'Pasta med kødsauce', 4, 'Saucen kan fryses i op til tre måneder.')
+    RETURNING id INTO r;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 0, 'Hak løget og hvidløget fint, og riv gulerødderne.') RETURNING id INTO s0;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 1, 'Brun oksekødet i en gryde, og kom grøntsagerne, tomaterne og fløden i. Lad saucen simre i 20 minutter.')
+    RETURNING id INTO s1;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 2, 'Kog pastaen i vand med salt, og server den med saucen og revet parmesan.') RETURNING id INTO s2;
+    INSERT INTO recipe_ingredient
+        (recipe_id, position, group_name, raw_text, name, item_id, amount_min, amount, unit, unit_label, note, step_id)
+    VALUES
+        (r, 0, 'Sauce',   '1 løg',                  'løg',             (SELECT id FROM item WHERE household_id = h AND name = 'Løg'),             NULL, 1,   'STK', NULL,   NULL,  s0),
+        (r, 1, 'Sauce',   '2 fed hvidløg',          'hvidløg',         (SELECT id FROM item WHERE household_id = h AND name = 'Hvidløg'),         NULL, 2,   NULL,  'fed',  NULL,  s0),
+        (r, 2, 'Sauce',   '2-3 gulerødder',         'gulerødder',      (SELECT id FROM item WHERE household_id = h AND name = 'Gulerødder'),      2,    3,   'STK', NULL,   NULL,  s0),
+        (r, 3, 'Sauce',   '400 g hakket oksekød',   'hakket oksekød',  (SELECT id FROM item WHERE household_id = h AND name = 'Hakket oksekød'),  NULL, 400, 'G',   NULL,   NULL,  s1),
+        (r, 4, 'Sauce',   '1 dåse hakkede tomater', 'hakkede tomater', (SELECT id FROM item WHERE household_id = h AND name = 'Hakkede tomater'), NULL, 1,   'PK',  'dåse', NULL,  s1),
+        (r, 5, 'Sauce',   '1 dl fløde',             'fløde',           (SELECT id FROM item WHERE household_id = h AND name = 'Piskefløde'),      NULL, 1,   'DL',  NULL,   NULL,  s1),
+        (r, 6, 'Desuden', '400 g pasta',            'pasta',           (SELECT id FROM item WHERE household_id = h AND name = 'Pasta'),           NULL, 400, 'G',   NULL,   NULL,  s2),
+        (r, 7, 'Desuden', 'salt',                   'salt',            (SELECT id FROM item WHERE household_id = h AND name = 'Salt'),            NULL, NULL, NULL, NULL,   NULL,  s2),
+        (r, 8, 'Desuden', 'parmesan, revet',        'parmesan',        NULL,                                                                      NULL, NULL, NULL, NULL,   'revet', s2);
+
+    -- 2) Kylling i fad: favorit med kilde, gruppen "Til formen", interval og et ukendt bundt (PK + label)
+    INSERT INTO recipe (household_id, name, servings, source_url, is_favorite)
+    VALUES (h, 'Kylling i fad med grøntsager', 2, 'https://example.com/opskrift', true)
+    RETURNING id INTO r;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 0, 'Smør et ovnfast fad, og tænd ovnen på 200 °C.') RETURNING id INTO s0;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 1, 'Skær kyllingebrystet, gulerødderne og løget i stykker, og vend det hele med olivenolie og salt i fadet.')
+    RETURNING id INTO s1;
+    INSERT INTO recipe_step (recipe_id, position, text)
+    VALUES (r, 2, 'Bag i 30 minutter. Kom ærterne og persillen i de sidste 5 minutter.') RETURNING id INTO s2;
+    INSERT INTO recipe_ingredient
+        (recipe_id, position, group_name, raw_text, name, item_id, amount_min, amount, unit, unit_label, note, step_id)
+    VALUES
+        (r, 0, NULL,         '300 g kyllingebryst', 'kyllingebryst', (SELECT id FROM item WHERE household_id = h AND name = 'Kyllingebryst'), NULL, 300, 'G',    NULL,    NULL, s1),
+        (r, 1, NULL,         '3-4 gulerødder',      'gulerødder',    (SELECT id FROM item WHERE household_id = h AND name = 'Gulerødder'),    3,    4,   'STK',  NULL,    NULL, s1),
+        (r, 2, NULL,         '1 løg',               'løg',           (SELECT id FROM item WHERE household_id = h AND name = 'Løg'),           NULL, 1,   'STK',  NULL,    NULL, s1),
+        (r, 3, NULL,         '2 spsk olivenolie',   'olivenolie',    (SELECT id FROM item WHERE household_id = h AND name = 'Olivenolie'),    NULL, 2,   'SPSK', NULL,    NULL, s1),
+        (r, 4, NULL,         'salt',                'salt',          (SELECT id FROM item WHERE household_id = h AND name = 'Salt'),          NULL, NULL, NULL,  NULL,    NULL, s1),
+        (r, 5, NULL,         '150 g ærter',         'ærter',         (SELECT id FROM item WHERE household_id = h AND name = 'Ærter'),         NULL, 150, 'G',    NULL,    NULL, s2),
+        (r, 6, NULL,         '1 bundt persille',    'persille',      NULL,                                                                    NULL, 1,   'PK',   'bundt', NULL, s2),
+        (r, 7, 'Til formen', 'smør',                'smør',          (SELECT id FROM item WHERE household_id = h AND name = 'Smør'),          NULL, NULL, NULL,  NULL,    NULL, s0);
+END $$;

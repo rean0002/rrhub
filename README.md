@@ -46,7 +46,13 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 4a)
+## Hvad der virker nu (trin 4b)
+
+- Trinparseren (`dk.rrhub.madplan.parse.StepParser`) deler fremgangsmåden efter regel 8-10 i planen: ét trin pr. linje uden nummerering, Live Text-linjer sættes sammen, tips flyttes til noter, hashtags fjernes, og °F omregnes til °C ("350°F" bliver "175 °C").
+- `StepLinker` kobler hver ingrediens til det første trin, der nævner den (også i bøjet form og via katalogets aliasser: "agurken", "fløden"), eller som tydeligt nævner dens gruppe ("til saucen", "dressingen") (regel 11). `IngredientMentions` finder de samme ord i teksten, så de kan vises med fed. På fem opdigtede testopskrifter rammer koblingen 63 af 68 ingredienser uden fejlkoblinger.
+- `RecipeParseService` samler ingredienser, trin, noter og kobling til forhåndsvisningen. Der er stadig intet endpoint eller nogen side; `POST /api/recipes/parse` kommer i trin 5/6b.
+
+## Trin 4a: ingrediensparser
 
 - Ingrediensparseren (`dk.rrhub.madplan.parse.IngredientParser`) tolker et ingrediensfelt efter regel 1-7 i planen: grupper, Live Text, "+", mængder og intervaller, enheder (også pakkeord og amerikanske enheder), navn og note, og matcher navnet mod varer og aliasser. Den har ingen side eller endpoint endnu og bruges først fra opskriftsformularen i trin 6b.
 

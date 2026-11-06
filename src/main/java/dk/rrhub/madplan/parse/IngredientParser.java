@@ -257,7 +257,7 @@ public final class IngredientParser {
     }
 
     /** Alle slags mellemrum (også hårde mellemrum fra Live Text) bliver til ét almindeligt mellemrum. */
-    private static String normalizeSpaces(String raw) {
+    static String normalizeSpaces(String raw) {
         StringBuilder sb = new StringBuilder(raw.length());
         boolean pendingSpace = false;
         for (int i = 0; i < raw.length(); i++) {
@@ -282,7 +282,7 @@ public final class IngredientParser {
      * Punkttegn fra kopierede lister ("• 2 dl fløde", "- 2 dl fløde") og emoji eller symboler i starten
      * ("✅ 2 fed hvidløg", "👉 2 dl fløde", "▶️ 1 løg").
      */
-    private static String stripBullets(String line) {
+    static String stripBullets(String line) {
         String s = line;
         while (!s.isEmpty()) {
             int cp = s.codePointAt(0);

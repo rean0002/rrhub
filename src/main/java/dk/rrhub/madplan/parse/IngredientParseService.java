@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Tolker ingredienser mod det indloggede medlems varekatalog. Kataloget (navne og aliasser) hentes én gang
@@ -26,15 +27,31 @@ public class IngredientParseService {
         this.currentHousehold = currentHousehold;
     }
 
+    /**
+     * Ingredienserne og katalogets navne pr. vare fra samme opslag.
+     *
+     * @param ingredients   de tolkede ingredienser
+     * @param namesByItemId navne og aliasser pr. vare, til trinkoblingen (regel 11)
+     */
+    public record WithCatalog(List<ParsedIngredient> ingredients, Map<Integer, List<String>> namesByItemId) {
+    }
+
     /** @throws InvalidInputException (400) hvis teksten er for lang */
     @Transactional(readOnly = true)
     public List<ParsedIngredient> parse(String ingredientsText) {
+        return parseWithCatalog(ingredientsText).ingredients();
+    }
+
+    /** Som {@link #parse}, men giver også katalogets navne, så kataloget kun hentes én gang. */
+    @Transactional(readOnly = true)
+    public WithCatalog parseWithCatalog(String ingredientsText) {
         try {
             IngredientParser.checkSize(ingredientsText);
         } catch (IllegalArgumentException e) {
             throw new InvalidInputException("ingredientsText", e.getMessage());
         }
-        return new IngredientParser(matcherForCurrentHousehold()).parse(ingredientsText);
+        CatalogItemMatcher matcher = matcherForCurrentHousehold();
+        return new WithCatalog(new IngredientParser(matcher).parse(ingredientsText), matcher.namesByItemId());
     }
 
     /** Varenavne først og aliasser bagefter, så et navn vinder, hvis gamle data skulle have samme ord to steder. */

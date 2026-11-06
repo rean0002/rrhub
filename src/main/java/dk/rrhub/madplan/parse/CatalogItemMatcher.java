@@ -1,7 +1,10 @@
 package dk.rrhub.madplan.parse;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,6 +24,7 @@ public final class CatalogItemMatcher implements ItemMatcher {
     }
 
     private final Map<String, Entry> byKey = new HashMap<>();
+    private final Map<Integer, List<String>> namesByItemId = new LinkedHashMap<>();
     private final int maxWords;
 
     public CatalogItemMatcher(Collection<Entry> entries) {
@@ -29,6 +33,7 @@ public final class CatalogItemMatcher implements ItemMatcher {
             String key = normalize(entry.text());
             if (!key.isEmpty() && byKey.putIfAbsent(key, entry) == null) {
                 max = Math.max(max, key.split(" ").length);
+                namesByItemId.computeIfAbsent(entry.itemId(), id -> new ArrayList<>()).add(entry.text().strip());
             }
         }
         this.maxWords = max;
@@ -44,6 +49,14 @@ public final class CatalogItemMatcher implements ItemMatcher {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Alle navne og aliasser pr. vare ("Piskefløde" og "fløde"), så trinkoblingen (regel 11) kan bruge aliasserne
+     * uden et nyt databaseopslag.
+     */
+    public Map<Integer, List<String>> namesByItemId() {
+        return Collections.unmodifiableMap(namesByItemId);
     }
 
     /** Små bogstaver, ét mellemrum mellem ordene og uden afsluttende tegnsætning ("Brun  Farin." -> "brun farin"). */

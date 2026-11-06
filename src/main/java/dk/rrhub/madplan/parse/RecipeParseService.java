@@ -1,0 +1,49 @@
+package dk.rrhub.madplan.parse;
+
+import dk.rrhub.core.web.InvalidInputException;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Samler forhåndsvisningen af en opskrift: ingredienser (regel 1-7), trin og tips (regel 8-10) og den
+ * automatiske kobling mellem dem (regel 11). Bruges af {@code POST /api/recipes/parse}, når det kommer.
+ */
+@Service
+public class RecipeParseService {
+
+    private final IngredientParseService ingredientParseService;
+    private final StepParser stepParser = new StepParser();
+
+    public RecipeParseService(IngredientParseService ingredientParseService) {
+        this.ingredientParseService = ingredientParseService;
+    }
+
+    /**
+     * @throws InvalidInputException (400) hvis et af felterne er for langt; tjekkes før kataloget hentes
+     */
+    public RecipeParseResult parse(String ingredientsText, String stepsText) {
+        try {
+            StepParser.checkSize(stepsText);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidInputException("stepsText", e.getMessage());
+        }
+        IngredientParseService.WithCatalog parsed = ingredientParseService.parseWithCatalog(ingredientsText);
+        List<ParsedIngredient> ingredients = parsed.ingredients();
+        ParsedSteps parsedSteps = stepParser.parse(stepsText);
+        List<Integer> stepIndexes = StepLinker.link(ingredients, parsedSteps.steps(), parsed.namesByItemId());
+
+        List<LinkedIngredient> linked = new ArrayList<>();
+        int unknown = 0;
+        for (int i = 0; i < ingredients.size(); i++) {
+            ParsedIngredient ingredient = ingredients.get(i);
+            linked.add(LinkedIngredient.of(ingredient, stepIndexes.get(i)));
+            if (ingredient.itemId() == null) {
+                unknown++;
+            }
+        }
+        List<ParsedStep> steps = parsedSteps.steps().stream().map(ParsedStep::new).toList();
+        return new RecipeParseResult(linked, steps, parsedSteps.notes(), unknown);
+    }
+}

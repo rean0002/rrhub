@@ -1,0 +1,91 @@
+# Arkitektur
+
+Overblik over, hvordan RRhub er bygget, og hvor den kører. Se [[klassediagram]] for klasserne og [[sekvensdiagrammer]] for, hvad der sker ved et kald.
+
+## Systemet i ét billede
+
+```mermaid
+flowchart LR
+    subgraph Telefon["Telefon eller computer"]
+        PWA["Browser / PWA<br/>HTML, CSS, JS uden framework"]
+    end
+    Clerk["Clerk<br/>login og JWT"]
+    subgraph Server["VPS (fra trin 11)"]
+        Caddy["Caddy<br/>HTTPS"]
+        subgraph Docker["Docker Compose"]
+            App["Spring Boot-app<br/>Java 21, port 8082"]
+            DB[("PostgreSQL 16")]
+        end
+        Backup["Natlig pg_dump<br/>krypteret"]
+    end
+    Lager["Backup-lager<br/>uden for serveren"]
+
+    PWA -- "log ind" --> Clerk
+    PWA -- "HTTPS + Bearer-token" --> Caddy --> App
+    App -- "henter nøgler (JWKS)" --> Clerk
+    App -- "JPA" --> DB
+    DB --> Backup --> Lager
+```
+
+Lokalt kører det samme uden Caddy: `docker compose up -d` starter app og database, og appen åbnes på http://localhost:8082.
+
+## Lag i appen
+
+```mermaid
+flowchart TB
+    Static["static/<br/>HTML, CSS, JS"] -->|fetch med token| Controller
+    Controller["Controller<br/>@RestController, validering, DTO'er som records"]
+    Service["Service<br/>forretningsregler, transaktioner"]
+    Repo["Repository<br/>Spring Data JPA"]
+    Entity["Entity<br/>JPA-klasser, der svarer til tabellerne"]
+    DB[("PostgreSQL<br/>schema.sql, ddl-auto=validate")]
+    Security["Security<br/>Clerk-JWT, ROLE_MEMBER"]
+    Current["CurrentHousehold"]
+
+    Security -.->|før hvert kald| Controller
+    Controller --> Service --> Repo --> DB
+    Repo --- Entity
+    Service --> Current
+```
+
+| Lag | Ansvar | Eksempel |
+|---|---|---|
+| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js` |
+| Controller | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
+| Service | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |
+| Repository | Forespørgsler, altid med `householdId` | `ItemRepository` |
+| Entity | Tabellerne som Java-objekter | `Item`, `ItemAlias` |
+| Ren logik | Kode uden Spring, der er nem at teste | `IngredientParser`, `Unit` |
+
+## Pakker
+
+```
+dk.rrhub
+├── core                 husstand, medlemmer, afdelinger, /api/me
+│   ├── security         Clerk, medlemsliste, SecurityConfig
+│   └── web              fejlsvar (ApiExceptionHandler)
+└── madplan              varer, alternative navne, enheder
+    └── parse            ingrediensparser
+```
+
+`core` er fælles for alle fremtidige moduler i RRhub. `madplan` er det første modul.
+
+## Sikkerhed
+
+- **Login:** Clerk står for login. Serveren tjekker tokenets signatur (JWKS), udsteder, udløb og hvilken side det kommer fra (azp).
+- **Adgang:** kun Clerk-brugere på listen `HOUSEHOLD_MEMBERS` i `.env` får rollen MEMBER. Alle `/api/**` undtagen `/api/health` og `/api/clerk-config` kræver den. Uden token svarer serveren 401, og med token uden medlemskab 403.
+- **Husstand:** alle opslag filtreres på husstanden, så et fremmed id giver 404.
+- **Clerk-appen** står på Invite-only, så ingen selv kan oprette en konto.
+- **Hemmeligheder** findes kun i `.env`, som ikke er i git. Repoet er offentligt, så der står ingen rigtige navne eller id'er i koden.
+- **Planlagt:** billed-upload valideres og omkodes (trin 6d), Content-Security-Policy ved deploy (trin 11a), og service workeren cacher aldrig API-svar (trin 12).
+
+## Teknologier
+
+| Del | Valg |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server) |
+| Database | PostgreSQL 16, `schema.sql`, Hibernate validerer skemaet ved opstart |
+| Frontend | HTML, CSS og JavaScript uden framework, senere en PWA |
+| Login | Clerk |
+| Drift | Docker Compose, senere en VPS med Caddy og krypteret backup |
+| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget |

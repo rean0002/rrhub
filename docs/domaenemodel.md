@@ -92,7 +92,7 @@ classDiagram
 | Husstand, Medlem, Afdeling | Bygget (trin 1-2) |
 | Vare, Alternativt navn | Bygget (trin 3) |
 | Ingrediens og trin som tekst → tolkning | Bygget (trin 4a-4b) |
-| Opskrift, Trin | Bygget i databasen og API'et (trin 5). Skærmene kommer i trin 6 |
+| Opskrift, Trin | Bygget i databasen og API'et (trin 5). Liste og visning er bygget (trin 6a), og formularen kommer i trin 6b |
 | Billede | Planlagt (trin 6d-6e) |
 | Ugeplan, Måltid, rester | Planlagt (trin 7) |
 | Indkøbsliste, Indkøbslinje | Planlagt (trin 8-10) |

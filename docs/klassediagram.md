@@ -4,6 +4,8 @@ Java-klasserne, som de ser ud efter trin 5. Getters, konstruktører og private h
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
+Frontenden (trin 6a: `opskrifter.js`, `opskrift.js`, `recipe-ui.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Se frontend-rækkerne i [[arkitektur]].
+
 ## 1. Entiteter (model)
 
 ```mermaid

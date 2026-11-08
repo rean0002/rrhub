@@ -34,6 +34,12 @@ docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 
 Testene kræver ingen database.
 
+JavaScript-testene (mængder og skalering i `js/amount.js`) køres med Node uden afhængigheder:
+
+```
+docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
+```
+
 ## Login (Clerk)
 
 Login klares af [Clerk](https://clerk.com). Opret en Clerk-app og sæt i `.env`:
@@ -46,9 +52,22 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 5)
+## Hvad der virker nu (trin 6a)
 
-Opskrifter i backend. Der er endnu ingen side; API'et prøves med `http/requests.http` (se "Login" øverst i filen for at få et token).
+Opskrifterne kan ses på telefonen og computeren. Der er endnu ingen formular (trin 6b), billeder (6d-6e) eller kogetilstand (6f).
+
+- **Listen** på http://localhost:8082/opskrifter.html (link fra forsiden): et kort pr. ret i rettens farveflade (id % 6) med navnet i serif og antal personer. Søgefeltet søger, mens man skriver, og "Favoritter" viser kun favoritterne. Hjertet på kortet gør en ret til favorit med det samme og ruller tilbage, hvis det ikke kunne gemmes.
+- **Opskriften** på `opskrift.html?id=N`: farvefladen med navnet stort, "Fra example.com" som link til kilden (kun http/https), "1 vare skal tjekkes" ved ukendte varer, og en portionsvælger fra 1 til 50. Alle mængder skaleres med det samme, både i ingredienslisten og med fed i trinene ("2–3 gulerødder" bliver "4–6" til 8 personer og "½–¾" til 1). Valget huskes, mens fanen er åben.
+- Ingredienserne står i grupper med mængden i sin egen kolonne. Ukendte varer er markeret "ukendt vare".
+- Hvert trin viser sine egne mængder med fed i teksten. Koblede ingredienser, som teksten ikke nævner, står i en kort liste under trinnet, så man ikke skal scrolle tilbage. Tal i teksten, fx tider og grader, ændres ikke.
+- Tips står til sidst i rettens farve, med de linjeskift, de er skrevet med.
+- På computeren står ingredienserne til venstre og følger med ned, mens trinene står til højre.
+- Bundmenuen har Opskrifter. Ugeplan og Indkøb står som "kommer snart". Knappen "Sæt på ugeplanen" er udeladt, indtil ugeplanen findes.
+- Visningsregler for tal ligger i `js/amount.js` og er testet (se "Tests").
+
+## Trin 5: opskrifter i backend
+
+API'et prøves med `http/requests.http` (se "Login" øverst i filen for at få et token).
 
 - **Skemaet er ændret** (tabellerne `recipe`, `recipe_step` og `recipe_ingredient`), så den lokale database skal nulstilles: `docker compose down -v` og `docker compose up --build`. Seed-dataene lægger to opdigtede opskrifter ind.
 - `POST /api/recipes/parse` tolker de tre felter fra formularen (titel, ingredienser og fremgangsmåde) og giver forhåndsvisningen med grupper, mængder, varer, trin, tips og automatisk kobling til trin. Intet gemmes. Titlen sendes tilbage uændret, og "| 4 personer" klares senere i frontend.

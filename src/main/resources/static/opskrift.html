@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Opskrift – RRhub</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/opskrift.js" type="module"></script>
+</head>
+<body>
+<!-- Farvefladen (t1-t6) sættes ud fra opskriftens id i opskrift.js -->
+<main class="app recipe" id="recipe">
+    <p id="loading" class="state loading-top" role="status">Henter opskriften …</p>
+    <div id="page-error-box" class="error-top" hidden>
+        <p id="page-error" class="state error" role="alert"></p>
+        <p><a class="link" href="/opskrifter.html">Til opskrifterne</a></p>
+    </div>
+
+    <div id="content" hidden>
+        <!-- Uden billede (imageVersion er null indtil trin 6e) er fladen forsiden, og navnet står stort i den -->
+        <header class="hero flat">
+            <div class="hero-bar">
+                <a class="float-btn" href="/opskrifter.html" aria-label="Tilbage til opskrifter">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                </a>
+                <!-- TODO 6b: "Rediger" (float-pill) her. TODO 6e: kameraknap, når retten ikke har billede -->
+            </div>
+            <h1 id="title"></h1>
+        </header>
+
+        <div class="recipe-cols">
+            <div class="left">
+                <div class="dish-head">
+                    <div class="meta-row">
+                        <span id="source"></span>
+                        <span id="fav-slot"></span>
+                    </div>
+                    <p id="check-note" class="check-note" hidden></p>
+                    <p id="action-error" class="state error" role="alert" hidden></p>
+                </div>
+
+                <div class="portions">
+                    <span class="lbl" id="portions-label">Portioner<small id="scaled-from"></small></span>
+                    <div class="stepper" role="group" aria-labelledby="portions-label">
+                        <button type="button" id="minus" aria-label="Færre portioner">−</button>
+                        <output id="persons" class="num" aria-live="polite"></output>
+                        <button type="button" id="plus" aria-label="Flere portioner">+</button>
+                    </div>
+                </div>
+
+                <section class="sec" aria-labelledby="ing-h">
+                    <h2 id="ing-h">Ingredienser</h2>
+                    <div id="ingredients"></div>
+                </section>
+            </div>
+
+            <div class="right">
+                <section class="sec steps-sec" aria-labelledby="steps-h" id="trin">
+                    <h2 id="steps-h">Sådan gør du</h2>
+                    <p class="sec-note">Mængderne med fed følger antal portioner. Andre tal i teksten, fx tider og grader, ændres ikke.</p>
+                    <ol class="steps" id="steps"></ol>
+                    <p id="no-steps" class="state" hidden>Opskriften har ingen trin endnu.</p>
+                </section>
+
+                <section class="tips" aria-labelledby="tips-h" id="tips" hidden>
+                    <h2 id="tips-h">Tips</h2>
+                    <p id="tips-text" class="tips-text"></p>
+                </section>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer class="dock">
+    <div class="dock-inner">
+        <!--
+            TODO 6f: kogetilstand. Knappen "▶ Start" står her, når trin 6f er bygget (vis den og fjern hidden).
+            "Sæt på ugeplanen" er udeladt indtil ugeplanen findes (trin 7b).
+        -->
+        <button type="button" class="btn-primary" id="start-cooking" hidden disabled>
+            <span aria-hidden="true">▶</span> Start
+        </button>
+        <nav class="tabbar" aria-label="Hovedmenu">
+            <span class="tab" aria-disabled="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                Ugeplan <span class="soon">kommer snart</span>
+            </span>
+            <a class="tab" href="/opskrifter.html" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>
+                Opskrifter
+            </a>
+            <span class="tab" aria-disabled="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+                Indkøb <span class="soon">kommer snart</span>
+            </span>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

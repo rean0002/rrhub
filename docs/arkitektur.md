@@ -50,7 +50,8 @@ flowchart TB
 
 | Lag | Ansvar | Eksempel |
 |---|---|---|
-| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js` |
+| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js`, `opskrifter.html` + `js/opskrifter.js` (liste, søgning, favoritter), `opskrift.html` + `js/opskrift.js` (visning med skalerede mængder), `js/recipe-ui.js` (fælles login, API-kald, favorit-hjerte, farveflade) |
+| Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder) |
 | Controller (`controller`) | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
 | DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)` | `ItemRequest`, `ItemDetail` |
 | Service (`service`) | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |
@@ -101,7 +102,7 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 |---|---|
 | Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server) |
 | Database | PostgreSQL 16, `schema.sql`, Hibernate validerer skemaet ved opstart |
-| Frontend | HTML, CSS og JavaScript uden framework, senere en PWA |
+| Frontend | HTML, CSS og JavaScript uden framework eller byggetrin (ES-moduler med `<script type="module">`), senere en PWA |
 | Login | Clerk |
 | Drift | Docker Compose, senere en VPS med Caddy og krypteret backup |
-| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget |
+| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. JavaScript-logik (`amount.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |

@@ -1,6 +1,6 @@
 /*
  * RRhub – fælles stil. Farver og skrift er taget fra design/ugeplan-retninger/tokens.css.
- * Login, forsiden og varekataloget (varer.html). Flere tokens tilføjes, når skærmene bygges.
+ * Login, forsiden, varekataloget (varer.html) og opskrifterne (opskrifter.html, opskrift.html). Flere tokens tilføjes, når skærmene bygges.
  * Komponenterne følger design/v1b/ (ark, felter, chips, afdelingsoverskrifter).
  *
  * Instrument Sans er selvhostet (SIL OFL, se /fonts/OFL-InstrumentSans.txt), så brugernes IP ikke sendes videre.
@@ -31,6 +31,9 @@
   --peach-ink: #a4502a;
   --on-peach: #2b201a;
   --scrim: rgb(43 32 26 / .42);
+  /* Farveflader pr. ret (id % 6), når der ikke er billede */
+  --tone-1: #f5d5c0; --tone-2: #f1c9a5; --tone-3: #e9dcc7;
+  --tone-4: #ecccc2; --tone-5: #e6dfd3; --tone-6: #ddd3c6;
   --error: #a4502a;
   --focus: #a4502a;
 
@@ -55,12 +58,14 @@
     --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line: #3d332c; --line-strong: #8a7a6d;
     --ink: #f3eae0; --ink-soft: #b5a79b; --ink-on-tone: #d6c8bb; --peach-soft: #4a3326; --peach-ink: #f2a27c;
     --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c;
+    --tone-1: #4a3326; --tone-2: #4d3a28; --tone-3: #3f3529; --tone-4: #4a322e; --tone-5: #39332c; --tone-6: #3a3029;
   }
 }
 :root[data-theme="dark"] {
   --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line: #3d332c; --line-strong: #8a7a6d;
   --ink: #f3eae0; --ink-soft: #b5a79b; --ink-on-tone: #d6c8bb; --peach-soft: #4a3326; --peach-ink: #f2a27c;
   --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c;
+  --tone-1: #4a3326; --tone-2: #4d3a28; --tone-3: #3f3529; --tone-4: #4a322e; --tone-5: #39332c; --tone-6: #3a3029;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -285,3 +290,219 @@ select.input { padding-right: var(--s-2); }
 .btn-sec:hover { background: var(--surface-2); }
 
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after, .btn-primary { transition: none; } }
+
+/* ================= Opskrifter (opskrifter.html og opskrift.html) =================
+ * Fra design/v1b/v1b.css og Tavlen (design/ugeplan-retninger/b.css). Rettens farveflade (--tone, t1-t6 ud fra
+ * id % 6) går igen på kortet i listen, forsiden, trinnumrene og tips.
+ */
+.t1 { --tone: var(--tone-1); } .t2 { --tone: var(--tone-2); } .t3 { --tone: var(--tone-3); }
+.t4 { --tone: var(--tone-4); } .t5 { --tone: var(--tone-5); } .t6 { --tone: var(--tone-6); }
+
+/* Lys grå tilføjelse efter retnavnet: "Lasagne, 4 pers." */
+.add { color: var(--ink-soft); font-weight: 400; white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums lining-nums; }
+
+/* Skal: indhold + fast bundnavigation */
+.app {
+  max-width: 480px; margin: 0 auto; min-height: 100dvh;
+  padding: 0 var(--s-4) calc(96px + env(safe-area-inset-bottom));
+}
+.app .state { margin-top: var(--s-5); }
+.topbar.spread { justify-content: space-between; }
+.page-title {
+  margin: var(--s-2) 0 0; font-family: var(--serif); font-weight: 400;
+  font-size: var(--fs-3xl); line-height: 1; letter-spacing: -.01em;
+}
+
+/* Bundnavigation (tabbar) i docken */
+.dock:has(.tabbar) { padding-top: var(--s-1); border-top: 1px solid var(--line); }
+.dock .btn-primary { margin-top: var(--s-2); }
+.tabbar { display: grid; grid-template-columns: repeat(3, 1fr); }
+.tabbar .tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 56px; font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; color: var(--ink-soft);
+  text-decoration: none; text-align: center;
+}
+.tabbar .tab[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.tabbar .tab[aria-disabled="true"] { cursor: default; }
+.tabbar .soon { display: block; font-size: .6875rem; font-weight: 400; }
+.tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Listen ---------- */
+.filters { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
+.filters .search { flex: 1; min-width: 0; margin-top: 0; }
+.filter-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: var(--target); padding: 0 var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-pill);
+  background: var(--surface); font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.filter-btn .heart { width: 18px; height: 18px; fill: none; stroke: var(--peach-ink); stroke-width: 1.8; }
+.filter-btn[aria-pressed="true"] { background: var(--peach-soft); border-color: var(--peach-ink); }
+.filter-btn[aria-pressed="true"] .heart { fill: var(--peach-ink); }
+.count { min-height: 1.45em; margin: var(--s-3) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.app .count + .state:empty { display: none; }
+
+.cards {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2);
+  margin: var(--s-2) 0 0; padding: 0; list-style: none;
+}
+.card {
+  position: relative; min-height: 148px; border-radius: var(--r-md); overflow: hidden;
+  background: var(--tone, var(--surface-2));
+}
+.card-link {
+  display: flex; flex-direction: column; justify-content: flex-end; height: 100%; min-height: 148px;
+  padding: 52px 12px 12px; color: var(--ink); text-decoration: none; border-radius: var(--r-md);
+  transition: transform var(--dur) var(--ease);
+}
+.card-link:active { transform: scale(.985); }
+.card-link:focus-visible { outline-offset: -3px; }
+.card .nm {
+  font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.15; overflow-wrap: anywhere; hyphens: auto;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-link:hover .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.card .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--ink-on-tone); }
+/* Hjertet: 44 px trykflade, rund flade på 32 px */
+.card-fav {
+  position: absolute; top: 2px; right: 2px; display: grid; place-items: center;
+  width: var(--target); height: var(--target); border: 0; border-radius: 50%; background: none; cursor: pointer;
+}
+.card-fav svg {
+  width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--surface);
+  fill: none; stroke: var(--peach-ink); stroke-width: 2;
+}
+.card-fav[aria-pressed="true"] svg { fill: var(--peach-ink); }
+
+@media (min-width: 600px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 760px) {
+  .app.recipes { max-width: 880px; }
+  .cards { grid-template-columns: repeat(4, 1fr); gap: var(--s-3); }
+  .card, .card-link { min-height: 180px; }
+}
+@media (prefers-reduced-motion: reduce) { .card-link { transition: none; } }
+
+/* ---------- Opskriften: forside ---------- */
+.float-btn {
+  display: grid; place-items: center; width: var(--target); height: var(--target);
+  border-radius: 50%; background: var(--surface); color: var(--ink);
+}
+.hero { position: relative; margin: 0 calc(var(--s-4) * -1); background: var(--tone, var(--surface-2)); }
+.hero-bar {
+  position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+  gap: var(--s-2); padding: calc(var(--s-3) + env(safe-area-inset-top)) var(--s-4) 0;
+}
+/* Uden billede: fladen er forsiden, navnet står stort nederst til venstre */
+.hero.flat { min-height: 300px; display: flex; flex-direction: column; justify-content: flex-end; }
+.hero.flat h1 {
+  margin: 0; padding: 88px var(--s-4) var(--s-5);
+  font-family: var(--serif); font-weight: 400; font-size: 2.5rem; line-height: 1.04; letter-spacing: -.015em;
+  text-wrap: balance; overflow-wrap: anywhere; hyphens: auto;
+}
+.hero.flat h1 .add { color: var(--ink-on-tone); }
+
+.dish-head { padding-top: var(--s-3); }
+.meta-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--target); }
+.meta-row .src {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--target); min-width: 0;
+  font-size: var(--fs-sm); color: var(--ink-soft); text-decoration: none;
+}
+.meta-row .src span { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; overflow-wrap: anywhere; }
+.meta-row .src:hover { color: var(--ink); }
+.fav-btn {
+  display: grid; place-items: center; width: var(--target); height: var(--target); flex: none; margin-left: auto; margin-right: -10px;
+  border: 0; border-radius: 50%; background: none; cursor: pointer;
+}
+.fav-btn svg { width: 24px; height: 24px; stroke: var(--peach-ink); stroke-width: 1.7; fill: none; }
+.fav-btn[aria-pressed="true"] svg { fill: var(--peach-ink); }
+.check-note { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--peach-ink); }
+.dish-head .state { margin-top: var(--s-2); }
+
+/* Portioner */
+.portions {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  margin-top: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-pill); background: var(--surface-2);
+}
+.portions .lbl { font-size: var(--fs-sm); font-weight: 600; }
+.portions .lbl small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--ink-soft); }
+.stepper { display: inline-flex; align-items: center; }
+.stepper button {
+  display: grid; place-items: center; width: var(--target); height: var(--target);
+  border: 0; border-radius: 50%; background: var(--surface); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.stepper button:hover:not(:disabled) { background: var(--bg); }
+.stepper button:disabled { opacity: .4; cursor: default; }
+.stepper output { min-width: 4.6em; text-align: center; font-weight: 600; }
+.stepper .add { font-weight: 400; }
+
+/* Sektioner */
+.sec { margin-top: var(--s-6); }
+.sec > h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); line-height: 1.1; }
+.sec-note { margin: var(--s-1) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); max-width: 46ch; }
+
+/* Ingredienser: mængden i sin egen kolonne, så navnene flugter */
+.grp + .grp { margin-top: var(--s-5); }
+.grp > .ings:first-child { margin-top: var(--s-2); } /* gruppe uden overskrift */
+.grp-name {
+  margin: var(--s-4) 0 var(--s-1);
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+.ings { margin: 0; padding: 0; list-style: none; }
+.ing {
+  display: grid; grid-template-columns: 5.5rem 1fr; column-gap: var(--s-3); align-items: baseline;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+  font-size: 1.0625rem; line-height: 1.35;
+}
+/* Kolonnen bliver bredere for hele gruppen, hvis en mængde er lang ("12–16 spsk") */
+@supports (grid-template-columns: subgrid) {
+  .ings { display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr; column-gap: var(--s-3); }
+  .ing { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+.ing .amt { font-weight: 600; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.ing .nm { overflow-wrap: anywhere; }
+.ing.free .nm { grid-column: 1 / -1; }
+.note { color: var(--ink-soft); }
+.unk { display: block; margin-top: 2px; font-size: var(--fs-sm); color: var(--peach-ink); }
+
+/* Trin: nummer i margenen med rettens farve bag tallet */
+.steps { margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: var(--s-3); padding: var(--s-4) 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: 0; }
+.step .n {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--tone, var(--surface-2));
+  font-family: var(--serif); font-size: var(--fs-lg); line-height: 1; font-variant-numeric: lining-nums;
+}
+.step p { margin: 0; font-size: 1.125rem; line-height: 1.55; max-width: 60ch; overflow-wrap: anywhere; }
+.step strong { font-weight: 650; }
+.step .also { margin: var(--s-2) 0 0; padding: 0; list-style: none; font-size: var(--fs-md); line-height: 1.4; }
+.step .also li { display: grid; grid-template-columns: 4.5rem 1fr; gap: var(--s-2); padding: 3px 0; }
+.step .also li.free .nm { grid-column: 1 / -1; }
+.step .also .amt { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Tips: på rettens flade. Linjeskift fra opskriften bevares */
+.tips { margin-top: var(--s-6); padding: var(--s-5) var(--s-4); border-radius: var(--r-lg); background: var(--tone, var(--surface-2)); }
+.tips h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); }
+.tips-text {
+  margin: var(--s-3) 0 0; font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.45;
+  white-space: pre-line; overflow-wrap: anywhere;
+}
+
+.loading-top, .error-top { padding-top: var(--s-6); }
+.error-top .state { margin-top: 0; }
+
+/* Computer: ingredienser til venstre (følger med), trin til højre */
+@media (min-width: 960px) {
+  .app.recipe { max-width: 1040px; }
+  .recipe .hero { margin: var(--s-4) 0 0; border-radius: var(--r-lg); overflow: hidden; }
+  .recipe .hero.flat { min-height: 340px; }
+  .recipe .hero.flat h1 { font-size: 3.5rem; max-width: 18ch; padding-left: var(--s-6); padding-bottom: var(--s-6); }
+  .recipe-cols { display: grid; grid-template-columns: 360px 1fr; gap: var(--s-7); align-items: start; }
+  .recipe-cols .left {
+    position: sticky; top: var(--s-4); max-height: calc(100dvh - 106px); overflow-y: auto;
+    padding: 0 var(--s-2) var(--s-4); margin: 0 calc(var(--s-2) * -1);
+    scrollbar-width: thin;
+  }
+  .recipe-cols .sec.steps-sec { margin-top: var(--s-5); }
+}

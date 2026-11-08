@@ -1,0 +1,136 @@
+/*
+ * Fælles for opskriftslisten (opskrifter.js) og opskriften (opskrift.js): login, kald til API'et,
+ * rettens farveflade og favorit-hjertet. ES-modul. Bruger loadClerk og authorizedFetch fra clerk.js,
+ * som skal hentes før (almindeligt script med defer).
+ * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
+ */
+
+/** Kastes, når siden allerede viser en fejl for hele siden (ingen adgang osv.). */
+export class PageError extends Error {}
+
+export const $ = (id) => document.getElementById(id);
+
+export function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+const HEART = "M12 20.5s-7.5-4.6-9.6-9.2C.9 7.9 3 4 6.8 4c2.2 0 3.7 1.2 5.2 3 1.5-1.8 3-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3-2.1 4.6-9.6 9.2-9.6 9.2z";
+
+/** SVG-ikon med én eller flere stier (dekorativt, aria-hidden). */
+export function icon(className, ...paths) {
+    const svg = document.createElementNS(SVG, "svg");
+    if (className) svg.setAttribute("class", className);
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of paths) {
+        const p = document.createElementNS(SVG, "path");
+        p.setAttribute("d", d);
+        svg.append(p);
+    }
+    return svg;
+}
+
+export const heartIcon = () => icon(null, HEART);
+
+/** Rettens farveflade: id % 6 giver t1-t6 (samme farve overalt i appen). */
+export function toneClass(id) {
+    return "t" + ((Math.abs(Number(id) || 0) % 6) + 1);
+}
+
+/** "4 pers." */
+export const persText = (n) => `${n} pers.`;
+
+/** Viser en fejl for hele siden og skjuler indholdet. */
+export function showPageError(message) {
+    $("loading").hidden = true;
+    $("content").hidden = true;
+    const box = $("page-error");
+    box.textContent = message;
+    box.hidden = false;
+    const wrap = $("page-error-box"); // opskrift.html har et link tilbage under fejlen
+    if (wrap) wrap.hidden = false;
+}
+
+/** Sender til login-siden, hvis man ikke er logget ind. Returnerer false, hvis siden ikke skal fortsætte. */
+export async function requireLogin() {
+    let clerk;
+    try {
+        clerk = await loadClerk();
+    } catch (err) {
+        showPageError(err.message);
+        return false;
+    }
+    if (!clerk.user) {
+        location.href = "/login.html";
+        return false;
+    }
+    return true;
+}
+
+/**
+ * Kalder API'et med Clerks token. 401 og 403 vises som fejl for hele siden (samme tekster som forsiden)
+ * og kaster PageError. Netværksfejl kaster en Error med en dansk besked.
+ */
+export async function api(url, options = {}) {
+    const opts = { ...options, headers: { ...options.headers } };
+    if (options.body !== undefined) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(options.body);
+    }
+    let response;
+    try {
+        response = await authorizedFetch(url, opts);
+    } catch (err) {
+        if (err.name === "AbortError") throw err;
+        throw new Error("Kunne ikke kontakte serveren. Prøv igen om lidt.");
+    }
+    if (response.status === 401) {
+        // Ingen automatisk omdirigering (se app.js), ellers kan siden hoppe frem og tilbage.
+        showPageError("Dit login kunne ikke bekræftes. Gå til forsiden, log ud og prøv igen.");
+        throw new PageError();
+    }
+    if (response.status === 403) {
+        showPageError("Din bruger har ikke adgang til denne husstand.");
+        throw new PageError();
+    }
+    return response;
+}
+
+/**
+ * Favorit-knap (aria-pressed). Trykket vises med det samme og rulles tilbage, hvis serveren siger nej.
+ * `onError(message)` får en dansk besked; `onChange(value)` kaldes, når serveren har gemt.
+ */
+export function favoriteButton(recipe, { className = "fav-btn", label, onError, onChange } = {}) {
+    const button = el("button", className);
+    button.type = "button";
+    button.setAttribute("aria-label", label ?? `Favorit: ${recipe.name}`);
+    button.setAttribute("aria-pressed", String(recipe.isFavorite));
+    button.append(heartIcon());
+
+    button.addEventListener("click", async () => {
+        if (button.dataset.busy) return;
+        const next = button.getAttribute("aria-pressed") !== "true";
+        button.setAttribute("aria-pressed", String(next));
+        button.dataset.busy = "1";
+        try {
+            const response = await api(`/api/recipes/${recipe.id}/favorite`, { method: "PATCH", body: { favorite: next } });
+            if (!response.ok) {
+                throw new Error(response.status === 404
+                    ? "Opskriften findes ikke længere."
+                    : "Favoritten kunne ikke gemmes. Prøv igen.");
+            }
+            recipe.isFavorite = next;
+            onChange?.(next);
+        } catch (err) {
+            button.setAttribute("aria-pressed", String(!next));
+            if (!(err instanceof PageError)) onError?.(err.message);
+        } finally {
+            delete button.dataset.busy;
+        }
+    });
+    return button;
+}

@@ -34,7 +34,7 @@ docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 
 Testene kræver ingen database.
 
-JavaScript-testene (mængder og skalering i `js/amount.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js` og formularens logik i `js/recipe-text.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -52,9 +52,23 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6a)
+## Hvad der virker nu (trin 6b)
 
-Opskrifterne kan ses på telefonen og computeren. Der er endnu ingen formular (trin 6b), billeder (6d-6e) eller kogetilstand (6f).
+Opskrifter kan nu tastes ind og rettes. Der er endnu ingen retning af koblinger til trin (trin 6c), billeder (6d-6e) eller kogetilstand (6f).
+
+- **Ny opskrift** fra knappen i bunden af http://localhost:8082/opskrifter.html, eller **Rediger** øverst på en opskrift. Begge åbner `opskrift-formular.html` (med `?id=N`, når en opskrift rettes).
+- Formularen har navn, portioner, link til kilden og tre tekstfelter: ingredienser, fremgangsmåde og tips. Skrives "| 4 personer" til sidst i navnet, udfyldes portioner, og navnet gemmes uden den del.
+- **Vis tolkning** (eller når ingredienser eller fremgangsmåde mister fokus) viser, hvordan opskriften bliver læst: grupper, mængder, katalognavnet ("= Sojasauce"), omregnede enheder, basisvarer, dele af en "+"-linje samlet, og hvilke ingredienser der hører til hvert trin. Koblingen til trin kan kun ses endnu og rettes i trin 6c.
+- **Ukendte varer** er markeret med orange. "Vælg vare" kobler dem til en vare i kataloget og gemmer navnet som alias, så de kobles af sig selv næste gang. "Opret vare" opretter en ny vare (navn, afdeling, enhed og basisvare). Begge kan også springes over: så gemmes linjen som fri tekst. Bruges navnet allerede (409), vises serverens besked i arket.
+- **Gem opskrift** sender det, forhåndsvisningen viser, og åbner opskriften bagefter. Knappen er slået fra, mens der gemmes, så et dobbelttryk ikke giver to opskrifter. Er teksten ændret siden sidste tolkning, tolkes den igen først.
+- Fejl fra serveren vises ved det rigtige felt, og fejl på en linje (`ingredients[3].name`, `steps[1].text`) ved linjen eller trinnet i forhåndsvisningen. En linje uden navn ("1 cup") stoppes, før der gemmes.
+- Når en opskrift rettes, genskabes tekstfelterne fra den gemte opskrift: grupper som "Navn:", nummererede trin og noterne som tips.
+- Serveren fjerner kontroltegn (fx NUL) fra al tekst i opskrifter og varer, så de ikke længere giver en misvisende 409.
+- Formularens logik ligger i `js/recipe-text.js` og er testet (se "Tests").
+
+## Trin 6a: opskrifter i frontend
+
+Opskrifterne kan ses på telefonen og computeren.
 
 - **Listen** på http://localhost:8082/opskrifter.html (link fra forsiden): et kort pr. ret i rettens farveflade (id % 6) med navnet i serif og antal personer. Søgefeltet søger, mens man skriver, og "Favoritter" viser kun favoritterne. Hjertet på kortet gør en ret til favorit med det samme og ruller tilbage, hvis det ikke kunne gemmes.
 - **Opskriften** på `opskrift.html?id=N`: farvefladen med navnet stort, "Fra example.com" som link til kilden (kun http/https), "1 vare skal tjekkes" ved ukendte varer, og en portionsvælger fra 1 til 50. Alle mængder skaleres med det samme, både i ingredienslisten og med fed i trinene ("2–3 gulerødder" bliver "4–6" til 8 personer og "½–¾" til 1). Valget huskes, mens fanen er åben.

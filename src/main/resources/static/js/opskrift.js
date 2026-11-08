@@ -50,6 +50,8 @@ function renderHead() {
     title.replaceChildren(document.createTextNode(recipe.name + ", "), el("span", "add pers-add"));
 
     renderSource();
+    $("edit-link").href = `/opskrift-formular.html?id=${encodeURIComponent(recipe.id)}`;
+    $("edit-link").setAttribute("aria-label", `Rediger ${recipe.name}`);
 
     const fav = favoriteButton(recipe, {
         className: "fav-btn",

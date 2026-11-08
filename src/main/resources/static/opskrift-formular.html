@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Ny opskrift – RRhub</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/opskrift-formular.js" type="module"></script>
+</head>
+<body>
+<!--
+    Ny opskrift (uden ?id) eller ret en opskrift (?id=N). Følger design/v1b/opskrift-formular.html.
+    Billedet (trin 6d-6e) er ikke med endnu, og koblingerne til trin kan først rettes i trin 6c.
+-->
+<main class="app form with-action" id="form-page">
+    <nav class="topbar" aria-label="Tilbage">
+        <a class="text-btn" id="cancel" href="/opskrifter.html">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            Annullér
+        </a>
+    </nav>
+
+    <p id="loading" class="state" role="status">Henter …</p>
+    <div id="page-error-box" hidden>
+        <p id="page-error" class="state error" role="alert"></p>
+        <p><a class="link" href="/opskrifter.html">Til opskrifterne</a></p>
+    </div>
+
+    <div id="content" class="form-cols" hidden>
+        <form class="fields" id="recipe-form" novalidate>
+            <h1 id="form-h" class="page-title">Ny opskrift</h1>
+            <p id="form-error" class="err-msg" role="alert" hidden></p>
+
+            <div class="field" id="name-field">
+                <label for="name">Navn</label>
+                <input class="input" id="name" name="name" autocomplete="off" maxlength="150"
+                       placeholder="Fx Linsedal | 4 personer" aria-describedby="name-ok err-name">
+                <p class="ok-msg" id="name-ok" hidden></p>
+                <p class="err-msg" id="err-name" hidden></p>
+            </div>
+
+            <div class="field" id="servings-field">
+                <span class="flabel" id="serv-l">Portioner</span>
+                <div class="row2">
+                    <p class="help" id="serv-help">Eller skriv »| 4 personer« til sidst i navnet</p>
+                    <div class="stepper" role="group" aria-labelledby="serv-l" aria-describedby="err-servings">
+                        <button type="button" id="serv-minus" aria-label="Færre portioner">−</button>
+                        <output class="num" id="serv" aria-live="polite"></output>
+                        <button type="button" id="serv-plus" aria-label="Flere portioner">+</button>
+                    </div>
+                </div>
+                <p class="err-msg" id="err-servings" hidden></p>
+            </div>
+
+            <div class="field" id="sourceUrl-field">
+                <label for="src">Link til kilden <span class="note">(valgfrit)</span></label>
+                <input class="input" id="src" name="sourceUrl" type="url" inputmode="url" autocomplete="off"
+                       maxlength="500" placeholder="https://" aria-describedby="err-sourceUrl">
+                <p class="err-msg" id="err-sourceUrl" hidden></p>
+            </div>
+
+            <div class="field" id="ingredients-field">
+                <label for="ing">Ingredienser</label>
+                <p class="help" id="ing-help">Én pr. linje. En linje med kolon til sidst bliver en gruppe, fx »Dressing:«.</p>
+                <textarea class="area" id="ing" name="ingredientsText" rows="12" maxlength="10000" spellcheck="false"
+                          placeholder="Dressing:&#10;1 dl yoghurt&#10;1 fed hvidløg&#10;&#10;Eller indsæt teksten fra opskriften"
+                          aria-describedby="ing-help err-ingredients"></textarea>
+                <p class="err-msg" id="err-ingredients" hidden></p>
+                <a class="check-note" href="#tolkning" id="ing-jump" hidden></a>
+            </div>
+
+            <div class="field" id="steps-field">
+                <label for="steps">Fremgangsmåde</label>
+                <p class="help" id="steps-help">Ét trin pr. linje. Numre som »1.« fjernes af sig selv.</p>
+                <textarea class="area" id="steps" name="stepsText" rows="10" maxlength="10000"
+                          placeholder="Indsæt eller skriv fremgangsmåden"
+                          aria-describedby="steps-help err-steps"></textarea>
+                <p class="err-msg" id="err-steps" hidden></p>
+            </div>
+
+            <div class="field" id="tips-field">
+                <label for="tips">Tips <span class="note">(valgfrit)</span></label>
+                <textarea class="area short" id="tips" name="notes" rows="4" maxlength="10000"
+                          placeholder="Fx »Kan fryses« eller »Brug mindre chili til børn«"
+                          aria-describedby="err-tips"></textarea>
+                <p class="err-msg" id="err-tips" hidden></p>
+            </div>
+
+            <button type="button" class="btn-sec wide" id="show-preview">Vis tolkning</button>
+        </form>
+
+        <!-- Forhåndsvisning: POST /api/recipes/parse. Opdateres med "Vis tolkning", og når et tekstfelt mister fokus. -->
+        <section class="preview" id="tolkning" aria-labelledby="pv-h" tabindex="-1">
+            <h2 id="pv-h">Sådan læser vi den</h2>
+            <p class="lead" id="pv-lead" hidden>Tjek det med <b>orange</b>. Det, du ser her, er det, der gemmes.</p>
+            <p id="pv-state" class="state" role="status" aria-live="polite"></p>
+            <div id="pv-empty" class="pv-empty">Når du har skrevet ingredienser og fremgangsmåde, kan du se her, hvordan de bliver læst, og hvilke ingredienser der hører til hvert trin.</div>
+            <div id="pv-body" hidden>
+                <h3 class="pv-sub">Ingredienser</h3>
+                <div id="pv-ingredients"></div>
+                <p id="pv-no-ingredients" class="state" hidden>Ingen ingredienser endnu.</p>
+
+                <h3 class="pv-sub" id="trin-kobling">Trin og deres ingredienser</h3>
+                <p class="sec-note">Hvilket trin en ingrediens hører til, kan rettes i en senere version.</p>
+                <ol id="pv-steps" class="pv-steps"></ol>
+                <p id="pv-no-steps" class="state" hidden>Ingen trin endnu.</p>
+                <p class="loose" id="pv-loose" hidden></p>
+            </div>
+        </section>
+    </div>
+</main>
+
+<footer class="dock" id="dock" hidden>
+    <div class="dock-inner">
+        <button type="button" class="btn-primary" id="save">Gem opskrift</button>
+        <nav class="tabbar" aria-label="Hovedmenu">
+            <span class="tab" aria-disabled="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                Ugeplan <span class="soon">kommer snart</span>
+            </span>
+            <a class="tab" href="/opskrifter.html" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>
+                Opskrifter
+            </a>
+            <span class="tab" aria-disabled="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+                Indkøb <span class="soon">kommer snart</span>
+            </span>
+        </nav>
+    </div>
+</footer>
+
+<!-- Ark: vælg en vare i kataloget til en ukendt ingrediens (gemmer navnet som alias) -->
+<dialog id="pick-sheet" class="sheet" aria-labelledby="pick-title">
+    <div class="sheet-head">
+        <h2 id="pick-title">Vælg vare</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Luk">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+    </div>
+    <div class="sheet-body">
+        <p class="hint" id="pick-hint"></p>
+        <div class="search">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+            <label for="pick-search" class="sr-only">Søg i varer</label>
+            <input id="pick-search" type="search" placeholder="Søg i varer" autocomplete="off" maxlength="100" enterkeyhint="search">
+        </div>
+        <p class="err-msg" id="pick-error" role="alert" hidden></p>
+        <p class="state" id="pick-state" role="status" aria-live="polite"></p>
+        <ul class="rows" id="pick-list" aria-label="Varer"></ul>
+        <button type="button" class="btn-sec wide" id="pick-create">Opret som ny vare i stedet</button>
+    </div>
+</dialog>
+
+<!-- Ark: opret en ny vare til en ukendt ingrediens (samme felter som i varekataloget, uden pakkestørrelse) -->
+<dialog id="create-sheet" class="sheet" aria-labelledby="create-title">
+    <form id="create-form" novalidate>
+        <div class="sheet-head">
+            <h2 id="create-title">Opret vare</h2>
+            <button type="button" class="icon-btn" data-close aria-label="Luk">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+        <div class="sheet-body">
+            <p id="create-error" class="err-msg" role="alert" hidden></p>
+            <div class="field">
+                <label for="c-name">Navn</label>
+                <input class="input" id="c-name" maxlength="100" autocomplete="off" aria-describedby="err-c-name" required>
+                <p class="err-msg" id="err-c-name" hidden></p>
+            </div>
+            <div class="field">
+                <label for="c-department">Afdeling</label>
+                <select class="input" id="c-department" aria-describedby="err-c-departmentId" required></select>
+                <p class="err-msg" id="err-c-departmentId" hidden></p>
+            </div>
+            <div class="field">
+                <label for="c-unit">Enhed</label>
+                <p class="hint" id="hint-c-unit">Den enhed, varen købes i. Pakkestørrelse kan sættes i Varer.</p>
+                <select class="input" id="c-unit" aria-describedby="hint-c-unit err-c-unit" required></select>
+                <p class="err-msg" id="err-c-unit" hidden></p>
+            </div>
+            <div class="switch-row">
+                <label for="c-staple">Basisvare
+                    <span class="hint" id="hint-c-staple">Fx salt og olie. Kommer ikke automatisk på indkøbslisten.</span>
+                </label>
+                <span class="switch-wrap">
+                    <input type="checkbox" class="switch" id="c-staple" role="switch" aria-describedby="hint-c-staple">
+                </span>
+            </div>
+        </div>
+        <div class="sheet-foot">
+            <button type="submit" class="btn-primary" id="create-save">Opret og kobl</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

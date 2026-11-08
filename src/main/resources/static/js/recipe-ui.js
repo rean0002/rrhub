@@ -1,6 +1,6 @@
 /*
- * Fælles for opskriftslisten (opskrifter.js) og opskriften (opskrift.js): login, kald til API'et,
- * rettens farveflade og favorit-hjertet. ES-modul. Bruger loadClerk og authorizedFetch fra clerk.js,
+ * Fælles for opskriftslisten (opskrifter.js), opskriften (opskrift.js) og formularen (opskrift-formular.js):
+ * login, kald til API'et, fejlsvar, enheder, rettens farveflade og favorit-hjertet. ES-modul. Bruger loadClerk og authorizedFetch fra clerk.js,
  * som skal hentes før (almindeligt script med defer).
  * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
@@ -99,6 +99,23 @@ export async function api(url, options = {}) {
     }
     return response;
 }
+
+/** Fejlsvaret fra serveren ({message, fields}), eller en standardbesked. Samme form som ApiError.java. */
+export async function errorBody(response) {
+    const fallback = "Noget gik galt. Prøv igen om lidt.";
+    try {
+        const body = await response.json();
+        return { message: body.message || fallback, fields: body.fields || {} };
+    } catch {
+        return { message: fallback, fields: {} };
+    }
+}
+
+/** Enhederne med danske navne. Samme værdier som Unit.java og CHECK-reglen i schema.sql (og varer.js). */
+export const UNITS = [
+    ["G", "g"], ["KG", "kg"], ["ML", "ml"], ["DL", "dl"], ["L", "l"],
+    ["SPSK", "spsk"], ["TSK", "tsk"], ["STK", "stk"], ["PK", "pakke"],
+];
 
 /**
  * Favorit-knap (aria-pressed). Trykket vises med det samme og rulles tilbage, hvis serveren siger nej.

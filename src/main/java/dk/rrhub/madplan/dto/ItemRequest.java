@@ -10,7 +10,10 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
-/** Opret eller ret en vare. Navn og pakkeord trimmes, før de valideres. Et tomt pakkeord bliver null. */
+/**
+ * Opret eller ret en vare. Navn og pakkeord trimmes og renses for kontroltegn (se {@link Texts}), før de valideres.
+ * Et tomt pakkeord bliver null.
+ */
 public record ItemRequest(
         @NotBlank(message = "Skriv varens navn.")
         @Size(max = 100, message = "Navnet må højst være 100 tegn.")
@@ -28,8 +31,8 @@ public record ItemRequest(
         Boolean isStaple) {
 
     public ItemRequest {
-        name = name == null ? null : name.strip();
-        packageLabel = packageLabel == null || packageLabel.isBlank() ? null : packageLabel.strip();
+        name = Texts.singleLine(name);
+        packageLabel = Texts.singleLineOrNull(packageLabel);
     }
 
     public ItemData toData() {

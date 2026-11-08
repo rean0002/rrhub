@@ -11,9 +11,10 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 /**
- * Én ingrediens i en opskrift, som forhåndsvisningen viser den. Tekster trimmes, og tomme valgfrie tekster bliver
- * null. Reglerne, der går på tværs af felter (interval, enhed og label, stepIndex), tjekkes af
- * {@link RecipeRequestValidator}, og at varen hører til husstanden, tjekkes af servicen.
+ * Én ingrediens i en opskrift, som forhåndsvisningen viser den. Tekster trimmes og renses for kontroltegn (se
+ * {@link Texts}), og tomme valgfrie tekster bliver null. Reglerne, der går på tværs af felter (interval, enhed og
+ * label, stepIndex), tjekkes af {@link RecipeRequestValidator}, og at varen hører til husstanden, tjekkes af
+ * servicen.
  *
  * @param itemId    varen i kataloget, eller null for en ukendt vare
  * @param stepIndex index i opskriftens {@code steps}, eller null
@@ -44,18 +45,14 @@ public record RecipeIngredientRequest(
         Integer stepIndex) {
 
     public RecipeIngredientRequest {
-        rawText = rawText == null ? null : rawText.strip();
-        name = name == null ? null : name.strip();
-        group = blankToNull(group);
-        unitLabel = blankToNull(unitLabel);
-        note = blankToNull(note);
+        rawText = Texts.singleLine(rawText);
+        name = Texts.singleLine(name);
+        group = Texts.singleLineOrNull(group);
+        unitLabel = Texts.singleLineOrNull(unitLabel);
+        note = Texts.singleLineOrNull(note);
     }
 
     public RecipeIngredient.Data toData() {
         return new RecipeIngredient.Data(group, rawText, name, amountMin, amount, unit, unitLabel, note);
-    }
-
-    static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.strip();
     }
 }

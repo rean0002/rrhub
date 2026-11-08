@@ -122,6 +122,14 @@ class ItemControllerTest {
     }
 
     @Test
+    void søgningRensesForKontroltegn() throws Exception {
+        when(service.search("pa")).thenReturn(List.of(pasta));
+        mvc.perform(get("/api/items").param("q", "p\u0000a").with(member()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Pasta"));
+    }
+
+    @Test
     void enVareMedAliasser() throws Exception {
         when(service.get(7)).thenReturn(pasta);
         mvc.perform(get("/api/items/7").with(member()))

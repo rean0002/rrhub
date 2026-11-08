@@ -220,6 +220,15 @@ class RecipeControllerTest {
     }
 
     @Test
+    void søgningRensesForKontroltegnOgAfkortes() throws Exception {
+        when(service.search(any(), any())).thenReturn(List.of());
+        mvc.perform(get("/api/recipes").param("q", "gry\u0000de").with(member())).andExpect(status().isOk());
+        verify(service).search("gryde", null);
+        mvc.perform(get("/api/recipes").param("q", "x".repeat(200)).with(member())).andExpect(status().isOk());
+        verify(service).search("x".repeat(150), null);
+    }
+
+    @Test
     void listeUdenFiltre() throws Exception {
         when(service.search(null, null)).thenReturn(List.of());
         mvc.perform(get("/api/recipes").with(member())).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
@@ -275,6 +284,33 @@ class RecipeControllerTest {
         assertNull(request.ingredients().get(3).group());
         assertEquals("bundt", request.ingredients().get(2).unitLabel());
         assertEquals(new BigDecimal("3"), request.ingredients().get(1).amountMin());
+    }
+
+    @Test
+    void nulTegnFjernesOgGiverIkke409() throws Exception {
+        // Tidligere nåede NUL databasen og gav en misvisende 409. Nu fjernes kontroltegn i DTO'erne.
+        when(service.create(any())).thenReturn(detail());
+        String body = """
+                {"name": "Test\\u0000gryde", "servings": 2, "notes": "Tip\\u0000",
+                 "steps": [{"text": "Rør\\u0000 rundt."}],
+                 "ingredients": [{"rawText": "1\\u0000 løg", "name": "løg\\u0000", "amount": 1, "unit": "STK"}]}""";
+        mvc.perform(json(post("/api/recipes"), body).with(member())).andExpect(status().isCreated());
+        ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+        verify(service).create(captor.capture());
+        RecipeRequest request = captor.getValue();
+        assertEquals("Testgryde", request.name());
+        assertEquals("Tip", request.notes());
+        assertEquals("Rør rundt.", request.steps().get(0).text());
+        assertEquals("1 løg", request.ingredients().get(0).rawText());
+        assertEquals("løg", request.ingredients().get(0).name());
+    }
+
+    @Test
+    void navnMedKunNulTegnGiver400() throws Exception {
+        mvc.perform(json(post("/api/recipes"), "{\"name\":\"\\u0000\",\"servings\":2}").with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.name").value("Skriv rettens navn."));
+        verifyNoInteractions(service);
     }
 
     @Test

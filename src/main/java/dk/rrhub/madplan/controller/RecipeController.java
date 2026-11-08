@@ -6,6 +6,7 @@ import dk.rrhub.madplan.dto.RecipeParseRequest;
 import dk.rrhub.madplan.dto.RecipeParseResponse;
 import dk.rrhub.madplan.dto.RecipeRequest;
 import dk.rrhub.madplan.dto.RecipeSummary;
+import dk.rrhub.madplan.dto.Texts;
 import dk.rrhub.madplan.service.RecipeService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -47,9 +48,7 @@ public class RecipeController {
     @GetMapping
     public List<RecipeSummary> list(@RequestParam(required = false) String q,
                                     @RequestParam(required = false) Boolean favorite) {
-        if (q != null && q.length() > 150) {
-            q = q.substring(0, 150);
-        }
+        q = Texts.searchQuery(q, 150);
         return service.search(q, favorite);
     }
 

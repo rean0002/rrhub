@@ -5,6 +5,7 @@ import dk.rrhub.madplan.dto.AliasResponse;
 import dk.rrhub.madplan.dto.ItemDetail;
 import dk.rrhub.madplan.dto.ItemRequest;
 import dk.rrhub.madplan.dto.ItemSummary;
+import dk.rrhub.madplan.dto.Texts;
 import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.service.ItemService;
 import jakarta.validation.Valid;
@@ -37,9 +38,7 @@ public class ItemController {
 
     @GetMapping
     public List<ItemSummary> list(@RequestParam(required = false) String q) {
-        if (q != null && q.length() > 100) {
-            q = q.substring(0, 100);
-        }
+        q = Texts.searchQuery(q, 100);
         return service.search(q).stream().map(ItemSummary::of).toList();
     }
 

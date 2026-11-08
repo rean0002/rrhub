@@ -1,0 +1,63 @@
+package dk.rrhub.madplan.dto;
+
+import java.util.regex.Pattern;
+
+/**
+ * Rensning af tekst fra API'et, før den valideres. Kontroltegn (fx NUL fra en kopieret tekst) fjernes, så de hverken
+ * når databasen (PostgreSQL afviser NUL i tekst, og det gav en misvisende 409) eller vises i appen.
+ * Enlige surrogater (halve emoji, ugyldig UTF-16) fjernes af samme grund. Teksten trimmes bagefter, så
+ * længdegrænserne gælder den rensede tekst. Bruges af request-DTO'erne og til søgeordet {@code q}.
+ */
+public final class Texts {
+
+    /** Alle kontroltegn (C0, DEL og C1) undtagen tabulator og linjeskift, og enlige surrogater. */
+    private static final Pattern CONTROL = Pattern.compile("[[\\p{Cc}\\p{Cs}]&&[^\\t\\n\\r]]");
+    /** Windows- og gamle Mac-linjeskift i felter med flere linjer. */
+    private static final Pattern CR = Pattern.compile("\\r\\n?");
+    /** Tabulator og linjeskift i et felt på én linje. */
+    private static final Pattern LINE_BREAKS = Pattern.compile("[\\t\\n\\r]+");
+
+    private Texts() {
+    }
+
+    /** Et felt på én linje (navn, alias, ingredienslinje): kontroltegn fjernes, linjeskift og tab bliver mellemrum. */
+    static String singleLine(String s) {
+        if (s == null) {
+            return null;
+        }
+        return LINE_BREAKS.matcher(CONTROL.matcher(s).replaceAll("")).replaceAll(" ").strip();
+    }
+
+    /** Et felt med flere linjer (tips, tekstfelterne til parseren): tab beholdes, og linjeskift bliver \n. */
+    static String multiLine(String s) {
+        if (s == null) {
+            return null;
+        }
+        return CR.matcher(CONTROL.matcher(s).replaceAll("")).replaceAll("\n").strip();
+    }
+
+    /**
+     * Søgeordet {@code q} til en liste: renset som {@link #singleLine} og afkortet til {@code max} tegn uden at dele
+     * et tegnpar (emoji). Null forbliver null.
+     */
+    public static String searchQuery(String q, int max) {
+        String cleaned = singleLine(q);
+        if (cleaned == null || cleaned.length() <= max) {
+            return cleaned;
+        }
+        int end = Character.isHighSurrogate(cleaned.charAt(max - 1)) ? max - 1 : max;
+        return cleaned.substring(0, end);
+    }
+
+    /** Som {@link #singleLine}, men en tom tekst bliver null. */
+    static String singleLineOrNull(String s) {
+        String cleaned = singleLine(s);
+        return cleaned == null || cleaned.isEmpty() ? null : cleaned;
+    }
+
+    /** Som {@link #multiLine}, men en tom tekst bliver null. */
+    static String multiLineOrNull(String s) {
+        String cleaned = multiLine(s);
+        return cleaned == null || cleaned.isEmpty() ? null : cleaned;
+    }
+}

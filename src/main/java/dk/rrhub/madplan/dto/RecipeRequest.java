@@ -12,7 +12,8 @@ import java.util.List;
 
 /**
  * Opret eller ret en opskrift ({@code POST /api/recipes} og {@code PUT /api/recipes/{id}}). PUT erstatter alle trin
- * og ingredienser. Tekster trimmes, og en tom kilde eller tomme noter bliver null. Manglende lister er tomme.
+ * og ingredienser. Tekster trimmes og renses for kontroltegn (se {@link Texts}), og en tom kilde eller tomme noter
+ * bliver null. Manglende lister er tomme.
  */
 @ValidRecipe
 public record RecipeRequest(
@@ -34,9 +35,9 @@ public record RecipeRequest(
         List<@NotNull(message = "En ingrediens mangler.") @Valid RecipeIngredientRequest> ingredients) {
 
     public RecipeRequest {
-        name = name == null ? null : name.strip();
-        sourceUrl = RecipeIngredientRequest.blankToNull(sourceUrl);
-        notes = RecipeIngredientRequest.blankToNull(notes);
+        name = Texts.singleLine(name);
+        sourceUrl = Texts.singleLineOrNull(sourceUrl);
+        notes = Texts.multiLineOrNull(notes);
         steps = steps == null ? List.of() : steps;
         ingredients = ingredients == null ? List.of() : ingredients;
     }

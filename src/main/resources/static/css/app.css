@@ -1,6 +1,7 @@
 /*
  * RRhub – fælles stil. Farver og skrift er taget fra design/ugeplan-retninger/tokens.css.
- * Login, forsiden, varekataloget (varer.html) og opskrifterne (opskrifter.html, opskrift.html). Flere tokens tilføjes, når skærmene bygges.
+ * Login, forsiden, varekataloget (varer.html), opskrifterne (opskrifter.html, opskrift.html) og opskriftsformularen
+ * (opskrift-formular.html). Flere tokens tilføjes, når skærmene bygges.
  * Komponenterne følger design/v1b/ (ark, felter, chips, afdelingsoverskrifter).
  *
  * Instrument Sans er selvhostet (SIL OFL, se /fonts/OFL-InstrumentSans.txt), så brugernes IP ikke sendes videre.
@@ -505,4 +506,105 @@ select.input { padding-right: var(--s-2); }
     scrollbar-width: thin;
   }
   .recipe-cols .sec.steps-sec { margin-top: var(--s-5); }
+}
+
+/* "Rediger" oven på farvefladen */
+.float-pill {
+  display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--s-4);
+  border-radius: var(--r-pill); background: var(--surface); color: var(--ink);
+  font-weight: 600; font-size: var(--fs-sm); text-decoration: none;
+}
+.float-pill:hover { background: var(--surface-2); }
+
+/* Docken med både en hovedknap og bundmenuen er højere end bundmenuen alene */
+.app.with-action { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+a.btn-primary { text-decoration: none; }
+.btn-sec.wide { width: 100%; margin-top: var(--s-5); }
+
+/* ================= Opskriftsformularen (opskrift-formular.html) =================
+ * Fra design/v1b/v1b.css ("Formular" og "Forhåndsvisning af tolkningen"). Billedfeltet kommer i trin 6e,
+ * og chips med × og "+ Tilføj" på trinene i trin 6c.
+ */
+.form .field { margin-top: var(--s-5); }
+.form .field > label, .form .field > .flabel { font-size: var(--fs-md); }
+.form .field .help { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.form .err-msg, .form .ok-msg { margin-bottom: 0; }
+.area {
+  display: block; width: 100%; min-height: 220px; margin-top: var(--s-2); padding: var(--s-3);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface);
+  font: inherit; font-size: var(--fs-md); line-height: 1.5; color: inherit; resize: vertical;
+}
+.area.short { min-height: 112px; }
+.area:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+.area::placeholder { color: var(--ink-soft); }
+.area[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
+.ok-msg { margin-top: var(--s-2); font-size: var(--fs-sm); color: var(--ink-soft); }
+.ok-msg b { color: var(--ink); font-weight: 600; }
+.row2 { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-2); }
+.row2 .help { margin: 0; }
+.form .check-note {
+  display: inline-flex; align-items: center; min-height: var(--target);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* Forhåndsvisningen står under felterne på mobilen og ved siden af på computeren */
+.preview { margin-top: var(--s-7); padding-top: var(--s-5); border-top: 1px solid var(--ink); }
+.preview:focus { outline: none; }
+.preview > h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); line-height: 1.1; }
+.preview .lead { margin: var(--s-1) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.preview .lead b { color: var(--peach-ink); }
+.preview .state:empty { display: none; }
+.pv-empty { margin-top: var(--s-4); padding: var(--s-5) var(--s-4); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-soft); font-size: var(--fs-sm); }
+.pv-sub { margin: var(--s-6) 0 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); line-height: 1.15; }
+.preview .sec-note { margin-top: var(--s-1); }
+
+.pv-grp { margin-top: var(--s-4); }
+.pv-grp .grp-name { margin-top: 0; }
+.pv-list { margin: 0; padding: 0; list-style: none; }
+.pv { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pv .main { display: grid; grid-template-columns: 5.25rem 1fr; gap: var(--s-3); align-items: baseline; }
+.pv .amt { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pv .nm { overflow-wrap: anywhere; }
+.pv .nm.missing { color: var(--ink-soft); }
+.pv .why { display: block; margin-top: 2px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.pv .why.warn { color: var(--peach-ink); font-weight: 600; }
+.pv .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); padding-left: calc(5.25rem + var(--s-3)); }
+.pv .acts .btn-sec { min-height: var(--target); }
+.pv .err-msg, .pv-step .err-msg { margin-top: var(--s-2); }
+.has-error { box-shadow: inset 3px 0 0 var(--error); padding-left: var(--s-3); }
+.has-error:focus { outline: none; }
+
+/* "+"-linje: de dele, der kom fra samme linje, holdes samlet af en streg */
+.split { border-bottom: 1px solid var(--line); padding: 10px 0 4px; }
+.split .raw { margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); overflow-wrap: anywhere; }
+.split .raw q { quotes: "»" "«"; font-style: normal; }
+.split .pv-list { margin: var(--s-2) 0 0 6px; padding-left: var(--s-3); border-left: 2px solid var(--line-strong); }
+.split .pv { border-bottom: 0; padding: 4px 0; }
+.split .pv .main { grid-template-columns: calc(5.25rem - 20px) 1fr; }
+.split .pv .acts { padding-left: calc(5.25rem - 20px + var(--s-3)); }
+
+/* Trin med koblede ingredienser (kun til at se i 6b) */
+.pv-steps { margin: var(--s-2) 0 0; padding: 0; list-style: none; }
+.pv-step { padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
+.pv-step .txt { display: grid; grid-template-columns: 28px 1fr; gap: var(--s-2); font-size: var(--fs-sm); line-height: 1.5; }
+.pv-step .txt p { margin: 0; overflow-wrap: anywhere; }
+.pv-step .txt .n { font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.1; }
+.pv-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0 0; padding: 0 0 0 36px; list-style: none; }
+.pv-chips .chip { padding-right: var(--s-3); background: var(--tone, var(--surface-2)); }
+.pv-chips .chip b { font-weight: 600; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.pv-chips .chip .note { color: var(--ink-on-tone); }
+.loose { margin-top: var(--s-4); font-size: var(--fs-sm); color: var(--ink-soft); }
+.loose b { color: var(--ink); font-weight: 600; }
+
+/* Arkene "Vælg vare" og "Opret vare" */
+.sheet .hint { margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.sheet .search { margin-top: var(--s-3); }
+.sheet .rows { margin-top: var(--s-2); }
+
+@media (min-width: 900px) {
+  .app.form { max-width: 1040px; }
+  .form-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-7); align-items: start; }
+  .form-cols .preview {
+    margin-top: var(--s-5); border-top: 0; padding: var(--s-5); border-radius: var(--r-lg); background: var(--surface);
+  }
 }

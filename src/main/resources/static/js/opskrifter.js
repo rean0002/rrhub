@@ -64,7 +64,7 @@ function emptyText() {
     if (state.onlyFavorites && q) return ["Ingen match", `Ingen favoritter matcher »${q}«.`];
     if (state.onlyFavorites) return ["Ingen favoritter endnu", "Tryk på hjertet ved en opskrift for at gøre den til favorit."];
     if (q) return ["Ingen match", `Ingen opskrifter matcher »${q}«. Prøv et andet ord.`];
-    return ["Ingen opskrifter endnu", "Snart kan I tilføje opskrifter her ved at indsætte teksten fra kilden."];
+    return ["Ingen opskrifter endnu", "Tryk på »Ny opskrift«, og indsæt teksten fra kilden."];
 }
 
 function render() {

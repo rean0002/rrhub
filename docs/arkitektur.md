@@ -50,10 +50,10 @@ flowchart TB
 
 | Lag | Ansvar | Eksempel |
 |---|---|---|
-| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js`, `opskrifter.html` + `js/opskrifter.js` (liste, søgning, favoritter), `opskrift.html` + `js/opskrift.js` (visning med skalerede mængder), `js/recipe-ui.js` (fælles login, API-kald, favorit-hjerte, farveflade) |
-| Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder) |
+| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js`, `opskrifter.html` + `js/opskrifter.js` (liste, søgning, favoritter), `opskrift.html` + `js/opskrift.js` (visning med skalerede mængder), `opskrift-formular.html` + `js/opskrift-formular.js` (ny og ret opskrift: tre tekstfelter, forhåndsvisning, vælg eller opret vare), `js/recipe-ui.js` (fælles login, API-kald, fejlsvar, enheder, favorit-hjerte, farveflade) |
+| Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder), `js/recipe-text.js` (titelreglen "\| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper, forespørgslen til gem og serverens feltstier) |
 | Controller (`controller`) | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
-| DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)` | `ItemRequest`, `ItemDetail` |
+| DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)`. Tekst renses for kontroltegn (fx NUL) i forespørgslerne med `Texts`, før den valideres | `ItemRequest`, `ItemDetail`, `Texts` |
 | Service (`service`) | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |
 | Repository (`repository`) | Forespørgsler, altid med `householdId` | `ItemRepository` |
 | Entity (`model`) | Tabellerne som Java-objekter | `Item`, `ItemAlias` |
@@ -105,4 +105,4 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 | Frontend | HTML, CSS og JavaScript uden framework eller byggetrin (ES-moduler med `<script type="module">`), senere en PWA |
 | Login | Clerk |
 | Drift | Docker Compose, senere en VPS med Caddy og krypteret backup |
-| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. JavaScript-logik (`amount.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |
+| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. JavaScript-logik (`amount.js`, `recipe-text.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |

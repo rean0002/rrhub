@@ -9,6 +9,6 @@ public record AliasRequest(
         String alias) {
 
     public AliasRequest {
-        alias = alias == null ? null : alias.strip();
+        alias = Texts.singleLine(alias);
     }
 }

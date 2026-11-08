@@ -50,8 +50,8 @@ flowchart TB
 
 | Lag | Ansvar | Eksempel |
 |---|---|---|
-| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js`, `opskrifter.html` + `js/opskrifter.js` (liste, søgning, favoritter), `opskrift.html` + `js/opskrift.js` (visning med skalerede mængder), `opskrift-formular.html` + `js/opskrift-formular.js` (ny og ret opskrift: tre tekstfelter, forhåndsvisning, vælg eller opret vare), `js/recipe-ui.js` (fælles login, API-kald, fejlsvar, enheder, favorit-hjerte, farveflade) |
-| Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder), `js/recipe-text.js` (titelreglen "\| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper, forespørgslen til gem og serverens feltstier) |
+| Frontend | Viser data, kalder API'et med Clerk-token, aldrig `innerHTML` med data | `varer.html`, `js/varer.js`, `opskrifter.html` + `js/opskrifter.js` (liste, søgning, favoritter), `opskrift.html` + `js/opskrift.js` (visning med skalerede mængder), `opskrift-formular.html` + `js/opskrift-formular.js` (ny og ret opskrift: tre tekstfelter, forhåndsvisning, vælg eller opret vare, ret koblinger til trin), `js/recipe-ui.js` (fælles login, API-kald, fejlsvar, enheder, favorit-hjerte, farveflade) |
+| Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder), `js/recipe-text.js` (titelreglen "\| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper, trinkoblinger rettet i hånden, forespørgslen til gem og serverens feltstier) |
 | Controller (`controller`) | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
 | DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)`. Tekst renses for kontroltegn (fx NUL) i forespørgslerne med `Texts`, før den valideres | `ItemRequest`, `ItemDetail`, `Texts` |
 | Service (`service`) | Regler som "et ord peger på én vare" og husstandsfilter | `ItemService` |

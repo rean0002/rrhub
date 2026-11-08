@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import {
     splitTitle, sameName, ingredientLine, recipeToFields, applyLinks, previewGroups, whyText, unknownCount,
     countSummary, mergeNotes, buildRecipeRequest, namelessIndexes, validSourceUrl, mapFieldErrors,
-    unlinkItems, itemErrorIndexes,
+    unlinkItems, itemErrorIndexes, ingredientKeys, stepKeys, applyStepOverrides, setStepLink, overridesFromSaved,
+    stepPickerOptions,
 } from "../../main/resources/static/js/recipe-text.js";
 
 const ing = (name, extra = {}) => ({
@@ -290,4 +291,216 @@ test("en vare, serveren afviser, fjernes fra linjerne og koblingerne", () => {
     assert.deepEqual([...links.keys()], ["lime"]);
     // En ny tolkning kobler den ikke igen
     assert.equal(applyLinks([ing("citrongræs")], links)[0].itemId, null);
+});
+
+// ---------- Trinkoblinger rettet i hånden (trin 6c) ----------
+
+const steps3 = [{ text: "Brun kødet." }, { text: "Kog saucen." }, { text: "Server med ris." }];
+const parsedLinks = () => [
+    ing("400 g kød", { name: "kød", stepIndex: 0 }),
+    ing("1 dl fløde", { name: "fløde", group: "Sauce", stepIndex: 1 }),
+    ing("2 dl ris", { name: "ris", stepIndex: 2 }),
+    ing("salt", { name: "salt", stepIndex: null }),
+];
+
+test("trinkoblinger: nøgler skelner gruppe og ens linjer", () => {
+    const keys = ingredientKeys([ing("salt"), ing("salt", { group: "Sauce" }), ing("salt")]);
+    assert.equal(new Set(keys).size, 3);
+    assert.deepEqual(ingredientKeys([ing(" salt ")]), ingredientKeys([ing("salt")]));
+    const sk = stepKeys([{ text: "Rør." }, { text: "Rør." }]);
+    assert.notEqual(sk[0], sk[1]);
+});
+
+test("trinkoblinger: flyt en ingrediens til et andet trin og fjern en fra sit trin", () => {
+    const overrides = new Map();
+    let list = setStepLink(parsedLinks(), steps3, overrides, 1, 2);
+    assert.equal(list[1].stepIndex, 2);
+    list = setStepLink(list, steps3, overrides, 0, null);
+    assert.equal(list[0].stepIndex, null);
+    assert.equal(overrides.size, 2);
+    // Ugyldigt trin ændrer intet
+    assert.equal(setStepLink(list, steps3, overrides, 2, 9), list);
+});
+
+test("trinkoblinger: rettelser overlever en ny tolkning, når anden tekst ændres", () => {
+    const overrides = new Map();
+    let list = setStepLink(parsedLinks(), steps3, overrides, 1, 2); // fløde til trin 3
+    list = setStepLink(list, steps3, overrides, 3, 0);              // salt til trin 1
+    list = setStepLink(list, steps3, overrides, 0, null);           // kød fra trin 1
+    // Ny tolkning: et trin er tilføjet foran, og en ny ingrediens er kommet til
+    const steps = [{ text: "Tænd ovnen." }, ...steps3];
+    const reparsed = [
+        ing("1 løg", { name: "løg", stepIndex: 0 }),
+        ...parsedLinks().map((i) => ({ ...i, stepIndex: i.stepIndex == null ? null : i.stepIndex + 1 })),
+    ];
+    const { ingredients, overrides: kept } = applyStepOverrides(reparsed, steps, overrides);
+    assert.deepEqual(ingredients.map((i) => i.stepIndex), [0, null, 3, 3, 1]);
+    assert.equal(kept.size, 3);
+});
+
+test("trinkoblinger: ændret linje eller trintekst dropper rettelsen, og parserens kobling gælder", () => {
+    const overrides = new Map();
+    let list = setStepLink(parsedLinks(), steps3, overrides, 1, 2); // fløde til "Server med ris."
+    list = setStepLink(list, steps3, overrides, 2, null);           // ris fra "Server med ris."
+    const changedSteps = [steps3[0], steps3[1], { text: "Server med kogte ris." }];
+    const { ingredients, overrides: kept } = applyStepOverrides(parsedLinks(), changedSteps, overrides);
+    assert.deepEqual(ingredients.map((i) => i.stepIndex), [0, 1, 2, null]);
+    assert.equal(kept.size, 0);   // ingen passede denne gang …
+    assert.equal(overrides.size, 2); // … men de slettes ikke
+
+    const changedLine = parsedLinks().map((i) => (i.name === "fløde" ? { ...i, rawText: "2 dl fløde" } : i));
+    const again = new Map();
+    setStepLink(parsedLinks(), steps3, again, 1, 2);
+    const result = applyStepOverrides(changedLine, steps3, again);
+    assert.equal(result.ingredients[1].stepIndex, 1);
+    assert.equal(result.overrides.size, 0);
+});
+
+test("trinkoblinger: en fjernet kobling gælder kun det trin, den blev fjernet fra", () => {
+    const overrides = new Map();
+    setStepLink(parsedLinks(), steps3, overrides, 0, null); // kød fra trin 1
+    const reparsed = parsedLinks().map((i) => (i.name === "kød" ? { ...i, stepIndex: 2 } : i));
+    const { ingredients } = applyStepOverrides(reparsed, steps3, overrides);
+    assert.equal(ingredients[0].stepIndex, 2);
+});
+
+test("trinkoblinger: gemt opskrift genåbnet beholder sine koblinger, ikke parserens", () => {
+    const recipe = {
+        steps: [{ position: 1, text: "Kog saucen." }, { position: 0, text: "Brun kødet." }, { position: 2, text: "Server med ris." }],
+        ingredients: [
+            { position: 0, group: null, rawText: "400 g kød", stepIndex: null },        // fjernet i hånden
+            { position: 3, group: "Sauce", rawText: "1 dl fløde", stepIndex: 2 },       // flyttet
+            { position: 1, group: null, rawText: "2 dl ris", stepIndex: 2 },            // som parseren
+            { position: 2, group: null, rawText: "salt", stepIndex: 0 },                // tilføjet
+        ],
+    };
+    const parsed = { steps: steps3, ingredients: parsedLinks() };
+    const overrides = overridesFromSaved(recipe, parsed);
+    assert.equal(overrides.size, 3);
+    const { ingredients } = applyStepOverrides(parsed.ingredients, parsed.steps, overrides);
+    assert.deepEqual(ingredients.map((i) => i.stepIndex), [null, 2, 2, 0]);
+    // Og det, der gemmes igen, er det samme
+    assert.deepEqual(buildRecipeRequest({ name: "x", servings: 4 }, { ...parsed, ingredients, notes: null })
+        .ingredients.map((i) => i.stepIndex), [null, 2, 2, 0]);
+});
+
+test("trinkoblinger: gemt opskrift, hvor parseren er enig, giver ingen rettelser", () => {
+    // Realistisk rækkefølge: linjer uden gruppe før gruppen, sådan som formularen skriver dem
+    const [kod, flode, ris, salt] = parsedLinks();
+    const ingredients = [kod, ris, salt, flode];
+    const recipe = {
+        steps: steps3.map((s, position) => ({ ...s, position })),
+        ingredients: ingredients.map((i, position) => ({ ...i, position })),
+    };
+    assert.equal(overridesFromSaved(recipe, { steps: steps3, ingredients }).size, 0);
+    // Kontrol: testen kan fejle. Ændres én gemt kobling, bliver det til én rettelse
+    const moved = { ...recipe, ingredients: recipe.ingredients.map((i) => (i === recipe.ingredients[1] ? { ...i, stepIndex: 0 } : i)) };
+    assert.equal(overridesFromSaved(moved, { steps: steps3, ingredients }).size, 1);
+});
+
+test("trinkoblinger: valgene under »+ Tilføj« er ingredienser uden trin først, så dem fra andre trin", () => {
+    const list = [...parsedLinks(), ing("1 cup", { name: null })];
+    const { free, elsewhere } = stepPickerOptions(list, 1);
+    assert.deepEqual(free.map((o) => o.ingredient.name), ["salt"]);
+    assert.deepEqual(elsewhere.map((o) => o.index), [0, 2]);
+});
+
+test("trinkoblinger: en rettelse gælder igen, når præcis samme trintekst kommer tilbage", () => {
+    const overrides = new Map();
+    setStepLink(parsedLinks(), steps3, overrides, 1, 2); // fløde til "Server med ris."
+    const changed = [steps3[0], steps3[1], { text: "Server med kogte ris." }];
+    assert.equal(applyStepOverrides(parsedLinks(), changed, overrides).ingredients[1].stepIndex, 1);
+    assert.equal(applyStepOverrides(parsedLinks(), steps3, overrides).ingredients[1].stepIndex, 2);
+});
+
+test("trinkoblinger: genåbnet linje uden gruppe efter en gruppe beholder sin gemte kobling", () => {
+    const recipe = {
+        steps: [{ position: 0, text: "Kog kartoflerne." }, { position: 1, text: "Rør sovsen." }, { position: 2, text: "Server." }],
+        ingredients: [
+            { position: 0, group: "Sovs", rawText: "2 dl fløde", stepIndex: 1 },
+            { position: 1, group: null, rawText: "1 kg kartofler", stepIndex: 2 },
+        ],
+    };
+    // recipeToFields skriver kartoflerne under "Sovs:", så parseren giver dem gruppen Sovs
+    const parsed = {
+        steps: recipe.steps.map(({ text }) => ({ text })),
+        ingredients: [
+            ing("2 dl fløde", { name: "fløde", group: "Sovs", stepIndex: 1 }),
+            ing("1 kg kartofler", { name: "kartofler", group: "Sovs", stepIndex: 0 }),
+        ],
+    };
+    const overrides = overridesFromSaved(recipe, parsed);
+    assert.deepEqual(applyStepOverrides(parsed.ingredients, parsed.steps, overrides).ingredients.map((i) => i.stepIndex), [1, 2]);
+});
+
+test("trinkoblinger: et gemt trin, der ikke findes i tolkningen, giver ingen rettelse", () => {
+    const recipe = {
+        steps: [{ position: 0, text: "Brun kødet." }, { position: 1, text: "Et trin, der er væk." }],
+        ingredients: [{ position: 0, group: null, rawText: "400 g kød", stepIndex: 1 }],
+    };
+    const parsed = { steps: [{ text: "Brun kødet." }], ingredients: [ing("400 g kød", { stepIndex: 0 })] };
+    assert.equal(overridesFromSaved(recipe, parsed).size, 0);
+});
+
+// ---------- QA 6c: tilfælde fundet med den rigtige parser (opdigtede data) ----------
+
+const qaSteps = (...texts) => texts.map((text) => ({ text }));
+
+test("trinkoblinger (QA): et nyt trin før det koblede flytter rettelsen med trinnets tekst", () => {
+    const before = qaSteps("Hak løg.", "Brun kødet.", "Tilsæt tomaterne.");
+    const parsedIngredients = [ing("500 g kød", { stepIndex: 1 }), ing("1 løg", { stepIndex: 0 })];
+    const overrides = new Map();
+    let ingredients = setStepLink(parsedIngredients, before, overrides, 0, 2); // kød -> "Tilsæt tomaterne."
+    ingredients = setStepLink(ingredients, before, overrides, 1, null);         // løg fjernet fra "Hak løg."
+    assert.deepEqual(ingredients.map((i) => i.stepIndex), [2, null]);
+
+    const after = qaSteps("Tænd ovnen.", "Hak løg.", "Brun kødet.", "Tilsæt tomaterne.");
+    const reparsed = [ing("500 g kød", { stepIndex: 2 }), ing("1 løg", { stepIndex: 1 })];
+    const applied = applyStepOverrides(reparsed, after, overrides);
+    assert.deepEqual(applied.ingredients.map((i) => i.stepIndex), [3, null]);
+    assert.equal(applied.overrides.size, 2);
+});
+
+test("trinkoblinger (QA): ens trintekster skelnes med nummer, og det sidste forsvinder først", () => {
+    const steps = qaSteps("Rør rundt.", "Rør rundt.");
+    const overrides = new Map();
+    const ingredients = setStepLink([ing("1 tsk salt"), ing("1 tsk peber")], steps, overrides, 1, 1);
+    assert.deepEqual(ingredients.map((i) => i.stepIndex), [null, 1]);
+    // Det ene "Rør rundt." slettes: nøglen "2. Rør rundt." passer ikke længere, og parserens kobling gælder
+    const applied = applyStepOverrides([ing("1 tsk salt"), ing("1 tsk peber")], qaSteps("Rør rundt."), overrides);
+    assert.deepEqual(applied.ingredients.map((i) => i.stepIndex), [null, null]);
+    assert.equal(applied.overrides.size, 0);
+});
+
+test("trinkoblinger (QA): genåbnet opskrift med ændret trintekst giver parserens kobling", () => {
+    const recipe = {
+        steps: [{ position: 0, text: "Brun kødet." }, { position: 1, text: "Kog saucen." }],
+        ingredients: [{ position: 0, group: null, rawText: "400 g kød", stepIndex: 1 }],
+    };
+    const parsed = { steps: qaSteps("Brun kødet.", "Kog saucen i 20 min."), ingredients: [ing("400 g kød", { stepIndex: 0 })] };
+    const overrides = overridesFromSaved(recipe, parsed);
+    assert.equal(overrides.size, 0);
+    assert.deepEqual(applyStepOverrides(parsed.ingredients, parsed.steps, overrides).ingredients.map((i) => i.stepIndex), [0]);
+});
+
+test("trinkoblinger (QA): setStepLink uden for trinene eller uden ændring rører intet", () => {
+    const steps = qaSteps("Brun kødet.");
+    const list = [ing("400 g kød", { stepIndex: 0 }), ing("salt")];
+    const overrides = new Map();
+    assert.equal(setStepLink(list, steps, overrides, 0, 1), list);
+    assert.equal(setStepLink(list, steps, overrides, 0, -1), list);
+    assert.equal(setStepLink(list, steps, overrides, 1, null), list); // har intet trin at blive fjernet fra
+    assert.equal(setStepLink(list, steps, overrides, 9, 0), list);
+    assert.equal(overrides.size, 0);
+});
+
+test("trinkoblinger (QA): applyStepOverrides ændrer ikke de ingredienser, den får", () => {
+    const steps = qaSteps("Brun kødet.", "Server.");
+    const list = [ing("400 g kød", { stepIndex: 0 })];
+    const overrides = new Map();
+    setStepLink(list, steps, overrides, 0, 1);
+    const frozen = JSON.stringify(list);
+    const { ingredients } = applyStepOverrides(list, steps, overrides);
+    assert.equal(ingredients[0].stepIndex, 1);
+    assert.equal(JSON.stringify(list), frozen);
 });

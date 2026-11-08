@@ -52,13 +52,21 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6b)
+## Hvad der virker nu (trin 6c)
 
-Opskrifter kan nu tastes ind og rettes. Der er endnu ingen retning af koblinger til trin (trin 6c), billeder (6d-6e) eller kogetilstand (6f).
+Opskrifter kan nu tastes ind og rettes, og det kan rettes, hvilket trin en ingrediens hører til. Der er endnu ingen billeder (6d-6e) eller kogetilstand (6f).
+
+- **Ret koblinger til trin** i forhåndsvisningen: hvert trin viser sine ingredienser som chips. × fjerner en ingrediens fra trinnet. "+ Tilføj" åbner en vælger under trinnet med ingredienser uden trin først og så dem fra et andet trin (med "· trin 3"). En ingrediens hører til højst ét trin, så et valg fra et andet trin flytter den. En forkert kobling rettes altså med to tryk: × eller "+ Tilføj" og et valg. Escape lukker vælgeren.
+- Rettelserne huskes, når teksten tolkes igen, så længe ingrediensens linje (og gruppe) og trinnets tekst er de samme. Rettes linjen eller trinnets tekst, gælder den automatiske kobling igen for den ingrediens. Kommer præcis samme tekst tilbage, gælder rettelsen igen.
+- Kendt grænse: ens linjer (eller ens trin) skelnes ved deres nummer. Indsættes en ens linje eller et ens trin over, eller slettes det første af to ens, kan en rettelse flytte til den anden.
+- Når en gemt opskrift rettes, beholdes de gemte koblinger (ikke parserens nye bud) på samme måde. Der er ingen ændring i databasen eller API'et: formularen sammenligner den første tolkning med den gemte opskrift.
+- En ingrediens, der er koblet til et trin uden at blive nævnt, står i listen under trinnet på opskriften.
+
+Fra trin 6b:
 
 - **Ny opskrift** fra knappen i bunden af http://localhost:8082/opskrifter.html, eller **Rediger** øverst på en opskrift. Begge åbner `opskrift-formular.html` (med `?id=N`, når en opskrift rettes).
 - Formularen har navn, portioner, link til kilden og tre tekstfelter: ingredienser, fremgangsmåde og tips. Skrives "| 4 personer" til sidst i navnet, udfyldes portioner, og navnet gemmes uden den del.
-- **Vis tolkning** (eller når ingredienser eller fremgangsmåde mister fokus) viser, hvordan opskriften bliver læst: grupper, mængder, katalognavnet ("= Sojasauce"), omregnede enheder, basisvarer, dele af en "+"-linje samlet, og hvilke ingredienser der hører til hvert trin. Koblingen til trin kan kun ses endnu og rettes i trin 6c.
+- **Vis tolkning** (eller når ingredienser eller fremgangsmåde mister fokus) viser, hvordan opskriften bliver læst: grupper, mængder, katalognavnet ("= Sojasauce"), omregnede enheder, basisvarer, dele af en "+"-linje samlet, og hvilke ingredienser der hører til hvert trin. Koblingen til trin kan rettes (se ovenfor).
 - **Ukendte varer** er markeret med orange. "Vælg vare" kobler dem til en vare i kataloget og gemmer navnet som alias, så de kobles af sig selv næste gang. "Opret vare" opretter en ny vare (navn, afdeling, enhed og basisvare). Begge kan også springes over: så gemmes linjen som fri tekst. Bruges navnet allerede (409), vises serverens besked i arket.
 - **Gem opskrift** sender det, forhåndsvisningen viser, og åbner opskriften bagefter. Knappen er slået fra, mens der gemmes, så et dobbelttryk ikke giver to opskrifter. Er teksten ændret siden sidste tolkning, tolkes den igen først.
 - Fejl fra serveren vises ved det rigtige felt, og fejl på en linje (`ingredients[3].name`, `steps[1].text`) ved linjen eller trinnet i forhåndsvisningen. En linje uden navn ("1 cup") stoppes, før der gemmes.

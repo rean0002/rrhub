@@ -4,7 +4,7 @@ Java-klasserne, som de ser ud efter trin 6b. Getters, konstruktører og private 
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
-Frontenden (trin 6a-6b: `opskrifter.js`, `opskrift.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Se frontend-rækkerne i [[arkitektur]].
+Frontenden (trin 6a-6c: `opskrifter.js`, `opskrift.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Se frontend-rækkerne i [[arkitektur]].
 
 Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `ItemRequest` og `AliasRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Den er ikke med i diagrammerne.
 
@@ -451,6 +451,8 @@ classDiagram
 ```
 
 `Recipe` ejer sine trin og ingredienser (`cascade` og `orphanRemoval`), og begge lister er sorteret efter `position`, der starter ved 0. En ingrediens peger på højst ét trin (`step_id`) og på en vare, eller på ingen vare, når den er ukendt. `PUT` tømmer begge lister, flusher (så de gamle trin er slettet, før de nye rammer `UNIQUE (recipe_id, position)`), lægger de nye trin på og flusher igen, før ingredienserne lægges på. Så indsættes `step_id` med det samme. Det hele sker i én transaktion, og `stepIndex` i forespørgslen bliver til det tilsvarende `RecipeStep`. Ret, favorit og slet henter opskriften med `findForUpdate` (`SELECT ... FOR UPDATE`), så to samtidige ændringer af samme opskrift venter på hinanden, og den sidste vinder.
+
+Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen sender sit `stepIndex` pr. ingrediens som før. Den husker selv rettelserne på tværs af tolkninger og ved redigering ud fra ingrediensens gruppe + `rawText` og trinnets tekst (`applyStepOverrides` og `overridesFromSaved` i `recipe-text.js`).
 
 Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndex`) med felt-stier som `ingredients[3].stepIndex`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
 

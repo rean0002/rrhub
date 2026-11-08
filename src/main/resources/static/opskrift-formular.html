@@ -11,7 +11,7 @@
 <body>
 <!--
     Ny opskrift (uden ?id) eller ret en opskrift (?id=N). Følger design/v1b/opskrift-formular.html.
-    Billedet (trin 6d-6e) er ikke med endnu, og koblingerne til trin kan først rettes i trin 6c.
+    Billedet (trin 6d-6e) er ikke med endnu.
 -->
 <main class="app form with-action" id="form-page">
     <nav class="topbar" aria-label="Tilbage">
@@ -93,7 +93,7 @@
         <!-- Forhåndsvisning: POST /api/recipes/parse. Opdateres med "Vis tolkning", og når et tekstfelt mister fokus. -->
         <section class="preview" id="tolkning" aria-labelledby="pv-h" tabindex="-1">
             <h2 id="pv-h">Sådan læser vi den</h2>
-            <p class="lead" id="pv-lead" hidden>Tjek det med <b>orange</b>. Det, du ser her, er det, der gemmes.</p>
+            <p class="lead" id="pv-lead" hidden>Tjek det med <b>orange</b>, og ret trinene, hvis en ingrediens sidder forkert. Det, du ser her, er det, der gemmes.</p>
             <p id="pv-state" class="state" role="status" aria-live="polite"></p>
             <div id="pv-empty" class="pv-empty">Når du har skrevet ingredienser og fremgangsmåde, kan du se her, hvordan de bliver læst, og hvilke ingredienser der hører til hvert trin.</div>
             <div id="pv-body" hidden>
@@ -102,7 +102,6 @@
                 <p id="pv-no-ingredients" class="state" hidden>Ingen ingredienser endnu.</p>
 
                 <h3 class="pv-sub" id="trin-kobling">Trin og deres ingredienser</h3>
-                <p class="sec-note">Hvilket trin en ingrediens hører til, kan rettes i en senere version.</p>
                 <ol id="pv-steps" class="pv-steps"></ol>
                 <p id="pv-no-steps" class="state" hidden>Ingen trin endnu.</p>
                 <p class="loose" id="pv-loose" hidden></p>

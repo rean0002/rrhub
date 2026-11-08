@@ -5,16 +5,20 @@
  * Flow: navn (titelreglen "| 4 personer" udfylder portioner), portioner, kilde og tre tekstfelter →
  * "Vis tolkning" (eller når et tekstfelt mister fokus) kalder POST /api/recipes/parse → forhåndsvisningen viser
  * grupper, mængder, varer, ukendte varer og trinenes ingredienser. Ukendte varer kan kobles til en vare
- * ("Vælg vare" gemmer navnet som alias) eller oprettes som ny vare. "Gem opskrift" sender præcis det, der vises,
+ * ("Vælg vare" gemmer navnet som alias) eller oprettes som ny vare. Ingredienserne på et trin kan rettes: × fjerner
+ * en, og "+ Tilføj" åbner en vælger under trinnet (en ingrediens fra et andet trin flyttes). Rettelserne huskes ved
+ * en ny tolkning og ved redigering af en gemt opskrift, så længe linjen og trinnets tekst er de samme
+ * (state.stepOverrides, se recipe-text.js). "Gem opskrift" sender præcis det, der vises,
  * med POST /api/recipes eller PUT /api/recipes/{id} og åbner opskriften bagefter.
  *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
  */
 import { formatAmount } from "./amount.js";
-import { $, el, api, errorBody, PageError, requireLogin, showPageError, toneClass, UNITS } from "./recipe-ui.js";
+import { $, el, icon, api, errorBody, PageError, requireLogin, showPageError, toneClass, UNITS } from "./recipe-ui.js";
 import {
     MIN_SERVINGS, MAX_SERVINGS, splitTitle, sameName, recipeToFields, applyLinks, previewGroups, whyText,
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
+    applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys,
 } from "./recipe-text.js";
 
 const DEFAULT_SERVINGS = 4;
@@ -28,6 +32,9 @@ const state = {
     parsedKey: null,     // tekstfelterne, som de var ved seneste tolkning
     parsing: null,       // {key, promise} mens der tolkes
     links: new Map(),    // navn (små bogstaver) -> {itemId, itemName, isStaple}
+    stepOverrides: new Map(), // trinkoblinger rettet i hånden (recipe-text.js: applyStepOverrides)
+    savedRecipe: null,   // den gemte opskrift, indtil den første tolkning har sammenlignet koblingerne
+    openPicker: null,    // index på trinnet, hvis "+ Tilføj"-vælger er åben
     rowErrors: { ingredients: {}, steps: {} },
     departments: null,
     target: null,        // den ukendte ingrediens i et ark
@@ -230,10 +237,21 @@ async function runParse(key) {
     // Et svar på en ældre tekst vises ikke, hvis der er skrevet videre imens
     if (key !== textsKey() && state.parsed) return state.parsed;
     parsed.ingredients = applyLinks(parsed.ingredients, state.links);
+    if (state.savedRecipe) {
+        // Rediger: de gemte trinkoblinger vinder over parserens, hvor linjen og trinnets tekst er uændret
+        state.stepOverrides = overridesFromSaved(state.savedRecipe, parsed);
+        state.savedRecipe = null;
+    }
+    // Alle rettelser beholdes (nøglerne bygger på indholdet), og en åben vælger bliver åben, hvis trinnet findes
+    parsed.ingredients = applyStepOverrides(parsed.ingredients, parsed.steps, state.stepOverrides).ingredients;
+    const focus = captureStepFocus();
+    const openKey = state.openPicker != null && state.parsed ? stepKeys(state.parsed.steps)[state.openPicker] : null;
+    const openIndex = openKey == null ? -1 : stepKeys(parsed.steps).indexOf(openKey);
+    state.openPicker = openIndex < 0 ? null : openIndex;
     state.parsed = parsed;
     state.parsedKey = key;
     state.rowErrors = { ingredients: {}, steps: {} };
-    renderPreview();
+    renderPreview(focus);
     return parsed;
 }
 
@@ -246,7 +264,30 @@ function parseNow() {
 
 // ---------- Forhåndsvisningen ----------
 
-function renderPreview() {
+/** Hvor fokus er i trinene ({kind, key} med trinnets nøgle), så det kan sættes igen efter en ny visning. */
+function captureStepFocus() {
+    const active = document.activeElement;
+    const li = active?.closest?.("#pv-steps .pv-step");
+    if (!li || !state.parsed) return null;
+    const key = stepKeys(state.parsed.steps)[Number(li.id.slice("pv-step-".length))];
+    if (key == null) return null;
+    let kind = "add";
+    if (active.classList.contains("opt")) kind = "opt";
+    else if (active.dataset.remove !== undefined) kind = "remove";
+    return { kind, key };
+}
+
+function restoreStepFocus(focus) {
+    if (!focus || !state.parsed) return;
+    const index = stepKeys(state.parsed.steps).indexOf(focus.key);
+    if (index < 0) return;
+    let target = null;
+    if (focus.kind === "opt") target = document.querySelector(`#pv-pick-${index} .opt`);
+    else if (focus.kind === "remove") target = document.querySelector(`#pv-step-${index} [data-remove]`);
+    (target ?? $(`pv-add-${index}`))?.focus({ preventScroll: true });
+}
+
+function renderPreview(focus = captureStepFocus()) {
     const parsed = state.parsed;
     const empty = !parsed || (parsed.ingredients.length === 0 && parsed.steps.length === 0);
     $("pv-empty").hidden = !empty;
@@ -259,6 +300,7 @@ function renderPreview() {
     $("pv-no-ingredients").hidden = parsed.ingredients.length > 0;
     $("pv-ingredients").replaceChildren(...groups.map(groupNode));
     renderSteps();
+    restoreStepFocus(focus);
 }
 
 /** "20 ingredienser læst · 1 skal tjekkes" under ingrediensfeltet, med link til forhåndsvisningen. */
@@ -330,35 +372,65 @@ function ingredientRow({ ingredient, index }) {
     return li;
 }
 
+/** Chippens tekst: mængde, navn og gruppen i parentes, når samme navn står i flere grupper ("soya (limemayo)"). */
+function chipLabel(node, ingredient, nameCount) {
+    const amount = formatAmount(ingredient, null, null);
+    if (amount) node.append(el("b", null, amount));
+    node.append(ingredient.name || ingredient.rawText);
+    if (ingredient.group && nameCount.get(ingredient.name) > 1) {
+        node.append(el("span", "note", ` (${ingredient.group.toLocaleLowerCase("da")})`));
+    }
+}
+
 function renderSteps() {
     const { ingredients, steps } = state.parsed;
     $("pv-no-steps").hidden = steps.length > 0;
-    // Samme navn i flere grupper: gruppen står i parentes på chippen ("soya (limemayo)")
     const nameCount = new Map();
     for (const i of ingredients) nameCount.set(i.name, (nameCount.get(i.name) ?? 0) + 1);
 
     $("pv-steps").replaceChildren(...steps.map((step, index) => {
         const li = el("li", "pv-step");
         li.id = `pv-step-${index}`;
+        // Escape lukker vælgeren, både fra et valg og fra "+ Tilføj"
+        li.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && state.openPicker === index) {
+                event.preventDefault();
+                togglePicker(index);
+            }
+        });
         const txt = el("div", "txt");
         txt.append(el("span", "n", String(index + 1)), el("p", null, step.text));
         li.append(txt);
 
-        // TODO 6c: fjern (×) og tilføj (+ Tilføj) ingredienser på trinnet. Indtil da er koblingen kun til at se.
-        const linked = ingredients.filter((i) => i.stepIndex === index);
-        if (linked.length) {
-            const chips = el("ul", "pv-chips");
-            chips.setAttribute("aria-label", `Ingredienser i trin ${index + 1}`);
-            for (const i of linked) {
-                const chip = el("li", "chip");
-                const amount = formatAmount(i, null, null);
-                if (amount) chip.append(el("b", null, amount));
-                chip.append(i.name || i.rawText);
-                if (i.group && nameCount.get(i.name) > 1) chip.append(el("span", "note", ` (${i.group.toLocaleLowerCase("da")})`));
-                chips.append(chip);
-            }
-            li.append(chips);
-        }
+        const chips = el("ul", "pv-chips");
+        chips.setAttribute("aria-label", `Ingredienser i trin ${index + 1}`);
+        ingredients.forEach((ingredient, i) => {
+            if (ingredient.stepIndex !== index) return;
+            const chip = el("li", "chip");
+            chipLabel(chip, ingredient, nameCount);
+            const remove = el("button");
+            remove.type = "button";
+            remove.dataset.remove = "";
+            remove.setAttribute("aria-label", `Fjern ${ingredient.name || ingredient.rawText} fra trin ${index + 1}`);
+            remove.append(icon("ico", "M6 6l12 12M18 6L6 18"));
+            remove.addEventListener("click", () => moveIngredient(i, null, index));
+            chip.append(remove);
+            chips.append(chip);
+        });
+        const addLi = el("li");
+        const add = el("button", "chip-add", "+ Tilføj");
+        add.type = "button";
+        add.id = `pv-add-${index}`;
+        add.setAttribute("aria-label", `Tilføj ingrediens til trin ${index + 1}`);
+        const open = state.openPicker === index;
+        add.setAttribute("aria-expanded", String(open));
+        if (open) add.setAttribute("aria-controls", `pv-pick-${index}`);
+        add.addEventListener("click", () => togglePicker(index));
+        addLi.append(add);
+        chips.append(addLi);
+        li.append(chips);
+        if (open) li.append(pickerNode(index, nameCount));
+
         const errors = state.rowErrors.steps[index];
         if (errors?.length) {
             li.classList.add("has-error");
@@ -373,6 +445,79 @@ function renderSteps() {
     box.hidden = loose.length === 0 || steps.length === 0;
     box.replaceChildren(el("b", null, "Ikke brugt i et trin:"),
         ` ${loose.map((i) => i.name).join(", ")}. Det er helt i orden, de står stadig i ingredienslisten.`);
+}
+
+/** Vælgeren under "+ Tilføj": først ingredienser uden trin, så dem fra et andet trin (de flyttes). */
+function pickerNode(stepIndex, nameCount) {
+    const box = el("div", "picker");
+    box.id = `pv-pick-${stepIndex}`;
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-labelledby", `pv-pick-${stepIndex}-note`);
+    const note = el("p");
+    note.id = `pv-pick-${stepIndex}-note`;
+    box.append(note);
+    const { free, elsewhere } = stepPickerOptions(state.parsed.ingredients, stepIndex);
+    if (free.length === 0 && elsewhere.length === 0) {
+        note.textContent = "Alle ingredienser er allerede i dette trin.";
+        return box;
+    }
+    note.textContent = `Tryk for at tilføje til trin ${stepIndex + 1}. En ingrediens fra et andet trin flyttes hertil.`;
+    const section = (title, options) => {
+        if (options.length === 0) return;
+        const h = el("p", "pick-sub", title);
+        const ul = el("ul", "pv-chips");
+        ul.setAttribute("aria-label", title);
+        for (const { ingredient, index } of options) {
+            const li = el("li");
+            const button = el("button", "opt");
+            button.type = "button";
+            chipLabel(button, ingredient, nameCount);
+            if (ingredient.stepIndex != null) button.append(el("span", "from", ` · trin ${ingredient.stepIndex + 1}`));
+            button.addEventListener("click", () => moveIngredient(index, stepIndex, ingredient.stepIndex));
+            li.append(button);
+            ul.append(li);
+        }
+        box.append(h, ul);
+    };
+    section("Ikke brugt i et trin", free);
+    section("Fra et andet trin", elsewhere);
+    return box;
+}
+
+function togglePicker(stepIndex) {
+    if (state.saving) return; // Det, der gemmes, må ikke ændres undervejs
+    const opening = state.openPicker !== stepIndex;
+    state.openPicker = opening ? stepIndex : null;
+    renderSteps();
+    const target = opening ? document.querySelector(`#pv-pick-${stepIndex} .opt`) : null;
+    (target ?? $(`pv-add-${stepIndex}`))?.focus();
+}
+
+/**
+ * Retter en kobling: ingrediensen `index` til trinnet `to` (null fjerner den fra trinnet `from`). Rettelsen huskes
+ * ved en ny tolkning. Fokus bliver ved trinnet, og ændringen læses op.
+ */
+function moveIngredient(index, to, from) {
+    if (state.saving) return; // Det, der gemmes, må ikke ændres undervejs
+    const { ingredients, steps } = state.parsed;
+    const ingredient = ingredients[index];
+    if (!ingredient) return;
+    state.parsed.ingredients = setStepLink(ingredients, steps, state.stepOverrides, index, to);
+    state.dirty = true;
+    state.openPicker = null;
+    renderSteps();
+    const name = ingredient.name || ingredient.rawText;
+    let message;
+    if (to == null) message = `»${name}« er fjernet fra trin ${from + 1}.`;
+    else if (from != null) message = `»${name}« er flyttet fra trin ${from + 1} til trin ${to + 1}.`;
+    else message = `»${name}« er tilføjet til trin ${to + 1}.`;
+    const pvState = $("pv-state");
+    pvState.classList.remove("error");
+    pvState.textContent = message;
+    const step = to ?? from;
+    // Efter ×: det første × på samme trin (hvis der er flere ingredienser tilbage), ellers "+ Tilføj"
+    const next = to == null ? document.querySelector(`#pv-step-${step} [data-remove]`) : null;
+    (next ?? $(`pv-add-${step}`))?.focus();
 }
 
 /** Efter en kobling: fokus på den næste ukendte vare, ellers på forhåndsvisningen. */
@@ -828,6 +973,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             return;
         }
         state.recipeId = recipe.id;
+        state.savedRecipe = recipe;
         // Gemte koblinger holder, også hvis en vare blev koblet uden at navnet blev gemt som alias
         for (const i of recipe.ingredients ?? []) {
             if (i.itemId != null && i.name) {

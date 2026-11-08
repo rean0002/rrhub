@@ -1,7 +1,7 @@
 /*
  * Opskriftsformularens rene logik (uden DOM), så den kan testes med `node --test` (src/test/js/recipe-text.test.mjs):
  * titelreglen "| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper og tekster,
- * forespørgslen til POST/PUT og serverens feltstier ("ingredients[3].name").
+ * trinkoblinger rettet i hånden, forespørgslen til POST/PUT og serverens feltstier ("ingredients[3].name").
  */
 
 export const MIN_SERVINGS = 1;
@@ -171,6 +171,141 @@ export function countSummary(ingredients) {
     const read = n === 1 ? "1 ingrediens læst" : `${n} ingredienser læst`;
     const unknown = unknownCount(ingredients);
     return unknown ? `${read} · ${unknown} skal tjekkes` : read;
+}
+
+// ---------- Trinkoblinger rettet i hånden (trin 6c) ----------
+//
+// En rettelse gemmes som en "override" i et Map, så den overlever en ny tolkning, når der rettes i anden tekst:
+//   nøgle: ingrediensens gruppe + linje (rawText) + hvilken af ens linjer det er (ingredientKeys)
+//   værdi: {to: trinnøgle} (ingrediensen hører til det trin) eller {to: null, from: trinnøgle} (ikke på det trin)
+// Trinnøglen er trinnets tekst + hvilket af ens trin det er (stepKeys). Ændres linjen eller trinnets tekst,
+// passer nøglen ikke længere: rettelsen droppes, og parserens kobling gælder igen.
+
+const SEP = "\u0001";
+
+/**
+ * Nummeret blandt ens tekster gør ens linjer/trin til forskellige nøgler. Kendt grænse: indsættes en ens linje
+ * eller et ens trin over, eller slettes det første af to ens, skifter nummeret, og rettelsen kan ramme den anden.
+ */
+function nthKeys(texts) {
+    const seen = new Map();
+    return texts.map((text) => {
+        const n = seen.get(text) ?? 0;
+        seen.set(text, n + 1);
+        return `${n}${SEP}${text}`;
+    });
+}
+
+/** En nøgle pr. ingrediens: gruppe, linje og nummer blandt ens linjer i samme gruppe. */
+export function ingredientKeys(ingredients) {
+    return nthKeys(ingredients.map((i) => `${(i.group ?? "").trim()}${SEP}${(i.rawText ?? "").trim()}`));
+}
+
+/** En nøgle pr. trin: teksten og nummer blandt trin med samme tekst. */
+export function stepKeys(steps) {
+    return nthKeys(steps.map((s) => (s.text ?? "").trim()));
+}
+
+/**
+ * Lægger rettelserne oven på parserens koblinger. Returnerer {ingredients, overrides}, hvor overrides er de
+ * rettelser, der passede denne gang (ingrediensens linje og trinnets tekst findes). Det givne Map ændres ikke:
+ * nøglerne bygger på indholdet, så en rettelse, der ikke passer nu, gælder igen, hvis præcis den linje og
+ * trintekst kommer tilbage.
+ */
+export function applyStepOverrides(ingredients, steps, overrides) {
+    const keys = ingredientKeys(ingredients);
+    const stepIndexByKey = new Map(stepKeys(steps).map((key, index) => [key, index]));
+    const kept = new Map();
+    const result = ingredients.map((ingredient, i) => {
+        const override = overrides.get(keys[i]);
+        if (!override) return ingredient;
+        if (override.to != null) {
+            const target = stepIndexByKey.get(override.to);
+            if (target === undefined) return ingredient;
+            kept.set(keys[i], override);
+            return ingredient.stepIndex === target ? ingredient : { ...ingredient, stepIndex: target };
+        }
+        const from = stepIndexByKey.get(override.from);
+        if (from === undefined) return ingredient;
+        kept.set(keys[i], override);
+        return ingredient.stepIndex === from ? { ...ingredient, stepIndex: null } : ingredient;
+    });
+    return { ingredients: result, overrides: kept };
+}
+
+/**
+ * Kobler ingrediensen på `index` til trinnet `stepIndex` (eller fjerner den fra sit trin med null) og husker
+ * rettelsen i `overrides` (ændres). En ingrediens hører til højst ét trin, så den flyttes. Returnerer de nye
+ * ingredienser.
+ */
+export function setStepLink(ingredients, steps, overrides, index, stepIndex) {
+    const current = ingredients[index];
+    if (!current) return ingredients;
+    const key = ingredientKeys(ingredients)[index];
+    const sKeys = stepKeys(steps);
+    if (stepIndex == null) {
+        if (current.stepIndex == null) return ingredients;
+        overrides.set(key, { to: null, from: sKeys[current.stepIndex] });
+    } else {
+        if (stepIndex < 0 || stepIndex >= steps.length) return ingredients;
+        overrides.set(key, { to: sKeys[stepIndex] });
+    }
+    return ingredients.map((ingredient, i) => (i === index ? { ...ingredient, stepIndex: stepIndex ?? null } : ingredient));
+}
+
+/**
+ * Rettelserne for en gemt opskrift, der åbnes igen (?id=): den gemte kobling vinder over parserens, hvor de er
+ * forskellige, så længe ingrediensens linje og trinnets tekst er de samme. Det gælder også, hvis parseren eller
+ * kataloget siden ville koble anderledes: manuelle koblinger gemmes ikke som sådan på serveren (evt. v2), så alle
+ * gemte koblinger behandles som rettelser. `recipe` er GET /api/recipes/{id}, `parsed` den første tolkning af de
+ * genskabte tekstfelter.
+ */
+export function overridesFromSaved(recipe, parsed) {
+    const savedIngredients = [...(recipe.ingredients ?? [])].sort((a, b) => a.position - b.position);
+    const savedSteps = [...(recipe.steps ?? [])].sort((a, b) => a.position - b.position);
+    const savedStepKeys = stepKeys(savedSteps);
+    const savedTarget = new Map();
+    // Samme gruppe, som recipeToFields skriver: en linje uden gruppe efter en gruppe kommer med i gruppen over
+    let group = null;
+    const asWritten = savedIngredients.map((i) => {
+        group = i.group ?? group;
+        return { ...i, group };
+    });
+    ingredientKeys(asWritten).forEach((key, i) => {
+        const s = savedIngredients[i].stepIndex;
+        savedTarget.set(key, s == null ? null : savedStepKeys[s] ?? null);
+    });
+
+    const parsedStepKeys = stepKeys(parsed.steps);
+    const known = new Set(parsedStepKeys);
+    const overrides = new Map();
+    ingredientKeys(parsed.ingredients).forEach((key, i) => {
+        if (!savedTarget.has(key)) return;
+        const saved = savedTarget.get(key);
+        const s = parsed.ingredients[i].stepIndex;
+        const now = s == null ? null : parsedStepKeys[s];
+        if (saved === now) return;
+        if (saved != null) {
+            if (known.has(saved)) overrides.set(key, { to: saved });
+        } else {
+            overrides.set(key, { to: null, from: now });
+        }
+    });
+    return overrides;
+}
+
+/**
+ * Valgene under "+ Tilføj" på et trin: ingredienser med navn, der ikke er på trinnet, i listens rækkefølge.
+ * free er dem uden trin, elsewhere dem, der flyttes fra et andet trin. [{ingredient, index}]
+ */
+export function stepPickerOptions(ingredients, stepIndex) {
+    const free = [];
+    const elsewhere = [];
+    ingredients.forEach((ingredient, index) => {
+        if (!(ingredient.name ?? "").trim() || ingredient.stepIndex === stepIndex) return;
+        (ingredient.stepIndex == null ? free : elsewhere).push({ ingredient, index });
+    });
+    return { free, elsewhere };
 }
 
 // ---------- Gem ----------

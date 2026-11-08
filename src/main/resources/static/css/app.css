@@ -522,8 +522,7 @@ a.btn-primary { text-decoration: none; }
 .btn-sec.wide { width: 100%; margin-top: var(--s-5); }
 
 /* ================= Opskriftsformularen (opskrift-formular.html) =================
- * Fra design/v1b/v1b.css ("Formular" og "Forhåndsvisning af tolkningen"). Billedfeltet kommer i trin 6e,
- * og chips med × og "+ Tilføj" på trinene i trin 6c.
+ * Fra design/v1b/v1b.css ("Formular" og "Forhåndsvisning af tolkningen"). Billedfeltet kommer i trin 6e.
  */
 .form .field { margin-top: var(--s-5); }
 .form .field > label, .form .field > .flabel { font-size: var(--fs-md); }
@@ -583,16 +582,35 @@ a.btn-primary { text-decoration: none; }
 .split .pv .main { grid-template-columns: calc(5.25rem - 20px) 1fr; }
 .split .pv .acts { padding-left: calc(5.25rem - 20px + var(--s-3)); }
 
-/* Trin med koblede ingredienser (kun til at se i 6b) */
+/* Trin med koblede ingredienser: chips med × og "+ Tilføj", der åbner en vælger under trinnet */
 .pv-steps { margin: var(--s-2) 0 0; padding: 0; list-style: none; }
 .pv-step { padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
 .pv-step .txt { display: grid; grid-template-columns: 28px 1fr; gap: var(--s-2); font-size: var(--fs-sm); line-height: 1.5; }
 .pv-step .txt p { margin: 0; overflow-wrap: anywhere; }
 .pv-step .txt .n { font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.1; }
 .pv-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-3) 0 0; padding: 0 0 0 36px; list-style: none; }
-.pv-chips .chip { padding-right: var(--s-3); background: var(--tone, var(--surface-2)); }
+.pv-chips .chip { background: var(--tone, var(--surface-2)); }
+.pv-chips .chip button { width: auto; min-width: var(--target); }
 .pv-chips .chip b { font-weight: 600; margin-right: 4px; font-variant-numeric: tabular-nums; }
 .pv-chips .chip .note { color: var(--ink-on-tone); }
+.chip-add {
+  display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-sm); background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  font-size: var(--fs-sm); font-weight: 600; color: var(--peach-ink); cursor: pointer;
+}
+.chip-add[aria-expanded="true"] { background: var(--peach-soft); box-shadow: none; }
+.picker { margin: var(--s-2) 0 0 36px; padding: var(--s-3); border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.picker p { margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.picker .pick-sub { margin-top: var(--s-3); font-weight: 600; color: var(--ink); }
+.picker .pv-chips { padding-left: 0; margin-top: var(--s-2); }
+.opt {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--target); padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-sm);
+  text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.opt::before { content: "+"; font-weight: 700; color: var(--peach-ink); }
+.opt b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.opt .note, .opt .from { color: var(--ink-soft); }
 .loose { margin-top: var(--s-4); font-size: var(--fs-sm); color: var(--ink-soft); }
 .loose b { color: var(--ink); font-weight: 600; }
 

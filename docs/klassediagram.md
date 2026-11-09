@@ -4,7 +4,7 @@ Java-klasserne, som de ser ud efter trin 6d. Getters, konstruktører og private 
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
-Frontenden (trin 6a-6c: `opskrifter.js`, `opskrift.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Se frontend-rækkerne i [[arkitektur]].
+Frontenden (trin 6a-6e: `opskrifter.js`, `opskrift.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js`, `recipe-image.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Trin 6e ændrede ingen Java-klasser. Se frontend-rækkerne i [[arkitektur]].
 
 Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `ItemRequest` og `AliasRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Den er ikke med i diagrammerne.
 

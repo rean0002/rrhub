@@ -18,17 +18,27 @@
     </div>
 
     <div id="content" hidden>
-        <!-- Uden billede (imageVersion er null indtil trin 6e) er fladen forsiden, og navnet står stort i den -->
-        <header class="hero flat">
+        <!--
+            Uden billede er fladen forsiden, og navnet står stort i den (class="flat"), med en kameraknap i hjørnet.
+            Med billede står billedet øverst, og navnet flytter ned over kilden (opskrift.js flytter h1).
+        -->
+        <header class="hero flat" id="hero">
             <div class="hero-bar">
                 <a class="float-btn" href="/opskrifter.html" aria-label="Tilbage til opskrifter">
                     <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
                 </a>
-                <!-- TODO 6e: kameraknap, når retten ikke har billede -->
-                <a class="float-pill" id="edit-link" href="/opskrifter.html">Rediger</a>
+                <div class="right">
+                    <button type="button" class="float-btn" id="cam" aria-label="Tag billede af retten" hidden>
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+                    </button>
+                    <a class="float-pill" id="edit-link" href="/opskrifter.html">Rediger</a>
+                </div>
             </div>
+            <img id="photo" class="hero-photo" alt="" hidden>
             <h1 id="title"></h1>
         </header>
+        <!-- accept="image/*" giver kamera og fotos; capture åbner kameraet direkte på telefonen -->
+        <input type="file" id="cam-input" accept="image/*" capture="environment" hidden aria-hidden="true" tabindex="-1">
 
         <div class="recipe-cols">
             <div class="left">
@@ -38,6 +48,7 @@
                         <span id="fav-slot"></span>
                     </div>
                     <p id="check-note" class="check-note" hidden></p>
+                    <p id="photo-status" class="photo-status" role="status" aria-live="polite" hidden></p>
                     <p id="action-error" class="state error" role="alert" hidden></p>
                 </div>
 

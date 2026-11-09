@@ -1,6 +1,6 @@
 /*
  * Opskriftsformularen (opskrift-formular.html): ny opskrift, eller ret en opskrift med ?id=N.
- * Følger design/v1b/opskrift-formular.html, uden billede (trin 6d-6e).
+ * Følger design/v1b/opskrift-formular.html.
  *
  * Flow: navn (titelreglen "| 4 personer" udfylder portioner), portioner, kilde og tre tekstfelter →
  * "Vis tolkning" (eller når et tekstfelt mister fokus) kalder POST /api/recipes/parse → forhåndsvisningen viser
@@ -11,10 +11,16 @@
  * (state.stepOverrides, se recipe-text.js). "Gem opskrift" sender præcis det, der vises,
  * med POST /api/recipes eller PUT /api/recipes/{id} og åbner opskriften bagefter.
  *
+ * Billedet (trin 6e, recipe-image.js): "Tag billede" og "Vælg billede" gør billedet klar i browseren (højst
+ * 1200 px, JPEG). På en gemt opskrift gemmes det med det samme; "Erstat" og "Fjern" spørger først. En ny opskrift
+ * har endnu intet id, så billedet vises kun her og sendes lige efter POST, før opskriften åbnes. Fejler billedet,
+ * er opskriften stadig gemt: formularen skifter til "Rediger", og "Gem opskrift" prøver billedet igen.
+ *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
  */
 import { formatAmount } from "./amount.js";
 import { $, el, icon, api, errorBody, PageError, requireLogin, showPageError, toneClass, UNITS } from "./recipe-ui.js";
+import { prepareImage, uploadImage, deleteImage, fetchImageUrl } from "./recipe-image.js";
 import {
     MIN_SERVINGS, MAX_SERVINGS, splitTitle, sameName, recipeToFields, applyLinks, previewGroups, whyText,
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
@@ -40,6 +46,13 @@ const state = {
     target: null,        // den ukendte ingrediens i et ark
     dirty: false,
     saving: false,
+    image: {
+        version: null,   // imageVersion for det gemte billede, null uden
+        url: null,       // blob-URL for det viste billede (gemt eller nyt)
+        pending: null,   // Blob, der venter på, at en ny opskrift får et id
+        busy: false,     // billedet gøres klar, gemmes eller fjernes
+        loading: false,  // det gemte billede hentes
+    },
 };
 
 /** Kastes, når fejlen allerede vises i formularen. */
@@ -90,6 +103,160 @@ function onNameInput() {
     } else {
         renderName();
     }
+}
+
+// ---------- Billede ----------
+
+function setImageUrl(url) {
+    if (state.image.url && state.image.url !== url) URL.revokeObjectURL(state.image.url);
+    state.image.url = url;
+}
+
+function renderImage() {
+    const { url, busy, loading } = state.image;
+    const img = $("pic-img");
+    img.hidden = !url;
+    if (url) {
+        img.src = url;
+        img.alt = "Billedet af retten";
+    } else {
+        img.removeAttribute("src");
+    }
+    // Mens det gemte billede hentes, vises en neutral flade uden knapper (ikke "Tag billede", som ville erstatte det)
+    $("pic-box").classList.toggle("loading", loading && !url);
+    $("pic-empty").hidden = Boolean(url) || loading;
+    $("pic-name").textContent = splitTitle($("name").value).name || "Ny opskrift";
+    $("pic-none-acts").hidden = Boolean(url) || loading;
+    $("pic-has-acts").hidden = !url;
+    $("pic-box").setAttribute("aria-busy", String(busy));
+    for (const id of ["pic-take", "pic-choose", "pic-replace", "pic-remove"]) $(id).disabled = busy || state.saving;
+}
+
+function imageStatus(text) {
+    const box = $("pic-status");
+    box.textContent = text ?? "";
+    box.hidden = !text;
+}
+
+function imageError(message) {
+    const box = $("err-image");
+    box.textContent = message ?? "";
+    box.hidden = !message;
+}
+
+/** Giver browseren tid til at tegne det nye billede, så det kan ses bag bekræftelsen (ikke rAF: den kan stå stille). */
+const nextPaint = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+async function loadSavedImage(recipe) {
+    state.image.version = recipe.imageVersion ?? null;
+    if (state.image.version == null) return;
+    state.image.loading = true;
+    renderImage();
+    imageStatus("Henter billedet …");
+    const url = await fetchImageUrl(recipe.id, state.image.version);
+    state.image.loading = false;
+    imageStatus("");
+    if (state.image.url || state.image.pending || state.image.busy) { // man har allerede valgt et nyt imens
+        if (url) URL.revokeObjectURL(url);
+        renderImage();
+        return;
+    }
+    setImageUrl(url);
+    if (!url) imageError("Billedet kunne ikke hentes. Vælg et nyt, hvis du vil erstatte det.");
+    renderImage();
+}
+
+async function onImageFile(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = ""; // samme fil kan vælges igen
+    if (!file || state.image.busy || state.saving) return;
+    imageError("");
+    state.image.busy = true;
+    renderImage();
+    imageStatus("Gør billedet klar …");
+    const previous = state.image.url;
+    let fresh = null;
+    try {
+        const { blob } = await prepareImage(file);
+        fresh = URL.createObjectURL(blob);
+        state.image.url = fresh; // det gamle frigives først, når det nye er gemt
+        renderImage();
+
+        if (state.recipeId == null) {
+            // Ny opskrift: billedet sendes, når opskriften er oprettet
+            state.image.pending = blob; // tæller som en ugemt ændring (se beforeunload)
+            if (previous) URL.revokeObjectURL(previous);
+            imageStatus("Billedet gemmes sammen med opskriften.");
+            return;
+        }
+        if (state.image.version != null) {
+            imageStatus("");
+            await nextPaint();
+            if (!confirm("Erstat det nuværende billede med det nye? Det gamle kan ikke hentes tilbage.")) {
+                state.image.url = previous;
+                URL.revokeObjectURL(fresh);
+                return;
+            }
+        }
+        imageStatus("Gemmer billedet …");
+        state.image.version = await uploadImage(state.recipeId, blob);
+        state.image.pending = null;
+        if (previous && previous !== fresh) URL.revokeObjectURL(previous);
+        imageStatus("Billedet er gemt.");
+    } catch (err) {
+        if (fresh) {
+            URL.revokeObjectURL(fresh);
+            state.image.url = previous;
+        }
+        imageStatus("");
+        if (!(err instanceof PageError)) imageError(err.message);
+    } finally {
+        state.image.busy = false;
+        renderImage();
+        if (state.image.url && state.image.url === fresh) $("pic-replace").focus(); // det nye billede står her nu
+    }
+}
+
+async function onImageRemove() {
+    if (state.image.busy || state.saving) return;
+    imageError("");
+    if (state.image.pending || state.image.version == null) {
+        // Kun vist her (ikke gemt endnu): fjernes uden at spørge
+        state.image.pending = null;
+        setImageUrl(null);
+        imageStatus("");
+        renderImage();
+        $("pic-choose").focus();
+        return;
+    }
+    if (!confirm("Fjern billedet? Retten vises så på sin egen farve.")) return;
+    state.image.busy = true;
+    renderImage();
+    imageStatus("Fjerner billedet …");
+    try {
+        await deleteImage(state.recipeId);
+        state.image.version = null;
+        setImageUrl(null);
+        imageStatus("Billedet er fjernet.");
+    } catch (err) {
+        imageStatus("");
+        if (!(err instanceof PageError)) imageError(err.message);
+    } finally {
+        state.image.busy = false;
+        renderImage();
+        if (state.image.url == null) $("pic-choose").focus();
+    }
+}
+
+/** Efter POST: formularen retter nu den oprettede opskrift, så et nyt forsøg ikke opretter den igen. */
+function becomeEdit(recipe) {
+    state.recipeId = recipe.id;
+    history.replaceState(null, "", `?id=${encodeURIComponent(recipe.id)}`);
+    $("form-h").textContent = "Rediger opskrift";
+    document.title = `Rediger ${recipe.name} – RRhub`;
+    $("cancel").href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
+    $("form-page").classList.add(toneClass(recipe.id));
 }
 
 // ---------- Fejl ved felterne ----------
@@ -822,10 +989,15 @@ function setSaving(saving) {
     button.disabled = saving;
     button.textContent = saving ? "Gemmer …" : "Gem opskrift";
     for (const id of ["ing", "steps"]) $(id).readOnly = saving;
+    renderImage();
 }
 
 async function save() {
     if (state.saving) return; // Ét tryk ad gangen, ellers kan et dobbelttryk oprette to ens opskrifter
+    if (state.image.busy) {
+        showFormError("Vent, til billedet er gemt.");
+        return;
+    }
     setSaving(true);
     try {
         clearErrors();
@@ -868,6 +1040,24 @@ async function save() {
         }
         if (response.ok) {
             const recipe = await response.json();
+            if (!editing) becomeEdit(recipe);
+            if (state.image.pending) {
+                $("save").textContent = "Gemmer billedet …";
+                imageStatus("Gemmer billedet …");
+                try {
+                    state.image.version = await uploadImage(recipe.id, state.image.pending);
+                    state.image.pending = null;
+                    imageStatus("");
+                } catch (err) {
+                    imageStatus("");
+                    state.dirty = false; // opskriften er gemt; billedet tælles for sig (state.image.pending)
+                    if (err instanceof PageError) return;
+                    imageError(err.message);
+                    showFormError("Opskriften er gemt, men billedet er ikke. Tryk »Gem opskrift« for at prøve igen, "
+                        + "eller fjern billedet.");
+                    return;
+                }
+            }
             state.dirty = false;
             location.href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
             return;
@@ -925,6 +1115,16 @@ function bindEvents() {
         }
     });
     $("recipe-form").addEventListener("submit", (event) => event.preventDefault());
+    $("name").addEventListener("input", () => { $("pic-name").textContent = splitTitle($("name").value).name || "Ny opskrift"; });
+    $("pic-take").addEventListener("click", () => $("pic-camera").click());
+    $("pic-choose").addEventListener("click", () => $("pic-file").click());
+    $("pic-replace").addEventListener("click", () => $("pic-file").click());
+    $("pic-remove").addEventListener("click", onImageRemove);
+    $("pic-camera").addEventListener("change", onImageFile);
+    $("pic-file").addEventListener("change", onImageFile);
+    window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) setImageUrl(null);
+    });
     $("save").addEventListener("click", save);
 
     // Ark
@@ -949,7 +1149,9 @@ function bindEvents() {
 
     // Spørg, før ugemte ændringer går tabt
     window.addEventListener("beforeunload", (event) => {
-        if (state.dirty && !state.saving) {
+        // Ugemt tekst, et billede, der ikke er sendt endnu, eller et billede, der gemmes lige nu
+        // (også mens "Gem opskrift" sender billedet efter POST)
+        if ((state.dirty && !state.saving) || state.image.pending || state.image.busy) {
             event.preventDefault();
             event.returnValue = ""; // ældre browsere viser kun dialogen med returnValue
         }
@@ -989,7 +1191,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     renderServings();
+    renderImage();
     bindEvents();
+    if (state.savedRecipe) loadSavedImage(state.savedRecipe);
     $("loading").hidden = true;
     $("content").hidden = false;
     $("dock").hidden = false;

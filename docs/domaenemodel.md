@@ -93,7 +93,7 @@ classDiagram
 | Vare, Alternativt navn | Bygget (trin 3) |
 | Ingrediens og trin som tekst → tolkning | Bygget (trin 4a-4b) |
 | Opskrift, Trin | Bygget i databasen og API'et (trin 5). Liste, visning, formular og ret af trinkoblinger er bygget (trin 6a-6c) |
-| Billede | Backend bygget (trin 6d). Upload og visning kommer i trin 6e |
+| Billede | ✅ Bygget (trin 6d-6e) |
 | Ugeplan, Måltid, rester | Planlagt (trin 7) |
 | Indkøbsliste, Indkøbslinje | Planlagt (trin 8-10) |
 

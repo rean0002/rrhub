@@ -1,8 +1,11 @@
 /*
  * Opskriftslisten: kort i Tavlens stil med rettens farveflade, søgning (?q=) og filteret "Favoritter".
+ * Har retten et billede (imageVersion), står det øverst på kortet. Billederne hentes med login, først når kortet
+ * er tæt på skærmen og højst tre ad gangen (recipe-image.js). Fejler et billede, vises fladen alene.
  * Kræver login som forsiden (se app.js). Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
 import { $, el, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText } from "./recipe-ui.js";
+import { createListImages } from "./recipe-image.js";
 
 const SEARCH_DELAY_MS = 250;
 
@@ -14,6 +17,7 @@ const state = {
 
 let controller = null;
 let actionErrorTimer = null;
+const images = createListImages();
 
 function showActionError(message) {
     const box = $("action-error");
@@ -87,17 +91,34 @@ function render() {
     listState.textContent = "";
     $("count").textContent = n === 1 ? "1 opskrift" : `${n} opskrifter`;
 
+    // Billeder, der også står på den nye liste, genbruges; de andre frigives
+    images.reset(new Set(state.recipes.filter((r) => r.imageVersion != null)
+        .map((r) => images.key(r.id, r.imageVersion))));
     list.replaceChildren(...state.recipes.map(card));
 }
 
 function card(recipe) {
     const li = el("li", `card ${toneClass(recipe.id)}`);
 
-    // Uden billede er farvefladen forsiden (imageVersion bruges fra trin 6e)
+    // Uden billede er farvefladen forsiden. Med billede holdes pladsen i rettens farve, til billedet er hentet.
     const link = el("a", "card-link");
     link.href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
     const text = el("span", "card-text");
     text.append(el("span", "nm", recipe.name), el("span", "sub", persText(recipe.servings)));
+    if (recipe.imageVersion != null) {
+        li.classList.add("has-photo");
+        const img = el("img", "ph");
+        img.alt = ""; // navnet står lige under, så billedet er pynt for skærmlæsere
+        img.decoding = "async";
+        link.append(img);
+        images.watch(img, recipe.id, recipe.imageVersion, {
+            onLoad: () => li.classList.add("photo-ready"),
+            onFail: () => {
+                img.remove();
+                li.classList.remove("has-photo", "photo-ready");
+            },
+        });
+    }
     link.append(text);
 
     const fav = favoriteButton(recipe, {
@@ -116,6 +137,11 @@ function debounce(fn, ms) {
         timer = setTimeout(() => fn(...args), ms);
     };
 }
+
+// Frigiv billederne, når siden lukkes (ikke når den gemmes i browserens frem/tilbage-cache)
+window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) images.dispose();
+});
 
 document.addEventListener("DOMContentLoaded", async () => {
     if (!(await requireLogin())) return;

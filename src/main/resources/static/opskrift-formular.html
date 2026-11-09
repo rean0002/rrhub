@@ -11,7 +11,8 @@
 <body>
 <!--
     Ny opskrift (uden ?id) eller ret en opskrift (?id=N). Følger design/v1b/opskrift-formular.html.
-    Billedet (trin 6d-6e) er ikke med endnu.
+    Billedet (trin 6e): på en gemt opskrift gemmes, erstattes og fjernes det med det samme (efter en bekræftelse).
+    På en ny opskrift vises det kun her og sendes, lige efter opskriften er oprettet.
 -->
 <main class="app form with-action" id="form-page">
     <nav class="topbar" aria-label="Tilbage">
@@ -58,6 +59,36 @@
                 <input class="input" id="src" name="sourceUrl" type="url" inputmode="url" autocomplete="off"
                        maxlength="500" placeholder="https://" aria-describedby="err-sourceUrl">
                 <p class="err-msg" id="err-sourceUrl" hidden></p>
+            </div>
+
+            <div class="field" id="image-field">
+                <span class="flabel" id="pic-l">Billede <span class="note">(valgfrit)</span></span>
+                <div class="pic-field" id="pic-box" aria-busy="false">
+                    <img id="pic-img" alt="" hidden>
+                    <div class="pic-empty" id="pic-empty">
+                        <span class="nm" id="pic-name">Ny opskrift</span>
+                        <span class="hint">Uden billede vises retten på sin egen farve.</span>
+                    </div>
+                </div>
+                <p class="pic-status" id="pic-status" role="status" aria-live="polite" hidden></p>
+                <p class="err-msg" id="err-image" role="alert" hidden></p>
+                <div class="pic-actions" id="pic-none-acts" role="group" aria-labelledby="pic-l">
+                    <button type="button" class="btn-sec" id="pic-take">
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+                        Tag billede
+                    </button>
+                    <button type="button" class="btn-sec" id="pic-choose">
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l4.5-4.5 4 4 2.5-2.5L20 18"/></svg>
+                        Vælg billede
+                    </button>
+                </div>
+                <div class="pic-actions" id="pic-has-acts" role="group" aria-labelledby="pic-l" hidden>
+                    <button type="button" class="btn-sec" id="pic-replace">Erstat</button>
+                    <button type="button" class="btn-sec quiet" id="pic-remove">Fjern</button>
+                </div>
+                <!-- Begge er accept="image/*" (kamera og fotos); "Tag billede" åbner kameraet direkte på telefonen -->
+                <input type="file" id="pic-camera" accept="image/*" capture="environment" hidden aria-hidden="true" tabindex="-1">
+                <input type="file" id="pic-file" accept="image/*" hidden aria-hidden="true" tabindex="-1">
             </div>
 
             <div class="field" id="ingredients-field">

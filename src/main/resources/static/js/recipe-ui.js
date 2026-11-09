@@ -72,12 +72,13 @@ export async function requireLogin() {
 }
 
 /**
- * Kalder API'et med Clerks token. 401 og 403 vises som fejl for hele siden (samme tekster som forsiden)
+ * Kalder API'et med Clerks token. `body` sendes som JSON, undtagen FormData. 401 og 403 vises som fejl for hele siden (samme tekster som forsiden)
  * og kaster PageError. Netværksfejl kaster en Error med en dansk besked.
  */
 export async function api(url, options = {}) {
     const opts = { ...options, headers: { ...options.headers } };
-    if (options.body !== undefined) {
+    // FormData (billedet) sendes som multipart; browseren sætter selv Content-Type med boundary
+    if (options.body !== undefined && !(typeof FormData !== "undefined" && options.body instanceof FormData)) {
         opts.headers["Content-Type"] = "application/json";
         opts.body = JSON.stringify(options.body);
     }

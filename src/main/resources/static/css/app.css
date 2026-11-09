@@ -375,13 +375,25 @@ select.input { padding-right: var(--s-2); }
 }
 .card-fav[aria-pressed="true"] svg { fill: var(--peach-ink); }
 
+/* Med billede: billedet øverst og navnet under på rettens flade (som Tavlens ret-vælger). Pladsen holdes i
+   rettens farve, til billedet er hentet; fejler det, bliver kortet en almindelig flade igen. */
+.card.has-photo .card-link { justify-content: flex-start; padding: 0; }
+.card .ph {
+  display: block; flex: none; width: 100%; height: 96px; object-fit: cover;
+  opacity: 0; transition: opacity var(--dur) var(--ease);
+}
+.card.photo-ready .ph { opacity: 1; }
+.card.has-photo .card-text { display: flex; flex-direction: column; flex: 1; justify-content: flex-end; padding: 10px 12px 12px; }
+.card.has-photo .nm { -webkit-line-clamp: 3; }
+
 @media (min-width: 600px) { .cards { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 760px) {
   .app.recipes { max-width: 880px; }
   .cards { grid-template-columns: repeat(4, 1fr); gap: var(--s-3); }
   .card, .card-link { min-height: 180px; }
 }
-@media (prefers-reduced-motion: reduce) { .card-link { transition: none; } }
+@media (min-width: 760px) { .card .ph { height: 116px; } }
+@media (prefers-reduced-motion: reduce) { .card-link, .card .ph { transition: none; } }
 
 /* ---------- Opskriften: forside ---------- */
 .float-btn {
@@ -393,6 +405,20 @@ select.input { padding-right: var(--s-2); }
   position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
   gap: var(--s-2); padding: calc(var(--s-3) + env(safe-area-inset-top)) var(--s-4) 0;
 }
+.hero-bar .right { display: flex; gap: var(--s-2); }
+button.float-btn { border: 0; cursor: pointer; }
+button.float-btn:hover { background: var(--surface-2); }
+button.float-btn:disabled { opacity: .6; cursor: progress; }
+/* Med billede: billedet er forsiden (300 px, 380 px på computer). Pladsen står i rettens farve, mens det hentes */
+.hero:not(.flat) { min-height: 300px; }
+.hero-photo { display: block; width: 100%; height: 300px; object-fit: cover; }
+.dish-head.titled { padding-top: var(--s-5); }
+.dish-head > h1 {
+  margin: 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-3xl); line-height: 1.06;
+  letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; hyphens: auto;
+}
+.photo-status, .pic-status { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+
 /* Uden billede: fladen er forsiden, navnet står stort nederst til venstre */
 .hero.flat { min-height: 300px; display: flex; flex-direction: column; justify-content: flex-end; }
 .hero.flat h1 {
@@ -498,6 +524,8 @@ select.input { padding-right: var(--s-2); }
   .app.recipe { max-width: 1040px; }
   .recipe .hero { margin: var(--s-4) 0 0; border-radius: var(--r-lg); overflow: hidden; }
   .recipe .hero.flat { min-height: 340px; }
+  .recipe .hero:not(.flat) { min-height: 380px; }
+  .recipe .hero-photo { height: 380px; }
   .recipe .hero.flat h1 { font-size: 3.5rem; max-width: 18ch; padding-left: var(--s-6); padding-bottom: var(--s-6); }
   .recipe-cols { display: grid; grid-template-columns: 360px 1fr; gap: var(--s-7); align-items: start; }
   .recipe-cols .left {
@@ -522,8 +550,20 @@ a.btn-primary { text-decoration: none; }
 .btn-sec.wide { width: 100%; margin-top: var(--s-5); }
 
 /* ================= Opskriftsformularen (opskrift-formular.html) =================
- * Fra design/v1b/v1b.css ("Formular" og "Forhåndsvisning af tolkningen"). Billedfeltet kommer i trin 6e.
+ * Fra design/v1b/v1b.css ("Formular", billedfeltet og "Forhåndsvisning af tolkningen").
  */
+.pic-field { margin-top: var(--s-2); border-radius: var(--r-md); overflow: hidden; background: var(--tone, var(--surface-2)); }
+.pic-field img { display: block; width: 100%; height: 180px; object-fit: cover; }
+.pic-field[aria-busy="true"] img { opacity: .7; }
+.pic-field.loading { min-height: 150px; } /* det gemte billede hentes: rettens flade uden knapper */
+.pic-empty { display: flex; flex-direction: column; justify-content: flex-end; min-height: 150px; padding: var(--s-4); }
+.pic-empty .nm { font-family: var(--serif); font-size: var(--fs-xl); line-height: 1.1; overflow-wrap: anywhere; }
+.pic-empty .hint { margin-top: var(--s-1); font-size: var(--fs-sm); color: var(--ink-on-tone); }
+.pic-actions { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.pic-actions .btn-sec { flex: 1; gap: var(--s-2); min-width: 0; }
+.pic-actions .btn-sec:disabled { opacity: .5; cursor: progress; }
+.btn-sec.quiet { color: var(--ink-soft); }
+.form .pic-status + .err-msg { margin-top: var(--s-1); }
 .form .field { margin-top: var(--s-5); }
 .form .field > label, .form .field > .flabel { font-size: var(--fs-md); }
 .form .field .help { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }

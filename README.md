@@ -41,7 +41,7 @@ docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 
 Testene kræver ingen database.
 
-JavaScript-testene (mængder og skalering i `js/amount.js` og formularens logik i `js/recipe-text.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js` og billedets hjælpere i `js/recipe-image.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -59,16 +59,26 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6d)
+## Hvad der virker nu (trin 6e)
 
-En ret kan nu have ét billede, men kun via API'et: siden til at tage eller vælge billedet kommer i trin 6e. Der er endnu ingen kogetilstand (6f).
+En ret kan nu få et billede fra telefonen eller computeren, og det vises på retten og i listen. Der er endnu ingen kogetilstand (6f).
+
+- **På retten** (`opskrift.html?id=N`) uden billede står der en kameraknap øverst til højre ved siden af "Rediger". Den åbner kameraet på telefonen (på computeren en filvælger). Billedet vises med det samme og gemmes. Med billede står det øverst, og navnet flytter ned under det, som i designet.
+- **I formularen** står feltet "Billede (valgfrit)" under linket til kilden: "Tag billede" og "Vælg billede", eller "Erstat" og "Fjern", når retten har et billede. På en gemt opskrift gemmes billedet med det samme. "Erstat" og "Fjern" spørger først. På en ny opskrift vises billedet kun, til man trykker "Gem opskrift": så oprettes opskriften, og billedet sendes lige efter. Fejler billedet, er opskriften stadig gemt; formularen skifter til "Rediger opskrift", og "Gem opskrift" prøver billedet igen.
+- **I listen** står billedet øverst på kortet og navnet under det på rettens farve. Billederne hentes først, når kortet er tæt på skærmen, og højst tre ad gangen. Uden billede, eller hvis det ikke kan hentes, er kortet farvefladen som før.
+- **Browseren gør billedet klar**, før det sendes: den længste side bliver højst 1200 px, og det gemmes som JPEG med kvalitet 0,8 (0,7, 0,6 eller 0,5, hvis filen ellers er over 900 KB). Et telefonbillede på 4032x3024 bliver 1200x900 og typisk 100-300 KB. Canvas tager hverken EXIF eller GPS med, og et billede taget på højkant vender rigtigt, fordi browseren drejer det efter EXIF-orienteringen. Kan billedet ikke blive lille nok, eller kan browseren ikke læse det, vises en dansk besked i stedet for at sende.
+- Serverens beskeder (413, 415, 400) vises ved billedet. Svarer serveren 503 (den omkoder andre billeder), prøver browseren selv én gang mere efter `Retry-After`.
+- Billedet hentes med login (`fetch` med token) og `?v=imageVersion` og vises som et blob-URL, der frigives, når billedet skiftes, eller siden lukkes. Der er endnu ingen service worker (PWA kommer senere); når den kommer, må den ikke cache `/api/`.
+- Hjælperne (størrelse, kvalitet, adresse, ventetid og begrænsning på tre samtidige kald) ligger i `js/recipe-image.js` og er testet (se "Tests").
+
+## Fra trin 6d
 
 - `PUT /api/recipes/{id}/image` (multipart, feltet `image`) gemmer eller erstatter billedet og svarer `{imageVersion}`. `GET` på samme adresse giver billedet som `image/jpeg`, og `DELETE` fjerner det (204). Et fremmed id, eller en ret uden billede, giver 404. Eksempler står i `http/requests.http`.
 - **Serveren stoler ikke på browseren.** Filnavn og Content-Type bruges aldrig. Filen må højst fylde 1 MB (413), skal være en JPEG, som Java kan læse (ellers 415, fx en PNG eller tekst med `.jpg`), og må højst være 1600 px på hver led (400). Størrelsen læses fra JPEG-headeren, før billedet pakkes ud, så en lille fil, der påstår at være kæmpestor, aldrig fylder hukommelsen op.
 - Filer, der ville koste urimelig meget CPU at afkode (fx en progressiv JPEG med hundredvis af scans), afvises med 415, før de afkodes. Højst to billeder omkodes på én gang; ellers svarer serveren 503 "prøv igen om lidt" efter 5 sekunder. Et fremmed id giver 404, før billedet afkodes, og omkodningen holder ingen databaseforbindelse.
 - Billedet gemmes altid som en ny JPEG (kvalitet 0,85), som serveren selv har skrevet. EXIF, GPS, kommentarer og data efter billedet forsvinder derfor. CMYK-billeder bliver til almindelige farvebilleder. Bliver den nye fil over 1 MB (meget detaljerede billeder), giver det 413 med en egen besked.
 - `GET` med `?v=` lig opskriftens `imageVersion` må caches privat i et år. Uden `v` eller med en gammel får svaret `private, no-cache`. Svaret har altid `X-Content-Type-Options: nosniff`, og fejl kommer som JSON, også når browseren beder om et billede.
-- `imageVersion` står allerede i listen og på opskriften (null uden billede).
+- `imageVersion` står i listen og på opskriften (null uden billede).
 - Billedet ligger i sin egen tabel (`recipe_image`), slettes sammen med retten og hentes aldrig, når opskrifter listes.
 - Testbillederne laves i koden (farveforløb), så der er ingen rigtige fotos i repoet.
 

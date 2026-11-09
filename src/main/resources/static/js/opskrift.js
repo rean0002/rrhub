@@ -1,6 +1,10 @@
 /*
  * Én opskrift (opskrift.html?id=N): forside i rettens farve, portionsvælger, ingredienser i grupper,
- * trin med egne skalerede mængder i fed og tips til sidst. Følger design/v1b/opskrift.html (uden billede).
+ * trin med egne skalerede mængder i fed og tips til sidst. Følger design/v1b/opskrift.html.
+ *
+ * Billedet (trin 6e): har retten et billede, hentes det med login og vises øverst; navnet flytter ned under det.
+ * Uden billede (eller hvis det ikke kan hentes) er farvefladen forsiden, og kameraknappen i hjørnet tager et
+ * billede, der gøres klar i browseren og gemmes med det samme. Erstat og fjern sker i formularen.
  *
  * Portionsvælgeren skalerer alle mængder i browseren uden nyt kald. Valget huskes pr. opskrift i sessionStorage.
  * Sikkerhed: al tekst fra serveren sættes med textContent, og de fede mængder i trinene bygges som DOM-noder
@@ -8,6 +12,7 @@
  */
 import { formatAmount } from "./amount.js";
 import { $, el, icon, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText } from "./recipe-ui.js";
+import { prepareImage, uploadImage, fetchImageUrl } from "./recipe-image.js";
 
 const MIN_PERSONS = 1;
 const MAX_PERSONS = 50;
@@ -56,11 +61,7 @@ function renderHead() {
     const fav = favoriteButton(recipe, {
         className: "fav-btn",
         label: "Favorit",
-        onError: (message) => {
-            const box = $("action-error");
-            box.textContent = message;
-            box.hidden = false;
-        },
+        onError: showActionError,
         onChange: () => { $("action-error").hidden = true; },
     });
     $("fav-slot").replaceWith(fav);
@@ -89,6 +90,97 @@ function renderSource() {
     link.append(icon("ico", "M10 14l9-9M14 5h5v5M19 13.5V19H5V5h5.5"), el("span", null, `Fra ${host}`));
     link.setAttribute("aria-label", `Fra ${host} (åbner i en ny fane)`);
     slot.replaceChildren(link);
+}
+
+// ---------- Billede ----------
+
+let photoUrl = null; // blob-URL for det viste billede
+let photoBusy = false;
+
+function setPhotoUrl(url) {
+    if (photoUrl && photoUrl !== url) URL.revokeObjectURL(photoUrl);
+    photoUrl = url;
+}
+
+/**
+ * Med billede: billedet øverst og navnet under det. Uden: fladen er forsiden med navnet stort og kameraknappen.
+ * `url` null = uden billede. `pending` = pladsen holdes i rettens farve, mens billedet hentes.
+ */
+function showPhoto(url, { pending = false } = {}) {
+    const hero = $("hero");
+    const photo = $("photo");
+    const title = $("title");
+    const withPhoto = Boolean(url) || pending;
+    hero.classList.toggle("flat", !withPhoto);
+    photo.hidden = !url;
+    if (url) {
+        photo.src = url;
+        photo.alt = `Billede af ${recipe.name}`;
+    } else {
+        photo.removeAttribute("src");
+    }
+    if (withPhoto) $("content").querySelector(".dish-head").prepend(title);
+    else hero.append(title);
+    $("content").querySelector(".dish-head").classList.toggle("titled", withPhoto);
+    // Erstat og fjern sker i formularen. Har retten et billede, der ikke kunne hentes, vises fladen, men uden
+    // kameraknap, så det gemte billede aldrig erstattes uden at spørge
+    $("cam").hidden = withPhoto || recipe.imageVersion != null;
+}
+
+function photoStatus(text) {
+    const box = $("photo-status");
+    box.textContent = text ?? "";
+    box.hidden = !text;
+}
+
+function showActionError(message) {
+    const box = $("action-error");
+    box.textContent = message;
+    box.hidden = false;
+}
+
+async function loadPhoto() {
+    if (recipe.imageVersion == null) {
+        showPhoto(null);
+        return;
+    }
+    showPhoto(null, { pending: true });
+    const url = await fetchImageUrl(recipe.id, recipe.imageVersion);
+    setPhotoUrl(url);
+    showPhoto(url); // kunne billedet ikke hentes, vises fladen
+}
+
+/** Kameraknappen: gør billedet klar, vis det med det samme, og gem det. Ved fejl vises fladen igen. */
+async function onCameraFile() {
+    const input = $("cam-input");
+    const file = input.files?.[0];
+    input.value = ""; // samme billede kan vælges igen efter en fejl
+    if (!file || photoBusy) return;
+    const cam = $("cam");
+    photoBusy = true;
+    cam.disabled = true;
+    cam.setAttribute("aria-busy", "true");
+    $("action-error").hidden = true;
+    photoStatus("Gør billedet klar …");
+    try {
+        const { blob } = await prepareImage(file);
+        setPhotoUrl(URL.createObjectURL(blob));
+        showPhoto(photoUrl);
+        photoStatus("Gemmer billedet …");
+        recipe.imageVersion = await uploadImage(recipe.id, blob);
+        photoStatus("");
+        $("edit-link").focus(); // kameraknappen er væk; "Rediger" er stedet at erstatte eller fjerne billedet
+    } catch (err) {
+        photoStatus("");
+        setPhotoUrl(null);
+        showPhoto(null);
+        if (!(err instanceof PageError)) showActionError(`Billedet blev ikke gemt. ${err.message}`);
+    } finally {
+        photoBusy = false;
+        cam.disabled = false;
+        cam.removeAttribute("aria-busy");
+        if (!cam.hidden) cam.focus(); // efter en fejl kan man prøve igen med det samme
+    }
 }
 
 // ---------- Portionsvælger ----------
@@ -254,6 +346,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     persons = readPersons(recipe.id, recipe.servings);
 
     renderHead();
+    loadPhoto();
+    $("cam").addEventListener("click", () => $("cam-input").click());
+    $("cam-input").addEventListener("change", onCameraFile);
+    window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) setPhotoUrl(null);
+    });
+    window.addEventListener("beforeunload", (event) => {
+        if (photoBusy) { // billedet er ved at blive gemt
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
     renderPortions();
     renderIngredients();
     renderSteps();

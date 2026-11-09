@@ -46,7 +46,7 @@ flowchart LR
 |---|---|---|---|
 | UC1 | Log ind | Begge | ✅ Bygget (trin 2) |
 | UC2 | Vedligehold varekatalog | Kokken | ✅ Bygget (trin 3) |
-| UC3 | Opret opskrift fra tekst | Kokken | 🟡 Tolkning, gem, formularen og ret af trinkoblinger er bygget (trin 4a-6c). Billedets backend er bygget (trin 6d), og upload og visning kommer i trin 6e |
+| UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6e) |
 | UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | 🟡 Visningen er bygget (trin 6a). Kogetilstanden kommer i trin 6f |
 | UC5 | Planlæg ugen | Begge | Planlagt (trin 7) |
 | UC6 | Lav indkøbsliste | Kokken | Planlagt (trin 8-9) |

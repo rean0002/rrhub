@@ -54,6 +54,7 @@ class HealthControllerTest {
         mvc.perform(get("/opskrift-formular.html")).andExpect(status().isOk());
         mvc.perform(get("/js/opskrift-formular.js")).andExpect(status().isOk());
         mvc.perform(get("/js/recipe-text.js")).andExpect(status().isOk());
+        mvc.perform(get("/js/recipe-image.js")).andExpect(status().isOk());
     }
 
     @Test
@@ -68,6 +69,7 @@ class HealthControllerTest {
     void opskrifternesDataKræverLogin() throws Exception {
         mvc.perform(get("/api/recipes")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/recipes/1")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/recipes/1/image")).andExpect(status().isUnauthorized());
     }
 
     @Test

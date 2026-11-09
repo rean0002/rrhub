@@ -46,8 +46,8 @@ flowchart LR
 |---|---|---|---|
 | UC1 | Log ind | Begge | ✅ Bygget (trin 2) |
 | UC2 | Vedligehold varekatalog | Kokken | ✅ Bygget (trin 3) |
-| UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6e) |
-| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a og 6f) |
+| UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6e). "Indsæt hele teksten" kommer i trin 6g |
+| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a og 6f). Timeren kommer i trin 10b |
 | UC5 | Planlæg ugen | Begge | Planlagt (trin 7) |
 | UC6 | Lav indkøbsliste | Kokken | Planlagt (trin 8-9) |
 | UC7 | Kryds af hjemme ("Har vi") | Kokken | Planlagt (trin 10) |

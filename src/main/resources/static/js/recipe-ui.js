@@ -1,6 +1,7 @@
 /*
- * Fælles for opskriftslisten (opskrifter.js), opskriften (opskrift.js) og formularen (opskrift-formular.js):
- * login, kald til API'et, fejlsvar, enheder, rettens farveflade og favorit-hjertet. ES-modul. Bruger loadClerk og authorizedFetch fra clerk.js,
+ * Fælles for opskriftslisten (opskrifter.js), opskriften (opskrift.js), kogetilstanden (cook-mode.js) og formularen
+ * (opskrift-formular.js): login, kald til API'et, fejlsvar, enheder, rettens farveflade, favorit-hjertet og de
+ * DOM-stykker, opskriften og kogetilstanden deler (trintekst, ingrediensrækker). ES-modul. Bruger loadClerk og authorizedFetch fra clerk.js,
  * som skal hentes før (almindeligt script med defer).
  * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
@@ -43,6 +44,46 @@ export function toneClass(id) {
 
 /** "4 pers." */
 export const persText = (n) => `${n} pers.`;
+
+// ---------- Trin og ingredienser (opskriften og kogetilstanden) ----------
+
+/** Trinteksten fra stykkerne i recipe-steps.js: tekst som tekstnoder, mængder i <strong>. Aldrig innerHTML. */
+export function stepTextNode(tag, className, parts) {
+    const node = el(tag, className);
+    for (const part of parts) node.append(part.strong ? el("strong", null, part.text) : document.createTextNode(part.text));
+    return node;
+}
+
+/** Navnet og en evt. note i grå efter komma. `unknown` tilføjer "ukendt vare", når ingrediensen ikke er koblet til en vare. */
+export function nameNode(ingredient, className, { unknown = false } = {}) {
+    const name = el("span", className, ingredient.name);
+    if (ingredient.note) name.append(el("span", "note", ", " + ingredient.note));
+    if (unknown && ingredient.itemId == null) name.append(el("span", "unk", "ukendt vare"));
+    return name;
+}
+
+/** En ingrediensrække: mængden i sin egen kolonne og navnet. Uden mængde (class "free") står navnet over begge kolonner. */
+export function ingredientRow(ingredient, amount, { className = "", unknown = false } = {}) {
+    const classes = [className, amount ? "" : "free"].filter(Boolean).join(" ");
+    const li = el("li", classes || null);
+    if (amount) li.append(el("span", "amt", amount));
+    li.append(nameNode(ingredient, "nm", { unknown }));
+    return li;
+}
+
+/** Ingredienserne i grupper (`groups` fra groupsOf i recipe-steps.js) som .grp med overskrift og .ings-liste. */
+export function ingredientGroupNodes(groups, amountFor, { unknown = false } = {}) {
+    const nodes = [];
+    for (const [group, items] of groups) {
+        const wrap = el("div", "grp");
+        if (group) wrap.append(el("h3", "grp-name", group));
+        const ul = el("ul", "ings");
+        for (const i of items) ul.append(ingredientRow(i, amountFor(i), { className: "ing", unknown }));
+        wrap.append(ul);
+        nodes.push(wrap);
+    }
+    return nodes;
+}
 
 /** Viser en fejl for hele siden og skjuler indholdet. */
 export function showPageError(message) {

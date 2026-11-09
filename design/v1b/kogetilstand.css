@@ -1,0 +1,174 @@
+/*
+ * RRhub · v1b · kogetilstand (trin 6f)
+ *
+ * Bygger på ../ugeplan-retninger/tokens.css og v1b.css (portionsvælger, ingrediensrækker, knapper).
+ *
+ * Idé: rettens farveflade er bogstøtterne. Start og »Velbekomme« står på fladen,
+ * trinene står på den rolige creme med størst mulig kontrast, og fladen går kun igen
+ * i det, der hører til retten: »Til dette trin«, de trin, der mangler, og tips.
+ */
+
+/* ---------- Skal ---------- */
+.cook {
+  max-width: 480px; margin: 0 auto; min-height: 100dvh;
+  padding: 0 var(--s-4) calc(104px + env(safe-area-inset-bottom));
+}
+.cook-bar {
+  display: grid; grid-template-columns: var(--target) 1fr auto; align-items: center; gap: var(--s-2);
+  min-height: 56px; padding-top: env(safe-area-inset-top); margin: 0 calc(var(--s-2) * -1);
+}
+.cook-bar .x { display: grid; place-items: center; width: var(--target); height: var(--target); border-radius: 50%; color: var(--ink); }
+.cook-bar .x:hover { background: var(--surface-2); }
+.cook-bar .x svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+
+/* Skærmen holdes tændt: lille, stille og ærlig */
+.awake {
+  justify-self: center; display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--fs-xs); color: var(--ink-soft); white-space: nowrap;
+}
+.awake svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Portioner i bjælken: åbner et lille ark med samme vælger som på opskriften */
+.pers-btn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); padding: 0 var(--s-3);
+  border-radius: var(--r-pill); background: var(--surface-2);
+  font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.pers-btn:hover { background: var(--line); }
+.pers-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Fremskridt: én streg pr. trin. Det klarede og det aktuelle i blæk, resten i rettens farve */
+.progress { display: flex; gap: 4px; margin-top: var(--s-1); }
+.progress span { flex: 1; height: 4px; border-radius: 2px; background: var(--tone, var(--surface-2)); }
+.progress span.on { background: var(--ink); }
+
+/* ---------- Et trin ---------- */
+.step-head { margin-top: var(--s-5); font-family: var(--serif); font-weight: 400; font-size: var(--fs-3xl); line-height: 1; letter-spacing: -.01em; font-variant-numeric: lining-nums; }
+.step-head:focus { outline: none; }
+.step-text {
+  margin-top: var(--s-4); max-width: 34ch;
+  font-size: 1.5rem; line-height: 1.42; letter-spacing: -.003em;
+  overflow-wrap: anywhere; text-wrap: pretty;
+}
+.step-text.short { font-size: 1.75rem; line-height: 1.32; }
+.step-text.long { font-size: 1.375rem; line-height: 1.45; }
+.step-text b { font-weight: 650; } /* tal, enhed og første ord bindes med hårde mellemrum, så linjerne ikke bliver hullede */
+
+/* Til dette trin: på rettens flade, ligesom de koblede chips i formularen */
+.for-step { margin-top: var(--s-6); padding: var(--s-3) var(--s-4) var(--s-2); border-radius: var(--r-lg); background: var(--tone, var(--surface-2)); }
+.for-step h2 { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-on-tone); }
+.for-step li {
+  display: grid; grid-template-columns: 5.25rem 1fr; gap: var(--s-3); align-items: baseline;
+  padding: 10px 0; font-size: 1.1875rem; line-height: 1.3;
+}
+.for-step li + li { border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.for-step .amt { font-weight: 600; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.for-step li.free .nm { grid-column: 1 / -1; }
+.for-step .note { color: var(--ink-on-tone); }
+.no-ing { margin-top: var(--s-6); font-size: var(--fs-md); color: var(--ink-soft); }
+
+/* Skift mellem trin: kort glid i den retning, man går. Ingen bevægelse ved reduceret bevægelse */
+.step-body.from-right { animation: in-r 200ms var(--ease); }
+.step-body.from-left { animation: in-l 200ms var(--ease); }
+@keyframes in-r { from { opacity: 0; transform: translateX(24px); } }
+@keyframes in-l { from { opacity: 0; transform: translateX(-24px); } }
+@media (prefers-reduced-motion: reduce) { .step-body.from-right, .step-body.from-left { animation: none; } }
+
+/* ---------- Bunden: Tilbage og Næste i tommelfingerens rækkevidde ---------- */
+.cook-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--bg); padding: var(--s-3) 0 calc(var(--s-3) + env(safe-area-inset-bottom)); }
+.cook-dock.on-tone { background: var(--tone); }
+.cook-dock-inner { max-width: 480px; margin: 0 auto; padding: 0 var(--s-4); }
+.nav-row { display: grid; grid-template-columns: 1fr 1.6fr; gap: var(--s-2); }
+.nav-row .btn-primary, .btn-back { min-height: 56px; font-size: 1.0625rem; }
+.btn-back {
+  display: flex; align-items: center; justify-content: center; gap: var(--s-2);
+  border-radius: var(--r-pill); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-weight: 600;
+}
+.btn-back:hover { background: var(--surface-2); }
+.nav-row svg, .cook-dock .btn-primary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kbd-hint { display: none; }
+
+/* ---------- Start ---------- */
+.start-flat {
+  margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4) var(--s-5);
+  background: var(--tone, var(--surface-2));
+}
+.start-flat .cook-bar { grid-template-columns: var(--target) 1fr; }
+.start-flat .x { background: var(--surface); }
+.start-flat h1 {
+  margin-top: 72px; font-family: var(--serif); font-weight: 400; font-size: 2.5rem; line-height: 1.04;
+  letter-spacing: -.015em; text-wrap: balance;
+}
+.start-flat .meta { margin-top: var(--s-2); font-size: var(--fs-md); color: var(--ink-on-tone); }
+.cook .portions { margin-top: var(--s-5); }
+.gather { margin-top: var(--s-6); }
+.gather > h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-2xl); line-height: 1.1; }
+.gather .sec-note { margin-top: var(--s-1); }
+.gather .grp-name:first-of-type { margin-top: var(--s-4); }
+.wake-note { margin-bottom: var(--s-3); font-size: var(--fs-sm); line-height: 1.4; color: var(--ink-soft); }
+.wake-note b { color: var(--ink); font-weight: 600; }
+
+/* ---------- Tips og Velbekomme ---------- */
+.tips-screen .tips { margin-top: var(--s-5); padding: var(--s-5) var(--s-4) var(--s-6); }
+.tips-screen .tips h1 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-3xl); line-height: 1; }
+.tips-screen .tips-text { margin-top: var(--s-4); font-family: var(--serif); font-size: 1.375rem; line-height: 1.45; max-width: 34ch; }
+.tips-screen .tips-text p + p { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+
+body.done { background: var(--tone); }
+.done-screen { display: flex; flex-direction: column; }
+.done-screen .cook-bar { grid-template-columns: var(--target) 1fr; }
+.done-screen .x { background: var(--surface); }
+.done-screen h1 {
+  margin-top: 30vh; font-family: var(--serif); font-weight: 400; font-size: 3.25rem; line-height: 1;
+  letter-spacing: -.02em;
+}
+.done-screen .meta { margin-top: var(--s-3); font-size: var(--fs-lg); color: var(--ink-on-tone); }
+.done-screen .meta .add { color: var(--ink-on-tone); }
+.dock-stack { display: grid; gap: var(--s-2); }
+/* På rettens flade er fersken for tæt på fladen; knappen bliver et lyst ark som knapperne på forsiden */
+.btn-primary.on-tone { background: var(--surface); color: var(--ink); }
+.btn-primary.on-tone:hover { background: var(--bg); }
+.dock-stack .text-btn { justify-content: center; min-height: 48px; font-size: var(--fs-md); }
+.dock-stack .text-btn:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+/* ---------- Ark: portioner under madlavningen ---------- */
+.mini-sheet {
+  position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto;
+  padding: var(--s-2) var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom));
+  background: var(--surface); border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+.mini-sheet h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); line-height: 1.15; }
+.mini-sheet .sheet-title { min-height: 48px; }
+.mini-sheet .portions { margin-top: var(--s-2); background: var(--surface-2); }
+.mini-sheet .stepper button { background: var(--surface); }
+.mini-sheet .hint { margin-top: var(--s-3); font-size: var(--fs-sm); color: var(--ink-soft); }
+.mini-sheet .btn-primary { margin-top: var(--s-4); }
+.cook-scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); }
+
+/* ---------- Computer og tablet: tekst til venstre, ingredienser til højre ---------- */
+@media (min-width: 900px) {
+  .cook { max-width: 1040px; padding-bottom: 128px; }
+  .cook-dock-inner { max-width: 1040px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-5); }
+  .nav-row { width: 420px; }
+  .kbd-hint { display: block; font-size: var(--fs-sm); color: var(--ink-soft); }
+  kbd { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 6px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line-strong); font-family: var(--sans); font-size: var(--fs-xs); font-weight: 600; color: var(--ink); }
+  .progress { margin-top: var(--s-2); }
+  .step-body { display: grid; grid-template-columns: 1fr 340px; gap: var(--s-7); align-items: start; margin-top: var(--s-6); }
+  .step-head { margin-top: 0; font-size: 2.75rem; }
+  .step-text { font-size: 2.125rem; line-height: 1.32; max-width: 26ch; }
+  .step-text.short { font-size: 2.5rem; line-height: 1.24; }
+  .step-text.long { font-size: 1.875rem; line-height: 1.36; max-width: 30ch; }
+  .for-step, .no-ing { margin-top: 0; }
+  .for-step { padding: var(--s-4) var(--s-5) var(--s-3); }
+  .start-flat { margin: var(--s-4) 0 0; padding: 0 var(--s-6) var(--s-6); border-radius: var(--r-lg); }
+  .start-flat h1 { font-size: 3.5rem; max-width: 16ch; }
+  .start-cols { display: grid; grid-template-columns: 360px 1fr; gap: var(--s-7); align-items: start; }
+  .start-cols .gather { margin-top: var(--s-5); max-width: 560px; }
+  .start-flat h1 { margin-top: var(--s-6); }
+  .start-dock .cook-dock-inner { justify-content: flex-end; }
+  .start-dock .dock-stack { width: 420px; }
+  .done-screen h1 { margin-top: 26vh; font-size: 4.5rem; }
+  .done-dock .cook-dock-inner { justify-content: flex-start; }
+  .done-dock .dock-stack { width: 420px; }
+}

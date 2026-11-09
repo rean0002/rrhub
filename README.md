@@ -41,7 +41,7 @@ docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 
 Testene kræver ingen database.
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js` og billedets hjælpere i `js/recipe-image.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js` og trinene og kogetilstanden i `js/recipe-steps.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -59,9 +59,23 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6e)
+## Hvad der virker nu (trin 6f)
 
-En ret kan nu få et billede fra telefonen eller computeren, og det vises på retten og i listen. Der er endnu ingen kogetilstand (6f).
+En opskrift kan laves fra start til slut i kogetilstanden: ét trin ad gangen i fuld skærm, og skærmen holdes tændt, hvis browseren kan.
+
+- **▶ Start** står i bunden af en opskrift med trin (ikke på en opskrift uden trin). Den åbner "Find frem" med alle ingredienser og portionsvælgeren, og **Start** går til trin 1.
+- **Hvert trin** står stort med de skalerede mængder i fed og "Til dette trin" (de ingredienser, der er koblet til trinnet) nedenunder. Et trin uden ingredienser siger "Ingen nye ingredienser i dette trin." Stregen øverst viser, hvor langt man er.
+- **Skift trin** med Næste og Tilbage i bunden, ved at swipe til siden (mindst 60 px og tydeligt vandret, så lodret scroll ikke skifter trin) eller med ← og → på computeren. Tilbage hedder "Oversigt" på trin 1. På sidste trin hedder Næste "Til tips", eller "Færdig", hvis retten ikke har tips. Tips står for sig, og til sidst kommer "Velbekomme" med "Tilbage til opskriften" og "Se trinene igen".
+- **Portionerne** er de samme som på opskriften begge veje og kan rettes undervejs fra "4 pers." øverst til højre. Alle mængder følger med med det samme.
+- **Telefonens tilbage-knap** går et trin tilbage, og × eller Esc går tilbage til opskriften. Adressen er `opskrift.html?id=N#koge`, `#koge-trin-3`, `#koge-tips` eller `#koge-velbekomme`, så en genindlæsning bliver på samme trin. Et trinnummer, der ikke findes, giver det nærmeste trin.
+- **Skærmen holdes tændt** med Screen Wake Lock, mens man laver mad ("Skærmen holdes tændt" står øverst). Låsen hentes igen, når man vender tilbage til appen, og slippes ved "Velbekomme" og når man forlader kogetilstanden. Kan browseren ikke, står der en rolig note på "Find frem", og der vises aldrig en fejl undervejs. Kræver HTTPS (eller localhost).
+- Skærmlæsere får hvert trinskift læst op ("Trin 3 af 5. …"), og fokus bliver på knappen, man trykkede på. Med "reducer bevægelse" skifter trinene uden at glide.
+- Ingen timere eller oplæsning endnu (v2).
+- Logikken (trinenes tekst og ingredienser, navigation, knappernes tekst, adressen og swipe) ligger i `js/recipe-steps.js` og er testet (se "Tests"). Opskriften og kogetilstanden bruger den samme kode til de fede mængder.
+
+## Fra trin 6e
+
+En ret kan få et billede fra telefonen eller computeren, og det vises på retten og i listen.
 
 - **På retten** (`opskrift.html?id=N`) uden billede står der en kameraknap øverst til højre ved siden af "Rediger". Den åbner kameraet på telefonen (på computeren en filvælger). Billedet vises med det samme og gemmes. Med billede står det øverst, og navnet flytter ned under det, som i designet.
 - **I formularen** står feltet "Billede (valgfrit)" under linket til kilden: "Tag billede" og "Vælg billede", eller "Erstat" og "Fjern", når retten har et billede. På en gemt opskrift gemmes billedet med det samme. "Erstat" og "Fjern" spørger først. På en ny opskrift vises billedet kun, til man trykker "Gem opskrift": så oprettes opskriften, og billedet sendes lige efter. Fejler billedet, er opskriften stadig gemt; formularen skifter til "Rediger opskrift", og "Gem opskrift" prøver billedet igen.

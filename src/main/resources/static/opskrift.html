@@ -9,7 +9,7 @@
     <script src="/js/opskrift.js" type="module"></script>
 </head>
 <body>
-<!-- Farvefladen (t1-t6) sættes ud fra opskriftens id i opskrift.js -->
+<!-- Farvefladen (t1-t6) sættes på body ud fra opskriftens id i opskrift.js -->
 <main class="app recipe" id="recipe">
     <p id="loading" class="state loading-top" role="status">Henter opskriften …</p>
     <div id="page-error-box" class="error-top" hidden>
@@ -84,10 +84,10 @@
     </div>
 </main>
 
-<footer class="dock">
+<footer class="dock" id="recipe-dock">
     <div class="dock-inner">
         <!--
-            TODO 6f: kogetilstand. Knappen "▶ Start" står her, når trin 6f er bygget (vis den og fjern hidden).
+            "▶ Start" åbner kogetilstanden og vises kun, når opskriften har trin (opskrift.js).
             "Sæt på ugeplanen" er udeladt indtil ugeplanen findes (trin 7b).
         -->
         <button type="button" class="btn-primary" id="start-cooking" hidden disabled>
@@ -109,5 +109,15 @@
         </nav>
     </div>
 </footer>
+
+<!--
+    Kogetilstand (trin 6f, cook-mode.js): ét trin ad gangen i fuld skærm. Adressen er #koge, #koge-trin-3, #koge-tips
+    eller #koge-velbekomme, så telefonens tilbage-knap og genindlæsning virker. Følger design/v1b/kogetilstand.html.
+-->
+<main class="cook" id="cook" hidden></main>
+<footer class="cook-dock" id="cook-dock" hidden><div class="cook-dock-inner" id="cook-dock-inner"></div></footer>
+<dialog class="mini-sheet" id="cook-sheet" aria-labelledby="cook-sheet-h"></dialog>
+<!-- Trinskift læses op her. Fokus bliver på knappen, så man kan trykke Næste igen og igen -->
+<p class="sr-only" aria-live="polite" id="cook-live"></p>
 </body>
 </html>

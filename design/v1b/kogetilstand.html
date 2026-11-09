@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kogetilstand · RRhub</title>
+<!-- Kun i mockup: i produktion selvhostes Newsreader (SIL OFL) som woff2 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..400&display=swap">
+<link rel="stylesheet" href="../ugeplan-retninger/tokens.css">
+<link rel="stylesheet" href="v1b.css">
+<link rel="stylesheet" href="kogetilstand.css">
+<script>
+  /*
+   * Kun til mockups. Parametre:
+   *   ?vis=start|trin|tips|faerdig   &n=1-5   &pers=6   &tema=dark
+   *   &wake=nej (browseren kan ikke holde skærmen tændt)   &tips=nej   &ark=pers
+   */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('tema')) document.documentElement.dataset.theme = p.get('tema');
+  })();
+</script>
+</head>
+<!-- Farvefladen vælges ud fra opskriftens id: id 1 % 6 = 1 → tone 2 (abrikos) -->
+<body class="t2">
+
+<main class="cook" id="screen"></main>
+<footer class="cook-dock" id="dock"><div class="cook-dock-inner" id="dock-inner"></div></footer>
+<div id="sheet-root"></div>
+
+<!-- Trinskift læses op her. Fokus bliver på knappen, så man kan trykke Næste igen og igen -->
+<p class="sr-only" aria-live="polite" id="live"></p>
+
+<script>
+/*
+ * Mockup-data i samme form som GET /api/recipes/{id}. Retten er opdigtet (seed-retten med to ekstra trin).
+ * Trinteksten er her delt i stykker; i appen kommer de fede ord fra steps[].mentions {ingredientId, start, end},
+ * og koblingen fra steps[].ingredientIds. Alt bygges med textContent og DOM-elementer, aldrig innerHTML.
+ */
+var R = {
+  name: 'Pasta med kødsauce',
+  servings: 4,
+  notes: 'Saucen kan fryses i op til tre måneder.\nRester bliver til en god lasagne dagen efter.',
+  ingredients: [
+    { id: 1,  group: 'Sauce',   amount: 1,   unit: 'STK',  name: 'løg' },
+    { id: 2,  group: 'Sauce',   amount: 2,   unitLabel: 'fed', name: 'hvidløg' },
+    { id: 3,  group: 'Sauce',   amountMin: 2, amount: 3, unit: 'STK', name: 'gulerødder' },
+    { id: 4,  group: 'Sauce',   amount: 1,   unit: 'SPSK', name: 'olivenolie' },
+    { id: 5,  group: 'Sauce',   amount: 400, unit: 'G',    name: 'hakket oksekød' },
+    { id: 6,  group: 'Sauce',   amount: 1,   unit: 'PK', unitLabel: 'dåse', name: 'hakkede tomater' },
+    { id: 7,  group: 'Sauce',   amount: 1,   unit: 'DL',   name: 'fløde' },
+    { id: 8,  group: 'Sauce',   amount: 1,   unit: 'TSK',  name: 'tørret oregano' },
+    { id: 9,  group: 'Desuden', amount: 400, unit: 'G',    name: 'pasta' },
+    { id: 10, group: 'Desuden', name: 'salt' },
+    { id: 11, group: 'Desuden', name: 'parmesan', note: 'revet' }
+  ],
+  steps: [
+    { ids: [1, 2, 3], parts: ['Hak ', { m: 1, w: 'løget' }, ' og ', { m: 2, w: 'hvidløget' }, ' fint, og riv ', { m: 3, w: 'gulerødderne' }, ' groft.'] },
+    { ids: [4, 5], parts: ['Varm ', { m: 4, w: 'olien' }, ' i en stor gryde, og brun ', { m: 5, w: 'oksekødet' }, ' ved høj varme i 5–6 minutter. Del kødet med grydeskeen undervejs, så det ikke klumper. Skru ned til middel varme, kom løg, hvidløg og gulerødder i, og lad det stege et par minutter mere, til løget er blankt.'] },
+    { ids: [6, 7, 8], parts: ['Kom ', { m: 6, w: 'tomaterne' }, ' og ', { m: 7, w: 'fløden' }, ' i, og lad saucen simre under låg i 20 minutter.'] },
+    { ids: [], parts: ['Tag låget af de sidste 5 minutter, så saucen koger lidt ind. Rør i bunden en gang imellem.'] },
+    { ids: [9, 10, 11], parts: ['Kog ', { m: 9, w: 'pastaen' }, ' i rigeligt vand med ', { m: 10, w: 'salt' }, ', og server den med saucen og ', { m: 11, w: 'parmesan' }, '.'] }
+  ]
+};
+
+var UNIT = { G: 'g', KG: 'kg', ML: 'ml', DL: 'dl', L: 'l', SPSK: 'spsk', TSK: 'tsk', STK: '', PK: '' };
+var FR = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+function num(v, unit) {
+  if (unit === 'G' || unit === 'ML') return String(v >= 50 ? Math.round(v / 5) * 5 : Math.round(v));
+  if (unit === 'DL' || unit === 'L' || unit === 'KG') return (Math.round(v * 10) / 10).toString().replace('.', ',');
+  var whole = Math.floor(v + 1e-9), rest = Math.round((v - whole) * 100) / 100;
+  if (rest === 0) return String(whole);
+  if (FR[rest]) return (whole ? whole : '') + FR[rest];
+  return (Math.round(v * 10) / 10).toString().replace('.', ',');
+}
+function amountText(i, f) {
+  if (i.amount == null) return '';
+  var u = i.unitLabel || UNIT[i.unit] || '';
+  var a = num(i.amount * f, i.unit);
+  if (i.amountMin != null) a = num(i.amountMin * f, i.unit) + '–' + a;
+  return u ? a + '\u00a0' + u : a;
+}
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function svg(d, extra) {
+  var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+  d.split('|').forEach(function (pd) { var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', pd); s.append(p); });
+  return s;
+}
+var ICON = {
+  x: 'M6 6l12 12|M18 6L6 18',
+  left: 'M19 12H5|M11 6l-6 6 6 6',
+  right: 'M5 12h14|M13 6l6 6-6 6',
+  down: 'M6 9l6 6 6-6',
+  screen: 'M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z|M11 17.5h2'
+};
+
+var q = new URLSearchParams(location.search);
+var S = {
+  view: { start: 'start', trin: 'step', tips: 'tips', faerdig: 'done' }[q.get('vis')] || 'start',
+  n: Math.min(Math.max(parseInt(q.get('n'), 10) || 1, 1), R.steps.length),
+  pers: parseInt(q.get('pers'), 10) || R.servings,
+  wake: q.get('wake') !== 'nej',
+  sheet: q.get('ark') === 'pers',
+  dir: null
+};
+if (q.get('tips') === 'nej') R.notes = '';
+var total = R.steps.length;
+var byId = function (id) { return R.ingredients.find(function (x) { return x.id === id; }); };
+
+/* ---------- Dele ---------- */
+function closeBtn(label) {
+  var b = el('a', 'x'); b.href = 'opskrift.html'; b.setAttribute('aria-label', label || 'Luk kogetilstand og gå til opskriften');
+  b.append(svg(ICON.x)); return b;
+}
+function bar(withPers) {
+  var b = el('div', 'cook-bar');
+  b.append(closeBtn());
+  if (S.wake) {
+    var w = el('span', 'awake'); w.append(svg(ICON.screen), document.createTextNode('Skærmen holdes tændt')); b.append(w);
+  } else b.append(el('span'));
+  if (withPers) {
+    var p = el('button', 'pers-btn'); p.type = 'button';
+    p.setAttribute('aria-label', S.pers + ' personer. Ret antal portioner');
+    p.setAttribute('aria-haspopup', 'dialog');
+    p.append(document.createTextNode(S.pers + ' pers.'), svg(ICON.down));
+    p.onclick = function () { S.sheet = true; render(); };
+    b.append(p);
+  }
+  return b;
+}
+function progress(upto) {
+  var p = el('div', 'progress'); p.setAttribute('aria-hidden', 'true');
+  for (var i = 1; i <= total; i++) p.append(el('span', i <= upto ? 'on' : null));
+  return p;
+}
+function stepper() {
+  var wrap = el('div', 'portions');
+  var lbl = el('span', 'lbl', 'Portioner'); lbl.id = 'pl';
+  lbl.append(el('small', null, S.pers === R.servings ? 'Som i opskriften' : 'Opskriften er til ' + R.servings));
+  var st = el('div', 'stepper'); st.setAttribute('role', 'group'); st.setAttribute('aria-labelledby', 'pl');
+  var m = el('button', null, '−'); m.type = 'button'; m.setAttribute('aria-label', 'Færre portioner'); m.disabled = S.pers <= 1;
+  var o = el('output', 'num'); o.setAttribute('aria-live', 'polite'); o.append(S.pers + ' ', el('span', 'add', 'pers.'));
+  var p = el('button', null, '+'); p.type = 'button'; p.setAttribute('aria-label', 'Flere portioner');
+  m.onclick = function () { if (S.pers > 1) { S.pers--; render('#pl'); } };
+  p.onclick = function () { if (S.pers < 50) { S.pers++; render('#pl'); } };
+  st.append(m, o, p); wrap.append(lbl, st); return wrap;
+}
+function ingRow(i, f) {
+  var li = el('li', i.amount == null ? 'free' : null);
+  if (i.amount != null) li.append(el('span', 'amt', amountText(i, f)));
+  var nm = el('span', 'nm', i.name); if (i.note) nm.append(el('span', 'note', ', ' + i.note));
+  li.append(nm); return li;
+}
+function dock(nodes, cls) {
+  var d = document.getElementById('dock'); d.className = 'cook-dock' + (cls ? ' ' + cls : '');
+  var inner = document.getElementById('dock-inner'); inner.textContent = '';
+  nodes.forEach(function (n) { inner.append(n); });
+}
+function navRow(backLabel, nextLabel, onBack, onNext, nextIcon) {
+  var row = el('div', 'nav-row');
+  var b = el('button', 'btn-back'); b.type = 'button'; b.id = 'back';
+  b.append(svg(ICON.left), document.createTextNode(backLabel)); b.onclick = onBack;
+  var n = el('button', 'btn-primary'); n.type = 'button'; n.id = 'next';
+  n.append(document.createTextNode(nextLabel)); if (nextIcon !== false) n.append(svg(ICON.right)); n.onclick = onNext;
+  row.append(b, n); return row;
+}
+function kbdHint() {
+  var h = el('p', 'kbd-hint');
+  h.append(el('kbd', null, '←'), document.createTextNode(' og '), el('kbd', null, '→'), document.createTextNode(' skifter trin · '), el('kbd', null, 'Esc'), document.createTextNode(' lukker'));
+  return h;
+}
+
+/* ---------- Skærme ---------- */
+function viewStart(scr, f) {
+  var flat = el('header', 'start-flat');
+  var b = el('div', 'cook-bar'); b.append(closeBtn('Tilbage til opskriften'));
+  flat.append(b);
+  var h = el('h1'); h.append(R.name + ', ', el('span', 'add', S.pers + ' pers.')); flat.append(h);
+  flat.append(el('p', 'meta', total + ' trin, ét ad gangen'));
+  scr.append(flat);
+
+  var cols = el('div', 'start-cols');
+  var left = el('div'); left.append(stepper()); cols.append(left);
+  var g = el('section', 'gather'); g.setAttribute('aria-labelledby', 'g-h');
+  var gh = el('h2', null, 'Find frem'); gh.id = 'g-h'; g.append(gh);
+  g.append(el('p', 'sec-note', 'Alt til ' + S.pers + ' personer. Mængderne står også ved hvert trin.'));
+  var groups = [];
+  R.ingredients.forEach(function (i) { if (groups.indexOf(i.group) < 0) groups.push(i.group); });
+  groups.forEach(function (gn) {
+    g.append(el('h3', 'grp-name', gn));
+    var ul = el('ul');
+    R.ingredients.filter(function (i) { return i.group === gn; }).forEach(function (i) {
+      var li = el('li', 'ing' + (i.amount == null ? ' free' : ''));
+      if (i.amount != null) li.append(el('span', 'amt', amountText(i, f)));
+      var nm = el('span', i.amount == null ? 'nm-only' : null, i.name); if (i.note) nm.append(el('span', 'note', ', ' + i.note));
+      li.append(nm); ul.append(li);
+    });
+    g.append(ul);
+  });
+  cols.append(g); scr.append(cols);
+
+  var stack = el('div', 'dock-stack');
+  if (!S.wake) {
+    var wn = el('p', 'wake-note');
+    wn.append(el('b', null, 'Skærmen kan slukke undervejs. '), document.createTextNode('Din browser kan ikke holde den tændt, så rør den en gang imellem.'));
+    stack.append(wn);
+  }
+  var go = el('button', 'btn-primary'); go.type = 'button'; go.id = 'go';
+  go.append(document.createTextNode('Start'), svg(ICON.right));
+  go.onclick = function () { S.view = 'step'; S.n = 1; S.dir = 'from-right'; render('#next'); };
+  stack.append(go);
+  dock([stack], 'start-dock');
+}
+
+function viewStep(scr, f) {
+  var st = R.steps[S.n - 1];
+  scr.append(bar(true), progress(S.n));
+  var body = el('div', 'step-body' + (S.dir ? ' ' + S.dir : ''));
+  var left = el('div');
+  var h = el('h1', 'step-head'); h.id = 'step-h'; h.tabIndex = -1;
+  h.append('Trin ' + S.n + ' ', el('span', 'add', 'af ' + total));
+  left.append(h);
+  var p = el('p', 'step-text'), len = 0;
+  st.parts.forEach(function (part) {
+    if (typeof part === 'string') { p.append(part); len += part.length; return; }
+    var i = byId(part.m);
+    if (i.amount == null) { p.append(part.w); len += part.w.length; return; }
+    var t = amountText(i, f) + '\u00a0' + i.name.split(' ')[0] + (i.name.indexOf(' ') > 0 ? ' ' + i.name.split(' ').slice(1).join(' ') : ''); p.append(el('b', null, t)); len += t.length;
+  });
+  if (len <= 110) p.classList.add('short'); else if (len > 220) p.classList.add('long');
+  left.append(p); body.append(left);
+
+  if (st.ids.length) {
+    var box = el('section', 'for-step'); box.setAttribute('aria-labelledby', 'fs-h');
+    var bh = el('h2', null, 'Til dette trin'); bh.id = 'fs-h'; box.append(bh);
+    var ul = el('ul'); st.ids.forEach(function (id) { ul.append(ingRow(byId(id), f)); }); box.append(ul);
+    body.append(box);
+  } else {
+    body.append(el('p', 'no-ing', 'Ingen nye ingredienser i dette trin.'));
+  }
+  scr.append(body);
+
+  var last = S.n === total, hasTips = !!R.notes.trim();
+  dock([kbdHint(), navRow(
+    S.n === 1 ? 'Oversigt' : 'Tilbage',
+    last ? (hasTips ? 'Til tips' : 'Færdig') : 'Næste',
+    back, next, !(last && !hasTips)
+  )]);
+}
+
+function viewTips(scr) {
+  scr.classList.add('tips-screen');
+  scr.append(bar(false), progress(total));
+  var t = el('section', 'tips'); t.setAttribute('aria-labelledby', 'step-h');
+  var h = el('h1', null, 'Tips'); h.id = 'step-h'; h.tabIndex = -1; t.append(h);
+  var tx = el('div', 'tips-text'); R.notes.split('\n').filter(function (l) { return l.trim(); }).forEach(function (l) { tx.append(el('p', null, l)); }); t.append(tx);
+  scr.append(t);
+  dock([kbdHint(), navRow('Tilbage', 'Færdig', back, next, false)]);
+}
+
+function viewDone(scr) {
+  document.body.classList.add('done');
+  scr.classList.add('done-screen');
+  var b = el('div', 'cook-bar'); b.append(closeBtn('Tilbage til opskriften')); scr.append(b);
+  var h = el('h1', null, 'Velbekomme'); h.id = 'step-h'; h.tabIndex = -1; scr.append(h);
+  var m = el('p', 'meta'); m.append(R.name + ', ' + S.pers + ' pers.'); scr.append(m);
+  var stack = el('div', 'dock-stack');
+  var a = el('a', 'btn-primary on-tone', 'Tilbage til opskriften'); a.href = 'opskrift.html';
+  var again = el('button', 'text-btn', 'Se trinene igen'); again.type = 'button';
+  again.onclick = function () { S.view = 'step'; S.n = 1; S.dir = 'from-left'; render('#next'); };
+  stack.append(a, again);
+  dock([stack], 'on-tone done-dock');
+}
+
+function sheet() {
+  var root = document.getElementById('sheet-root'); root.textContent = '';
+  if (!S.sheet) return;
+  var scrim = el('div', 'cook-scrim'); scrim.onclick = closeSheet;
+  var s = el('div', 'mini-sheet'); s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-labelledby', 'ms-h');
+  s.append(el('div', 'grabber'));
+  var t = el('div', 'sheet-title'); var h = el('h2', null, 'Hvor mange spiser med?'); h.id = 'ms-h'; t.append(h); s.append(t);
+  s.append(stepper());
+  s.append(el('p', 'hint', 'Mængderne i alle trin følger med. Tider og grader i teksten ændres ikke.'));
+  var ok = el('button', 'btn-primary', 'Færdig'); ok.type = 'button'; ok.onclick = closeSheet; s.append(ok);
+  root.append(scrim, s);
+}
+function closeSheet() { S.sheet = false; render('.pers-btn'); }
+
+/* ---------- Navigation ---------- */
+function announce() {
+  var live = document.getElementById('live');
+  if (S.view === 'step') live.textContent = 'Trin ' + S.n + ' af ' + total + '. ' + document.querySelector('.step-text').textContent;
+  else if (S.view === 'tips') live.textContent = 'Tips. ' + R.notes;
+  else if (S.view === 'done') live.textContent = 'Velbekomme.';
+  else live.textContent = '';
+}
+function next() {
+  S.dir = 'from-right';
+  if (S.view === 'step' && S.n < total) S.n++;
+  else if (S.view === 'step') S.view = R.notes.trim() ? 'tips' : 'done';
+  else if (S.view === 'tips') S.view = 'done';
+  render('#next'); announce();
+}
+function back() {
+  S.dir = 'from-left';
+  if (S.view === 'tips') { S.view = 'step'; S.n = total; }
+  else if (S.view === 'step' && S.n > 1) S.n--;
+  else if (S.view === 'step') S.view = 'start';
+  render('#back'); announce();
+}
+
+function render(focusSel) {
+  var f = S.pers / R.servings;
+  document.body.classList.remove('done');
+  var scr = document.getElementById('screen'); scr.textContent = ''; scr.className = 'cook';
+  ({ start: viewStart, step: viewStep, tips: viewTips, done: viewDone })[S.view](scr, f);
+  sheet();
+  S.dir = null;
+  var target = S.sheet ? document.querySelector('.mini-sheet .stepper button:last-child')
+    : focusSel && (document.querySelector(focusSel) || document.getElementById('step-h'));
+  if (target && focusSel) target.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+/* Piletaster og Esc. Ikke mens arket er åbent, og ikke når fokus står i et felt */
+document.addEventListener('keydown', function (e) {
+  if (S.sheet) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.target.closest('input, textarea, select')) return;
+  if (S.view === 'start' || S.view === 'done') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+  if (e.key === 'Escape') location.href = 'opskrift.html';
+});
+
+/* Swipe: vandret træk på mindst 60 px, der er tydeligt mere vandret end lodret */
+var sx = null, sy = 0;
+document.addEventListener('touchstart', function (e) { if (S.sheet) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', function (e) {
+  if (sx == null || (S.view !== 'step' && S.view !== 'tips')) { sx = null; return; }
+  var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { dx < 0 ? next() : back(); }
+}, { passive: true });
+
+render();
+</script>
+</body>
+</html>

@@ -55,6 +55,8 @@ class HealthControllerTest {
         mvc.perform(get("/js/opskrift-formular.js")).andExpect(status().isOk());
         mvc.perform(get("/js/recipe-text.js")).andExpect(status().isOk());
         mvc.perform(get("/js/recipe-image.js")).andExpect(status().isOk());
+        mvc.perform(get("/js/recipe-steps.js")).andExpect(status().isOk());
+        mvc.perform(get("/js/cook-mode.js")).andExpect(status().isOk());
     }
 
     @Test

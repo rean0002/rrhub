@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -54,6 +56,18 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> concurrentChange(ObjectOptimisticLockingFailureException e) {
         log.info("Samtidig ændring afvist: {}", e.getPersistentClassName());
         return json(HttpStatus.CONFLICT, ApiError.of("Opskriften blev ændret samtidig. Hent den igen."));
+    }
+
+    /**
+     * Databasen opgav en lås (deadlock eller timeout). Ugeplanen og sletning af opskrifter låser i samme rækkefølge,
+     * så det bør ikke ske; sker det alligevel, giver det en besked og ikke 500, og det logges som WARN med SQLState.
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ApiError> lockFailure(PessimisticLockingFailureException e) {
+        // WARN: en deadlock eller låse-timeout skal ikke ske ved normal brug, så den skal kunne findes i loggen
+        log.warn("Samtidig ændring afbrudt af databasen: {} (SQLState {})",
+                e.getMostSpecificCause().getClass().getSimpleName(), sqlState(e));
+        return json(HttpStatus.CONFLICT, ApiError.of("Nogen ændrede det samme på samme tid. Prøv igen."));
     }
 
     @ExceptionHandler(InvalidInputException.class)
@@ -158,6 +172,17 @@ public class ApiExceptionHandler {
             return path;
         }
         return path.substring(0, path.lastIndexOf('['));
+    }
+
+    /** Databasens fejlkode (fx 40P01 for deadlock) fra den inderste SQLException, eller "ukendt". */
+    static String sqlState(Throwable e) {
+        String state = null;
+        for (Throwable t = e; t != null && t.getCause() != t; t = t.getCause()) {
+            if (t instanceof SQLException sql && sql.getSQLState() != null) {
+                state = sql.getSQLState();
+            }
+        }
+        return state == null ? "ukendt" : state;
     }
 
     private static ResponseEntity<ApiError> json(HttpStatus status, ApiError error) {

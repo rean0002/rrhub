@@ -22,6 +22,7 @@ import dk.rrhub.madplan.parse.RecipeParseResult;
 import dk.rrhub.madplan.parse.RecipeParseService;
 import dk.rrhub.madplan.parse.RecipeTextParts;
 import dk.rrhub.madplan.repository.ItemRepository;
+import dk.rrhub.madplan.repository.PlanMealRepository;
 import dk.rrhub.madplan.repository.RecipeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,16 +60,18 @@ public class RecipeService {
     private final CurrentHousehold currentHousehold;
     private final RecipeParseService parseService;
     private final IngredientParseService ingredientParseService;
+    private final PlanMealRepository planMeals;
 
     public RecipeService(RecipeRepository recipes, ItemRepository items, HouseholdRepository households,
                          CurrentHousehold currentHousehold, RecipeParseService parseService,
-                         IngredientParseService ingredientParseService) {
+                         IngredientParseService ingredientParseService, PlanMealRepository planMeals) {
         this.recipes = recipes;
         this.items = items;
         this.households = households;
         this.currentHousehold = currentHousehold;
         this.parseService = parseService;
         this.ingredientParseService = ingredientParseService;
+        this.planMeals = planMeals;
     }
 
     /**
@@ -160,10 +163,22 @@ public class RecipeService {
         return RecipeSummary.of(recipe, recipe.unknownCount());
     }
 
-    /** Sletter opskriften med trin og ingredienser. */
+    /**
+     * Sletter opskriften med trin og ingredienser. Dage i ugeplanen med retten bliver tomme (hjemme, intet valgt):
+     * databasen sætter deres recipe_id til NULL (ON DELETE SET NULL), og restedage fra dem tømmes bagefter, ligesom
+     * når en kildedag slettes. Opskrifter slettes altså også, når de er brugt i en plan (ingen 409). Dagene i de uger,
+     * hvor retten er planlagt, låses først, så en samtidig planlægning hverken giver deadlock eller en forkert 409.
+     */
     @Transactional
     public void delete(Integer id) {
-        recipes.delete(findForUpdate(id));
+        Recipe recipe = findForUpdate(id);
+        Integer householdId = recipe.getHousehold().getId();
+        // Låserækkefølge som i WeekPlanService: retten, derefter ugernes dage sorteret efter uge og dag
+        planMeals.lockWeeksUsingRecipe(id);
+        recipes.delete(recipe);
+        recipes.flush();
+        planMeals.clearLeftoversWithoutRecipe(householdId);
+        // TODO trin 8-9: genberegn indkøbslisterne for de uger, hvor retten var planlagt
     }
 
     // ---------- Gem ----------

@@ -136,6 +136,39 @@ CREATE TABLE IF NOT EXISTS recipe_image (
 );
 
 -- ---------------------------------------------------------------------
+-- week_plan: en uge i husstandens madplan (trin 7a). Oprettes først, når en dag i ugen gemmes.
+-- week_start er altid en mandag.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS week_plan (
+    id           SERIAL  PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES household(id),
+    week_start   DATE    NOT NULL CHECK (EXTRACT(ISODOW FROM week_start) = 1),
+    UNIQUE (household_id, week_start)
+);
+
+-- ---------------------------------------------------------------------
+-- plan_meal: et måltid i ugen (trin 7a). Findes rækken, er man hjemme den dag; ellers er man ude.
+-- Kun aftensmad i v1 (meal_type 'DINNER'). En dag har enten en ret, rester eller ingen af delene
+-- (hjemme, men intet valgt endnu). Rester peger på en tidligere dag i samme uge med en ret, som ikke
+-- selv er rester (tjekkes i WeekPlanService). Slettes kildedagen, bliver restedagen tom (SET NULL).
+-- Slettes en opskrift, bliver dagen tom (SET NULL), og dens restedage tømmes af RecipeService.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS plan_meal (
+    id                SERIAL      PRIMARY KEY,
+    week_plan_id      INTEGER     NOT NULL REFERENCES week_plan(id) ON DELETE CASCADE,
+    day_of_week       SMALLINT    NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),   -- 1 = mandag
+    meal_type         VARCHAR(10) NOT NULL DEFAULT 'DINNER' CHECK (meal_type IN ('DINNER')),
+    persons           SMALLINT    NOT NULL CHECK (persons BETWEEN 1 AND 20),
+    recipe_id         INTEGER     NULL REFERENCES recipe(id) ON DELETE SET NULL,
+    leftovers_from_id INTEGER     NULL REFERENCES plan_meal(id) ON DELETE SET NULL,
+    CHECK (recipe_id IS NULL OR leftovers_from_id IS NULL),
+    CHECK (leftovers_from_id <> id),
+    UNIQUE (week_plan_id, day_of_week, meal_type)
+);
+CREATE INDEX IF NOT EXISTS plan_meal_recipe_idx ON plan_meal (recipe_id);
+CREATE INDEX IF NOT EXISTS plan_meal_leftovers_from_idx ON plan_meal (leftovers_from_id);
+
+-- ---------------------------------------------------------------------
 -- Startdata: én husstand og de 7 Netto-afdelinger
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)

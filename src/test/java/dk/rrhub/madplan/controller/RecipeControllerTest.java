@@ -556,6 +556,15 @@ class RecipeControllerTest {
     }
 
     @Test
+    void decimaltalSomPortionerGiver400() throws Exception {
+        // spring.jackson.deserialization.accept-float-as-int=false: 2.5 afrundes ikke til 2
+        mvc.perform(json(post("/api/recipes"), VALID.replace("\"servings\": 4", "\"servings\": 2.5")).with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.servings").value("Ugyldig værdi."));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void ukendtEnhedGiver400() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
                         "{\"rawText\":\"1 kop mel\",\"amount\":1,\"unit\":\"KOP\",\"name\":\"mel\"}")).with(member()))

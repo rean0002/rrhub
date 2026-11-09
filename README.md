@@ -24,7 +24,7 @@ docker compose down -v
 docker compose up --build
 ```
 
-Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
+Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d eller `week_plan` og `plan_meal` i trin 7a), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
 
 ```
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/schema.sql
@@ -59,7 +59,27 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6g)
+## Hvad der virker nu (trin 7a)
+
+Ugeplanen findes i API'et med reglerne for rester og standardantal personer. Tavlen (skærmen) kommer i trin 7b, så indtil da prøves den med `http/requests.http`.
+
+- **`GET /api/weeks/{weekStart}`** (fx `/api/weeks/2026-11-09`) giver altid 7 dage, mandag til søndag, med dato, `home`, `persons`, `recipe` (`id`, `name`, `servings`, `imageVersion`), `leftoversFromDay`, `leftoverDays` og `totalPersons`, plus husstandens `defaultPersons`. En uge, der ikke er planlagt, giver 7 dage ude, uden at noget gemmes.
+- **`PUT /api/weeks/{weekStart}/days/{dayOfWeek}`** sætter dagen til hjemme og **ændrer kun de felter, der sendes**, så to, der retter hver sit på samme dag, ikke sletter hinandens ændring:
+  - Et felt, der ikke sendes, beholder dagens værdi. En ny dag får husstandens standardantal personer og intet valgt.
+  - `{"persons": 3}` ændrer kun personer. Retten, resterne og restedagene fra dagen bliver, som de er.
+  - `{"recipeId": 7}` sætter retten og fjerner rester. `{"leftoversFromDay": 1}` sætter rester og fjerner retten.
+  - `{"recipeId": null}` fjerner retten, og `{"leftoversFromDay": null}` fjerner resterne. Dagen bliver tom (hjemme, intet valgt). `null` fjerner kun sit eget felt.
+  - `{}` sætter en ny dag til hjemme uden at vælge noget og ændrer intet på en dag, der allerede er hjemme.
+  - `"persons": null` og decimaltal (`2.5`) giver 400.
+- Ugen oprettes, første gang en dag gemmes. **`DELETE`** på samme adresse sætter dagen til ude. Alle tre svarer med hele ugen, fordi én ændring kan tømme andre dage.
+- **Rester** kan kun være fra en tidligere dag i samme uge, som selv har en ret og ikke er rester. Mandag kan derfor aldrig være rester (søndag til mandag i ugen efter er ikke med i v1). Kildedagen får `leftoverDays` og `totalPersons` = egne personer plus restedagenes, som retten og senere indkøbslisten skaleres efter. Mister kildedagen sin ret, bliver den selv rester eller sættes til ude, bliver restedagene tomme (hjemme, intet valgt). Får den bare en anden ret, spiser restedagene af den nye.
+- **Decimaltal** i heltalsfelter (fx `"servings": 2.5` på en opskrift) giver nu 400 i hele API'et i stedet for at blive afrundet.
+- **Fejl** giver 400 med en dansk besked ved feltet: en uge, der ikke starter mandag (`weekStart`), en dag uden for 1-7, personer uden for 1-20, en ret fra en anden husstand (`recipeId`), både ret og rester, eller rester fra en dag, der ikke må være kilde (`leftoversFromDay`).
+- **To på én gang:** hver ændring låser ugen, så den sidste vinder pr. felt, og reglerne for rester brydes aldrig. Slettes en ret, mens den sættes på en dag, venter den ene på den anden: enten gemmes dagen først og bliver tom ved sletningen, eller også giver `PUT` 400 "Retten findes ikke.".
+- **En opskrift kan slettes**, selv om den står i en ugeplan. Dagen bliver tom, og restedage fra den bliver også tomme.
+- Indkøbslisten bliver ikke genberegnet endnu (trin 8-9).
+
+## Fra trin 6g
 
 En hel opskriftstekst, fx fra TikTok, kan sættes ind i ét felt, og appen deler den selv op.
 

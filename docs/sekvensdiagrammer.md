@@ -1,6 +1,6 @@
 # Sekvensdiagrammer
 
-Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3 og 5 er bygget. Nr. 4 er planlagt. Se [[arkitektur]] og [[klassediagram]].
+Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3, 5 og 6 (backend) er bygget. Nr. 4 er planlagt. Se [[arkitektur]] og [[klassediagram]].
 
 ## 1. Log ind og hent "Hej A" (bygget, trin 2)
 
@@ -222,3 +222,32 @@ sequenceDiagram
         S-->>B: image/jpeg, private, no-cache, nosniff
     end
 ```
+
+## 6. Sæt en dag til rester (backend bygget i trin 7a, Tavlen kommer i trin 7b)
+
+To kan planlægge samme uge på én gang. Låsen på ugen gør, at ændringerne kommer efter hinanden, og den sidste vinder pr. dag.
+
+```mermaid
+sequenceDiagram
+    participant T as Tavlen
+    participant C as WeekPlanController
+    participant S as WeekPlanService
+    participant DB as PostgreSQL
+
+    T->>C: PUT /api/weeks/2026-11-09/days/3 {persons: 2, leftoversFromDay: 1}
+    C->>C: @Valid (personer 1-20, dag 1-7), WeekPath: mandag og dag 1-7, ellers 400
+    C->>S: setDay(weekStart, 3, request)
+    S->>S: Ikke både ret og rester, rester kun fra en tidligere dag (ellers 400)
+    Note over S,DB: Med recipeId låses retten først (SELECT recipe ... FOR SHARE), ligesom sletning låser ret før dage
+    S->>DB: INSERT week_plan ... ON CONFLICT DO NOTHING (ugen oprettes første gang)
+    S->>DB: SELECT week_plan ... FOR UPDATE (venter, hvis den anden gemmer i samme uge)
+    S->>DB: SELECT plan_meal ... FOR UPDATE (ugens dage)
+    S->>S: Mandag skal være hjemme, have en ret og ikke selv være rester (ellers 400)
+    S->>DB: INSERT/UPDATE plan_meal (onsdag: leftovers_from_id = mandag). Felter, der ikke er sendt, beholdes
+    S->>S: TODO trin 8-9: genberegn indkøbslisten
+    S->>DB: SELECT plan_meal join fetch recipe (svaret i én forespørgsel)
+    S-->>C: WeekResponse (7 dage)
+    C-->>T: 200, mandag har leftoverDays [3] og totalPersons = mandagens + onsdagens personer
+```
+
+Sættes mandag senere til ude (`DELETE .../days/1`), eller får den ingen ret eller bliver selv rester, bliver onsdag tom (hjemme, intet valgt). Får mandag bare en anden ret, spiser onsdag rester af den nye ret.

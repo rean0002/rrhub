@@ -2,7 +2,7 @@
 
 Databasens tabeller i version 1. Tabellerne øverst er bygget i `database/schema.sql`. De øvrige står i datamodellen i [[plan-v1]] og bygges i de kommende trin. Se [[domaenemodel]] for begreberne bag.
 
-## Bygget (trin 1-6d)
+## Bygget (trin 1-7a)
 
 ```mermaid
 erDiagram
@@ -19,6 +19,10 @@ erDiagram
     item |o--o{ recipe_ingredient : "er (null = ukendt)"
     recipe ||--o| recipe_image : "billede"
     app_user |o--o{ recipe_image : "uploadet af"
+    household ||--o{ week_plan : "planlægger"
+    week_plan ||--o{ plan_meal : "dage hjemme"
+    recipe |o--o{ plan_meal : "laves (SET NULL)"
+    plan_meal |o--o{ plan_meal : "rester fra (SET NULL)"
 
     household {
         serial id PK
@@ -95,36 +99,33 @@ erDiagram
         timestamptz uploaded_at
         int uploaded_by FK "SET NULL"
     }
+    week_plan {
+        serial id PK
+        int household_id FK
+        date week_start "altid en mandag, unik pr. husstand"
+    }
+    plan_meal {
+        serial id PK
+        int week_plan_id FK "slettes med ugen"
+        smallint day_of_week "1-7, mandag = 1"
+        varchar meal_type "DINNER"
+        smallint persons "1-20"
+        int recipe_id FK "null ved rester eller tom dag"
+        int leftovers_from_id FK "kildedagen ved rester"
+    }
 ```
 
-## Planlagt (trin 7-9)
+## Planlagt (trin 8-9)
 
 ```mermaid
 erDiagram
-    week_plan ||--o{ plan_meal : "dage hjemme"
-    recipe |o--o{ plan_meal : "laves"
-    plan_meal |o--o{ plan_meal : "rester fra"
     week_plan ||--o| shopping_list : "giver"
     shopping_list ||--o{ shopping_list_line : "linjer"
     item |o--o{ shopping_list_line : "af"
     app_user |o--o{ shopping_list_line : "ændret af"
 
-    recipe {
-        serial id PK "bygget, se ovenfor"
-    }
     week_plan {
-        serial id PK
-        int household_id FK
-        date week_start "altid en mandag"
-    }
-    plan_meal {
-        serial id PK
-        int week_plan_id FK
-        smallint day_of_week "1-7"
-        varchar meal_type "DINNER"
-        smallint persons
-        int recipe_id FK
-        int leftovers_from_id FK
+        serial id PK "bygget, se ovenfor"
     }
     shopping_list {
         serial id PK
@@ -153,5 +154,6 @@ erDiagram
 - **Enheder** er en CHECK-liste på `item.unit` og `recipe_ingredient.unit`. Java-enum'en `Unit` har de samme værdier.
 - **Opskriftens ingredienser** har de samme regler som i Java: et interval kræver `amount_min < amount`, en enhed kræver en mængde, og enhed og ord (`unit_label`) står kun sammen ved `PK` ("1 bundt"). En vare, der bruges i en opskrift, kan ikke slettes (`RESTRICT`, 409 i API'et). Slettes et trin, mister ingrediensen bare sin kobling (`SET NULL`).
 - **Billedet** ligger i sin egen tabel med `recipe_id` som primærnøgle, så der højst er ét pr. ret, og så billedets bytes aldrig hentes, når opskrifter listes (`Recipe` har ingen kobling til `RecipeImage`). Det slettes sammen med retten (`ON DELETE CASCADE`) og kommer med i backuppen. `recipe.image_updated_at` er sat, når der findes en række, og bruges som `imageVersion` (`?v=`). CHECK sikrer højst 1 MB og højst 1600 px pr. side, ligesom serveren.
+- **Ugeplanen** (trin 7a): `week_plan` har `UNIQUE (household_id, week_start)` og en CHECK på, at `week_start` er en mandag. Ugen oprettes først, når en dag gemmes. En dag er hjemme, når der findes en `plan_meal`; `UNIQUE (week_plan_id, day_of_week, meal_type)` giver højst ét aftensmåltid pr. dag. CHECK sikrer, at en dag ikke både har en ret og rester og ikke er rester fra sig selv, og at `persons` er 1-20. At kilden ligger tidligere i samme uge, har en ret og ikke selv er rester, tjekkes i `WeekPlanService`, fordi det går på tværs af rækker. Slettes kildedagen, bliver restedagen tom (`ON DELETE SET NULL`). Slettes en opskrift, bliver dagen tom (`ON DELETE SET NULL`, ingen 409), og `RecipeService` tømmer restedagene fra den i samme transaktion.
 - **Penge** gemmes i øre som heltal, når priser kommer i v2.
 - **Skemaændringer:** indtil første deploy rettes kun `schema.sql`, og den lokale database nulstilles med `docker compose down -v`. Efter deploy kommer ændringer som migrationer i `database/migrations/`.

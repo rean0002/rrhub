@@ -1,6 +1,6 @@
 # Klassediagram
 
-Java-klasserne, som de ser ud efter trin 6d. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i seks, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
+Java-klasserne, som de ser ud efter trin 7a. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i syv, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
@@ -454,6 +454,7 @@ classDiagram
         <<JpaRepository>>
         +findByIdAndHouseholdId(id, householdId)
         +findForUpdate(id, householdId)
+        +findForShare(id, householdId)
         +findWithIngredients(id, householdId)
         +search(householdId, pattern, favorite)
         +countUnknownByRecipe(householdId)
@@ -471,6 +472,7 @@ classDiagram
     RecipeService --> RecipeParseService : parse
     RecipeService --> IngredientParseService : catalogNames
     RecipeService ..> IngredientMentions : mentions ved GET
+    RecipeService --> PlanMealRepository : lockWeeksUsingRecipe og clearLeftoversWithoutRecipe ved slet
 ```
 
 `Recipe` ejer sine trin og ingredienser (`cascade` og `orphanRemoval`), og begge lister er sorteret efter `position`, der starter ved 0. En ingrediens peger på højst ét trin (`step_id`) og på en vare, eller på ingen vare, når den er ukendt. `PUT` tømmer begge lister, flusher (så de gamle trin er slettet, før de nye rammer `UNIQUE (recipe_id, position)`), lægger de nye trin på og flusher igen, før ingredienserne lægges på. Så indsættes `step_id` med det samme. Det hele sker i én transaktion, og `stepIndex` i forespørgslen bliver til det tilsvarende `RecipeStep`. Ret, favorit og slet henter opskriften med `findForUpdate` (`SELECT ... FOR UPDATE`), så to samtidige ændringer af samme opskrift venter på hinanden, og den sidste vinder.
@@ -561,6 +563,92 @@ classDiagram
 
 Efter en sletning starter versionen forfra fra uret. Den kan i teorien ramme en gammel version, hvis serverens ur går baglæns, men så viser browseren højst det gamle billede fra sin egen private cache. Det er accepteret, fordi en kolonne kun til at huske den sidste version ikke er det værd i v1.
 
+## 7. Ugeplan (trin 7a)
+
+```mermaid
+classDiagram
+    direction LR
+
+    class WeekPlan {
+        <<Entity>>
+        -Integer id
+        -LocalDate weekStart
+    }
+    class PlanMeal {
+        <<Entity>>
+        -Integer id
+        -short dayOfWeek
+        -MealType mealType
+        -short persons
+        +plan(persons, Recipe, PlanMeal leftoversFrom)
+        +clearLeftovers()
+        +isLeftovers() boolean
+        +canBeLeftoversSource() boolean
+        +isLeftoversFrom(PlanMeal) boolean
+    }
+    class MealType {
+        <<enumeration>>
+        DINNER
+    }
+
+    WeekPlan "*" --> "1" Household
+    PlanMeal "*" --> "1" WeekPlan : weekPlan
+    PlanMeal "*" --> "0..1" Recipe : recipe
+    PlanMeal "*" --> "0..1" PlanMeal : leftoversFrom
+    PlanMeal --> MealType
+
+    class WeekPlanController {
+        <<RestController /api/weeks/weekStart>>
+        +get(weekStart) WeekResponse
+        +setDay(weekStart, dayOfWeek, PlanDayRequest) WeekResponse
+        +removeDay(weekStart, dayOfWeek) WeekResponse
+    }
+    class WeekPlanService {
+        <<Service>>
+        +get(weekStart) WeekResponse
+        +setDay(weekStart, dayOfWeek, PlanDayRequest) WeekResponse
+        +removeDay(weekStart, dayOfWeek) WeekResponse
+    }
+    class WeekPath {
+        <<dto>>
+        +weekStart(LocalDate)$ LocalDate
+        +dayOfWeek(int)$ int
+    }
+    class WeekPlanRepository {
+        <<JpaRepository>>
+        +findByHouseholdIdAndWeekStart(householdId, weekStart)
+        +insertIfMissing(householdId, weekStart)
+        +findForUpdate(householdId, weekStart)
+    }
+    class PlanMealRepository {
+        <<JpaRepository>>
+        +findWithRecipes(weekPlanId)
+        +findForUpdate(weekPlanId)
+        +lockWeeksUsingRecipe(recipeId) List~Integer~
+        +clearLeftoversWithoutRecipe(householdId) int
+    }
+
+    WeekPlanController --> WeekPlanService
+    WeekPlanController ..> WeekPath : tjekker adressen
+    WeekPlanService ..> WeekPath
+    WeekPlanService --> WeekPlanRepository
+    WeekPlanService --> PlanMealRepository
+    WeekPlanService --> RecipeRepository : findForShare
+    WeekPlanService --> CurrentHousehold : currentUser (husstand og standardantal)
+```
+
+En dag er hjemme, når der findes en `PlanMeal`. Den har enten en ret, rester fra en tidligere dag eller ingen af delene (hjemme, intet valgt). `PlanMeal.plan` afviser både ret og rester. Resten af reglerne for rester går på tværs af dage og tjekkes i `WeekPlanService`: kilden skal være en tidligere dag i samme uge, være hjemme, have en ret og ikke selv være rester. Mister en kildedag sin ret (tom, rester eller ude), bliver dens restedage tomme. Skifter den bare ret, følger restedagene med.
+
+`WeekPath` tjekker ugen og dagen i adressen (mandag, år 2000-2099, dag 1-7). Controlleren kalder den, før servicen kaldes, og servicen kalder den igen.
+
+`PlanDayRequest` er en klasse og ikke en record, fordi den skal kunne skelne et udeladt felt fra `null`: Jackson kalder kun setteren, når feltet står i JSON'en, og setteren husker, at det er sendt. `PUT` ændrer derfor kun de sendte felter. En ret fjerner rester og omvendt, `null` fjerner kun sit eget felt, og `"persons": null` giver 400. Så kan to, der retter hver sit felt på samme dag (fx personer og ret), ikke slette hinandens ændring.
+
+Ugen oprettes dovent: `GET` på en uge uden rækker giver 7 dage ude og opretter ingenting. `PUT` kalder `insertIfMissing` (`INSERT ... ON CONFLICT DO NOTHING`), så to, der gemmer den første dag samtidig, ikke rammer `UNIQUE`.
+
+Låse: `PUT` med en ret låser først retten med `findForShare` (`FOR SHARE`), derefter ugen og dens dage med `findForUpdate` (`FOR UPDATE`, sorteret efter dag). `RecipeService.delete` låser retten (`FOR UPDATE`) og derefter alle dage i de uger, hvor retten er planlagt (`lockWeeksUsingRecipe`, sorteret efter uge og dag), før den sletter. Begge veje låser altså ret og derefter dage i samme rækkefølge, så de ikke kan give deadlock. Sletter nogen retten samtidig, venter den ene: enten gemmes dagen først og bliver tom ved sletningen, eller også finder `findForShare` ingen ret, og `PUT` giver 400 "Retten findes ikke.". Bagefter tømmer `RecipeService.delete` restedage, hvis kilde ikke længere har en ret (`clearLeftoversWithoutRecipe`). Svaret hentes efter flush med `findWithRecipes` i én forespørgsel.
+
+Svaret (`WeekResponse` med 7 `PlanDayResponse`) bygges i servicen og har for hver dag datoen, personer, retten (`PlanRecipeResponse`: id, navn, portioner, `imageVersion`), `leftoversFromDay`, `leftoverDays` og `totalPersons` (egne personer plus restedagenes, kun på dage med en ret).
+
 ## Fejlhåndtering (core.exception)
 
 `ApiExceptionHandler` laver undtagelser om til ensartede svar `{message, fields}` på dansk:
@@ -572,7 +660,7 @@ Efter en sletning starter versionen forfra fra uret. Den kan i teorien ramme en 
 | `TooLargeException` (billede over 1 MB), `MaxUploadSizeExceededException` (Springs uploadgrænse) | 413 |
 | `UnsupportedFormatException` (ikke en JPEG, som serveren kan læse, eller for kompleks), `HttpMediaTypeNotSupportedException` (fx ikke multipart) | 415 |
 | `ServiceBusyException` (for mange billeder omkodes på én gang), med `Retry-After: 5` | 503 |
-| `ConflictException` (fx dublet-navn), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet) | 409 |
+| `ConflictException` (fx dublet-navn), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet), `PessimisticLockingFailureException` (databasen opgav en lås, fx en deadlock; logges som WARN med SQLState) | 409 |
 
 Alle svar fra `ApiExceptionHandler` har eksplicit `Content-Type: application/json`, så en fejl også kan skrives, når klienten har sendt `Accept: image/jpeg` (ellers ville fx en 404 på billedet blive til en 500).
 

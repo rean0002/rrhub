@@ -25,6 +25,16 @@ public interface RecipeRepository extends JpaRepository<Recipe, Integer> {
     @Query("select r from Recipe r where r.id = :id and r.household.id = :householdId")
     Optional<Recipe> findForUpdate(Integer id, Integer householdId);
 
+    /**
+     * Som {@link #findByIdAndHouseholdId}, men med en delt lås (SELECT ... FOR SHARE) til transaktionen slutter. Bruges,
+     * når en dag i ugeplanen får retten: en samtidig sletning (som låser med {@link #findForUpdate}) venter, til
+     * dagen er gemt, eller også er retten væk, når låsen fås, og svaret er tomt (400 "Retten findes ikke."). Låses
+     * før ugen, så både ugeplanen og sletningen låser i rækkefølgen ret, derefter dage.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select r from Recipe r where r.id = :id and r.household.id = :householdId")
+    Optional<Recipe> findForShare(Integer id, Integer householdId);
+
     /** Opskriften med ingredienser og deres varer i én forespørgsel. Trinene hentes bagefter (to lister kan ikke join-fetches). */
     @Query("""
             select distinct r from Recipe r left join fetch r.ingredients i left join fetch i.item

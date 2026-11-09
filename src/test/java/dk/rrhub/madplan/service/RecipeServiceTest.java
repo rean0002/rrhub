@@ -21,6 +21,7 @@ import dk.rrhub.madplan.model.Unit;
 import dk.rrhub.madplan.parse.IngredientParseService;
 import dk.rrhub.madplan.parse.RecipeParseService;
 import dk.rrhub.madplan.repository.ItemRepository;
+import dk.rrhub.madplan.repository.PlanMealRepository;
 import dk.rrhub.madplan.repository.RecipeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,8 +62,9 @@ class RecipeServiceTest {
     private final RecipeParseService parseService = mock(RecipeParseService.class);
     // Ægte service mod det mockede katalog, så mentions bruger samme katalogopslag som i drift
     private final IngredientParseService ingredientParseService = new IngredientParseService(items, current);
+    private final PlanMealRepository planMeals = mock(PlanMealRepository.class);
     private final RecipeService service = new RecipeService(recipes, items, households, current, parseService,
-            ingredientParseService);
+            ingredientParseService, planMeals);
 
     private Household household;
     private Item loeg;
@@ -368,6 +370,22 @@ class RecipeServiceTest {
     }
 
     @Test
+    void sletningTømmerRestedageFraDageMedRettenBagefter() {
+        // Retten må slettes, selv om den er brugt i en ugeplan (ON DELETE SET NULL). Restedage fra de dage, der
+        // mister retten, tømmes efter sletningen, så de ikke peger på en kilde uden ret
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        service.delete(7);
+        InOrder order = inOrder(recipes, planMeals);
+        // Låserækkefølge som WeekPlanService: retten, så ugernes dage, og først derefter sletningen
+        order.verify(recipes).findForUpdate(7, HOUSEHOLD);
+        order.verify(planMeals).lockWeeksUsingRecipe(7);
+        order.verify(recipes).delete(recipe);
+        order.verify(recipes).flush();
+        order.verify(planMeals).clearLeftoversWithoutRecipe(HOUSEHOLD);
+    }
+
+    @Test
     void fremmedIdGiverNotFound() {
         when(recipes.findForUpdate(anyInt(), eq(HOUSEHOLD))).thenReturn(Optional.empty());
         when(recipes.findWithIngredients(anyInt(), eq(HOUSEHOLD))).thenReturn(Optional.empty());
@@ -379,5 +397,6 @@ class RecipeServiceTest {
         assertThrows(NotFoundException.class, () -> service.delete(99));
         verify(recipes, never()).delete(any());
         verify(recipes, never()).flush();
+        verify(planMeals, never()).clearLeftoversWithoutRecipe(anyInt());
     }
 }

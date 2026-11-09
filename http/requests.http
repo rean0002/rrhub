@@ -192,3 +192,70 @@ Authorization: Bearer {{token}}
 ### En vare, der bruges i en opskrift, kan ikke slettes -> 409 (Løg bruges af seed-opskrifterne)
 DELETE http://localhost:8082/api/items/4
 Authorization: Bearer {{token}}
+
+### ---------- Ugeplan (trin 7a) ----------
+
+### Ugen (weekStart er ugens mandag) -> 7 dage. En uge, der ikke er planlagt, giver 7 dage ude, og intet oprettes.
+GET http://localhost:8082/api/weeks/2026-11-09
+Authorization: Bearer {{token}}
+
+### Mandag hjemme med en ret til 2 -> 200 med hele ugen. Ugen oprettes første gang.
+# PUT ændrer kun de felter, der sendes: et udeladt felt beholder dagens værdi (en ny dag: standardantal personer og
+# intet valgt). En ret fjerner rester og omvendt. null fjerner kun sit eget felt. En ret fra en anden husstand,
+# eller en, der slettes samtidig -> 400 (recipeId).
+PUT http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"persons": 2, "recipeId": 3, "leftoversFromDay": null}
+
+### Onsdag er rester fra mandag -> mandag får leftoverDays [3] og totalPersons 2 + 3
+PUT http://localhost:8082/api/weeks/2026-11-09/days/3
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"persons": 3, "leftoversFromDay": 1}
+
+### Kun personer: mandagens ret og onsdagens rester fra mandag bliver, som de er
+PUT http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"persons": 4}
+
+### Fjern retten: dagen bliver tom (hjemme, intet valgt), og restedage fra den bliver også tomme.
+# {"leftoversFromDay": null} fjerner rester på samme måde. "persons": null eller 2.5 -> 400.
+PUT http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"recipeId": null}
+
+### Fredag hjemme, men intet valgt endnu (på en dag, der allerede er hjemme, ændrer {} ingenting)
+PUT http://localhost:8082/api/weeks/2026-11-09/days/5
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### Rester fra en senere dag, en dag ude, en tom dag eller en restedag -> 400 (leftoversFromDay)
+PUT http://localhost:8082/api/weeks/2026-11-09/days/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"leftoversFromDay": 3}
+
+### Både ret og rester -> 400
+PUT http://localhost:8082/api/weeks/2026-11-09/days/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"recipeId": 3, "leftoversFromDay": 1}
+
+### Uge, der ikke starter mandag -> 400 (weekStart). Dag 0 eller 8 -> 400 (dayOfWeek). Personer 0 eller 21 -> 400.
+GET http://localhost:8082/api/weeks/2026-11-10
+Authorization: Bearer {{token}}
+
+### Mandag ude -> 200 med hele ugen. Onsdag (rester fra mandag) bliver tom: hjemme, intet valgt
+DELETE http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}

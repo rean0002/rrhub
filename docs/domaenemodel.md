@@ -94,7 +94,7 @@ classDiagram
 | Ingrediens og trin som tekst → tolkning | Bygget (trin 4a-4b) |
 | Opskrift, Trin | ✅ Bygget (trin 5-6f): API, liste, visning, formular, trinkoblinger, billede og kogetilstand |
 | Billede | ✅ Bygget (trin 6d-6e) |
-| Ugeplan, Måltid, rester | Planlagt (trin 7) |
+| Ugeplan, Måltid, rester | Backend bygget (trin 7a): API med reglerne for rester og standardantal personer. Tavlen kommer i trin 7b |
 | Indkøbsliste, Indkøbslinje | Planlagt (trin 8-10) |
 
 ## Forretningsregler
@@ -103,7 +103,9 @@ classDiagram
 - **Et ord peger på højst én vare.** Et alternativt navn må ikke være en anden vares navn og omvendt.
 - **En ingrediens kan være ukendt.** Hvis den ikke er koblet til en vare, kommer den på listen som fri tekst under Kolonial.
 - **Basisvarer** (salt, olie, vand) kommer aldrig automatisk på indkøbslisten.
-- **Rester:** et måltid kan være "rester fra" en tidligere dag i samme uge. Det giver ingen varer, og kildedagens ret laves til flere personer.
+- **Rester:** et måltid kan være "rester fra" en tidligere dag i samme uge, som selv har en ret og ikke er rester. Det giver ingen varer, og kildedagens ret laves til flere personer (egne + restedagenes). Mister kildedagen sin ret, eller er man ude den dag, bliver restedagen tom. Rester fra søndag til mandag i ugen efter er ikke med i v1.
+- **Hjemme eller ude:** en dag er hjemme, når den har et måltid, og ellers ude. En ny dag får husstandens standardantal personer.
+- **Slettede opskrifter:** en ret kan slettes, selv om den står i en ugeplan. Dagen bliver tom.
 - **Kun aftensmad i v1.** Et måltid har en type, så frokost kan komme senere.
 - **Indkøbslisten** laves ud fra ugeplanen. Ens varer lægges sammen, og der rundes op til hele pakker. Ved afkrydsning vinder det seneste tryk.
 

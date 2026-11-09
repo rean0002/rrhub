@@ -71,13 +71,15 @@ dk.rrhub
 │   ├── model            Household, AppUser, Department
 │   ├── dto              MeResponse, DepartmentResponse, OrderRequest
 │   ├── security         ClerkConfig, SecurityConfig, HouseholdMembers, HouseholdMemberConverter
-│   └── exception        ApiExceptionHandler, ApiError, NotFoundException, ConflictException, InvalidInputException
-└── madplan              varer, alternative navne, enheder
-    ├── controller       ItemController
-    ├── service          ItemService
-    ├── repository       ItemRepository, ItemAliasRepository
-    ├── model            Item, ItemAlias, Unit
-    ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse
+│   └── exception        ApiExceptionHandler, ApiError, NotFoundException, ConflictException, InvalidInputException,
+│                        TooLargeException, UnsupportedFormatException, ServiceBusyException
+└── madplan              varer, alternative navne, enheder, opskrifter og deres billeder
+    ├── controller       ItemController, RecipeController, RecipeImageController
+    ├── service          ItemService, RecipeService, RecipeImageService, RecipeImageStore, JpegSanitizer
+    ├── repository       ItemRepository, ItemAliasRepository, RecipeRepository, RecipeImageRepository
+    ├── model            Item, ItemAlias, Unit, Recipe, RecipeStep, RecipeIngredient, RecipeImage
+    ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse,
+    │                    RecipeRequest, RecipeSummary, RecipeDetail, ImageVersionResponse m.fl.
     └── parse            opskriftsparseren (ren Java): IngredientParser, StepParser, StepLinker,
                          IngredientMentions, FahrenheitConverter, ItemMatcher, CatalogItemMatcher,
                          IngredientParseService, RecipeParseService og deres records
@@ -94,7 +96,8 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 - **Husstand:** alle opslag filtreres på husstanden, så et fremmed id giver 404.
 - **Clerk-appen** står på Invite-only, så ingen selv kan oprette en konto.
 - **Hemmeligheder** findes kun i `.env`, som ikke er i git. Repoet er offentligt, så der står ingen rigtige navne eller id'er i koden.
-- **Planlagt:** billed-upload valideres og omkodes (trin 6d), Content-Security-Policy ved deploy (trin 11a), og service workeren cacher aldrig API-svar (trin 12).
+- **Billed-upload** (trin 6d): serveren ser kun på indholdet, aldrig filnavn eller Content-Type. Højst 1 MB (413, Spring stopper større uploads), JPEG-signatur, en lineær gennemgang af markørerne (højst 32 scans, ét billede og 4 farvekanaler, så en "CPU-bombe" afvises) og ImageIO-afkodning (ellers 415), og størrelsen læses fra headeren, før billedet afkodes (over 1600 px giver 400, så en dekompressionsbombe aldrig pakkes ud). Højst 2 billeder omkodes på én gang, ellers 503 efter 5 sekunder, og omkodningen holder ingen databaseforbindelse. Billedet gemmes som en ny JPEG, så EXIF, GPS og skjulte data forsvinder. Svaret er altid `image/jpeg` med `nosniff`, og det kræver login som resten af API'et.
+- **Planlagt:** Content-Security-Policy ved deploy (trin 11a), og service workeren cacher aldrig API-svar (trin 12).
 
 ## Teknologier
 

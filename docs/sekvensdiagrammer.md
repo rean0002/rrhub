@@ -1,6 +1,6 @@
 # Sekvensdiagrammer
 
-Hvad der sker, trin for trin, i de vigtigste flows. De første tre er bygget. Det sidste er planlagt. Se [[arkitektur]] og [[klassediagram]].
+Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3 og 5 er bygget. Nr. 4 er planlagt. Se [[arkitektur]] og [[klassediagram]].
 
 ## 1. Log ind og hent "Hej A" (bygget, trin 2)
 
@@ -128,5 +128,71 @@ sequenceDiagram
             API-->>TB: Hele listen
             TB-->>Bm: Løg flyttes til "Klaret", "Købt af A"
         end
+    end
+```
+
+## 5. Gem et billede på en ret (backend bygget i trin 6d, browserdelen kommer i trin 6e)
+
+Serveren stoler ikke på browseren: den ser kun på filens indhold og gemmer altid en ny JPEG.
+
+```mermaid
+sequenceDiagram
+    actor M as Medlem
+    participant B as Browser
+    participant S as Spring (Security + multipart)
+    participant IC as RecipeImageController
+    participant IS as RecipeImageService
+    participant J as JpegSanitizer
+    participant ST as RecipeImageStore
+    participant DB as PostgreSQL
+
+    M->>B: Tager eller vælger et billede
+    B->>B: Tegner det på et canvas, højst 1200 px, JPEG 0,8 (trin 6e)
+    B->>S: PUT /api/recipes/3/image (multipart "image", Bearer JWT)
+    alt Over 1 MB
+        S-->>B: 413
+    end
+    S->>IC: replace(3, fil)
+    IC->>IS: replace(3, bytes)
+    IS->>DB: existsByIdAndHouseholdId(3, husstand)
+    alt Fremmed id
+        IS-->>B: 404 (intet afkodes)
+    end
+    IS->>J: sanitize(bytes), uden transaktion
+    J->>J: JPEG-signatur FF D8 FF?
+    alt Ikke en JPEG (PNG, tekst)
+        J-->>B: 415
+    end
+    J->>J: Gennemgå markørerne: højst 32 scans, 1 SOF, højst 4 kanaler
+    alt For kompleks (CPU-bombe)
+        J-->>B: 415
+    end
+    J->>J: Vent på en af 2 pladser (højst 5 s)
+    alt Ingen ledig plads
+        J-->>B: 503, Retry-After: 5
+    end
+    J->>J: Læs bredde og højde fra headeren (afkoder ikke)
+    alt En side over 1600 px (fx en dekompressionsbombe)
+        J-->>B: 400
+    end
+    J->>J: Afkod med ImageIO
+    alt Kan ikke læses (afkortet, ukendt JPEG-variant)
+        J-->>B: 415
+    end
+    J->>J: Skriv pixlerne som ny JPEG (uden EXIF, GPS og data efter slutmarkøren)
+    J-->>IS: CleanJpeg(data, width, height)
+    IS->>ST: save(...) i en kort transaktion
+    ST->>DB: SELECT recipe ... FOR UPDATE (husstand)
+    alt Slettet imens
+        ST-->>B: 404
+    end
+    ST->>DB: INSERT recipe_image ... ON CONFLICT DO UPDATE
+    ST->>DB: UPDATE recipe SET image_updated_at (ved commit)
+    IC-->>B: 200 {imageVersion}
+    B->>S: GET /api/recipes/3/image?v=imageVersion (Bearer JWT)
+    alt v er den nuværende version
+        S-->>B: image/jpeg, private, max-age=31536000, immutable, nosniff
+    else Uden v eller gammel v
+        S-->>B: image/jpeg, private, no-cache, nosniff
     end
 ```

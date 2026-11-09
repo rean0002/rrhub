@@ -297,7 +297,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 6a  | Opskrifter, frontend: liste, søgning, favoritter og visning med grupper, trin med egne skalerede mængder og tips                                                                                                                                                     | developer                             | ✅ Færdig 8. nov.: Opskriften kan følges på mobilen uden at scrolle tilbage til ingredienslisten                                                     |
 | 6b  | Opskriftsformular: tre felter → parse → forhåndsvisning, hvor ukendte varer kobles eller oprettes. Titel-reglen "\| 4 personer"                                                                                                                                      | developer                             | ✅ Færdig 8. nov.: En opskrift med grupper kan tastes ind på under 3 minutter på mobilen                                                                               |
 | 6c  | Ret koblinger til trin i forhåndsvisningen. Når en opskrift rettes, beholdes manuelle koblinger på trin, hvis tekst er uændret                                                                                                                                       | developer                             | ✅ Færdig 8. nov.: En forkert kobling kan rettes med to tryk, og rettelsen overlever gem og genåbning                                                                  |
-| 6d  | Billede, backend: `recipe_image`, de tre endpoints, validering og omkodning                                                                                                                                                                                          | developer → code-reviewer             | PNG eller tekst forklædt som JPEG giver 415, over 1 MB giver 413, over 1600 px giver 400, fremmed id giver 404, og det gemte billede har ingen EXIF |
+| 6d  | Billede, backend: `recipe_image`, de tre endpoints, validering og omkodning                                                                                                                                                                                          | developer → code-reviewer             | ✅ Færdig 9. nov.: PNG eller tekst forklædt som JPEG giver 415, over 1 MB giver 413, over 1600 px giver 400, fremmed id giver 404, og det gemte billede har ingen EXIF |
 | 6e  | Billede, frontend: tag eller vælg billede, skalér i browseren, vis via blob, erstat eller slet                                                                                                                                                                       | developer                             | Et telefonbillede vises på retten og i listen og er under 400 KB. Retter uden billede ser ud som i designet                                         |
 | 6f  | Kogetilstand: designeren skitserer skærmen i Tavlens stil, derefter ▶ Start på opskriften, ét trin ad gangen med egne skalerede ingredienser, swipe/Næste/Tilbage, "trin 2 af 5", Wake Lock og tips til sidst. Kun frontend, data kommer fra `GET /api/recipes/{id}` | designer → developer                  | En opskrift kan laves fra start til slut på telefonen uden at forlade kogetilstanden, og skærmen slukker ikke undervejs                             |
 | 7a  | Ugeplan, backend med restereglerne og standardantal personer                                                                                                                                                                                                         | developer → qa-tester                 | Tests for gyldige og ugyldige rester består                                                                                                         |
@@ -348,6 +348,18 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 **Til trin 6c (fra review af trin 6b):**
 
 - Kendte kanttilfælde i parseren, som ikke er rettet endnu: "0 g", "2 x 0 g" og "4-3" (laveste værdi over højeste).
+
+**Til trin 6e (fra review og QA af trin 6d):**
+
+- Browseren skal tjekke filens størrelse efter skaleringen på canvas, før den sender. Serveren afviser over 1 MB med 413, men uploads over ca. 2 MB kan blive afbrudt (forbindelsen nulstilles), før der kommer et svar, især bag Caddy. Vis en dansk besked i stedet for at sende.
+- Browseren skal selv dreje billedet efter EXIF-orienteringen, når det tegnes på canvas (`createImageBitmap(fil, {imageOrientation: "from-image"})` eller CSS `image-orientation`). Serveren fjerner al EXIF, også orienteringen, så et telefonbillede ellers kan ende på siden.
+- Hent billedet med `?v=imageVersion`. Kun den nuværende version caches i et år; uden `v` eller med en gammel svarer serveren `private, no-cache`.
+- 503 med `Retry-After` betyder, at serveren omkoder andre billeder. Vis "prøv igen om lidt", eller prøv selv igen én gang.
+
+**Til trin 11a (fra review af trin 6d):**
+
+- Sæt `request_body { max_size 2MB }` i Caddy, så store uploads afvises ved døren og ikke når appen.
+- Hold base-imaget (`eclipse-temurin:21-jre`) opdateret, fx ved at bygge igen hver måned. ImageIO afkoder billeder fra brugerne, og fejl i JDK'ens billedkode rettes kun ved nye versioner.
 
 **Automatisk kobling** rammer ikke altid rigtigt. Det vigtige er, at den er hurtig at rette. Derfor er "færdig når" i 6c den test, der tæller.
 

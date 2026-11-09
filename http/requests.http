@@ -149,6 +149,31 @@ Content-Type: application/json
 
 {"favorite": true}
 
+### Billede (trin 6d): gem eller erstat -> 200 {"imageVersion": ...}. Multipart med feltet "image".
+# Serveren ser kun på indholdet, ikke filnavn eller Content-Type: en PNG eller tekst -> 415, over 1 MB -> 413,
+# en side over 1600 px -> 400, fremmed id -> 404, for mange samtidige -> 503. Billedet omkodes til en ny JPEG
+# uden EXIF/GPS.
+# Læg selv et testbillede (fx test.jpg) ved siden af denne fil. Billeder i http/ er git-ignorerede.
+PUT http://localhost:8082/api/recipes/3/image
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=billede
+
+--billede
+Content-Disposition: form-data; name="image"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./test.jpg
+--billede--
+
+### Hent billedet -> image/jpeg. Med v= lig opskriftens imageVersion: Cache-Control: private, max-age=31536000,
+# immutable. Uden v eller med en gammel: private, no-cache. Uden billede eller med et fremmed id -> 404 (JSON).
+GET http://localhost:8082/api/recipes/3/image?v=1762603200123
+Authorization: Bearer {{token}}
+
+### Slet billedet -> 204 (404, hvis retten ikke har et billede)
+DELETE http://localhost:8082/api/recipes/3/image
+Authorization: Bearer {{token}}
+
 ### Slet opskriften med trin og ingredienser -> 204
 DELETE http://localhost:8082/api/recipes/3
 Authorization: Bearer {{token}}

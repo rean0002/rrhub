@@ -1,6 +1,6 @@
 # Klassediagram
 
-Java-klasserne, som de ser ud efter trin 6b. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i fem, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
+Java-klasserne, som de ser ud efter trin 6d. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i seks, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
@@ -379,6 +379,9 @@ classDiagram
         +addStep(text) RecipeStep
         +addIngredient(Data, Item, RecipeStep) RecipeIngredient
         +unknownCount() int
+        +imageReplaced(now) OffsetDateTime
+        +imageRemoved()
+        +hasImage() boolean
     }
     class RecipeStep {
         <<Entity>>
@@ -458,14 +461,99 @@ Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder
 
 Ved `GET` regner servicen de fede ord ud med `IngredientMentions.find` for de ingredienser, der er koblet til hvert trin. Varens navn og aliasser (`Target.otherNames`) og katalogets kendte navne kommer fra ét katalogopslag (`IngredientParseService.catalogNames`), så de fede ord følger samme regel som koblingen. Svarene (`RecipeDetail`, `RecipeSummary`) bygges i servicen, inden transaktionen slutter.
 
+## 6. Billede til en ret (trin 6d)
+
+```mermaid
+classDiagram
+    direction LR
+
+    class RecipeImage {
+        <<Entity>>
+        -Integer recipeId
+        -byte[] data
+        -short width
+        -short height
+        -OffsetDateTime uploadedAt
+    }
+    class RecipeImageController {
+        <<RestController /api/recipes/id/image>>
+        +replace(id, MultipartFile) ImageVersionResponse
+        +get(id) ResponseEntity~byte[]~
+        +delete(id)
+    }
+    class RecipeImageService {
+        <<Service>>
+        +replace(recipeId, bytes) long
+        +image(recipeId) StoredImage
+        +delete(recipeId)
+    }
+    class RecipeImageStore {
+        <<Component>>
+        +save(recipeId, householdId, CleanJpeg, uploadedBy, now) OffsetDateTime
+    }
+    class StoredImage {
+        <<record>>
+        data
+        version
+    }
+    class JpegSanitizer {
+        <<Component>>
+        +sanitize(bytes) CleanJpeg
+        +checkStructure(bytes)$
+    }
+    class CleanJpeg {
+        <<record>>
+        data
+        width
+        height
+    }
+    class RecipeImageRepository {
+        <<JpaRepository>>
+        +findForHousehold(recipeId, householdId)
+        +upsert(recipeId, data, width, height, uploadedAt, uploadedBy)
+        +deleteImage(recipeId) int
+    }
+    class ImageVersionResponse {
+        <<record>>
+        imageVersion
+    }
+
+    RecipeImage "*" --> "0..1" AppUser : uploadedBy
+    RecipeImageController --> RecipeImageService
+    RecipeImageController ..> ImageVersionResponse
+    RecipeImageService --> JpegSanitizer
+    RecipeImageService --> RecipeImageStore : kort transaktion
+    RecipeImageService ..> StoredImage
+    RecipeImageStore --> RecipeRepository : findForUpdate
+    RecipeImageStore --> RecipeImageRepository : upsert
+    JpegSanitizer ..> CleanJpeg : giver
+    RecipeImageService --> RecipeRepository : existsByIdAndHouseholdId, findForUpdate
+    RecipeImageService --> RecipeImageRepository
+    RecipeImageService --> CurrentHousehold
+    RecipeImageRepository ..> RecipeImage
+```
+
+`RecipeImage` har `recipe_id` som primærnøgle, og `Recipe` har bevidst ingen kobling til den. Billedets bytes hentes derfor kun ved `GET /api/recipes/{id}/image` og aldrig, når opskrifter listes eller vises. `imageVersion` i `RecipeSummary` og `RecipeDetail` kommer fra `Recipe.imageUpdatedAt`.
+
+`JpegSanitizer` stoler ikke på filnavn eller Content-Type: filen må højst fylde 1 MB (413) og skal starte med JPEG-signaturen (415). Derefter gennemgår `checkStructure` markørerne lineært uden at afkode: flere end 32 scans (SOS), mere end ét billede (SOF) eller flere end 4 farvekanaler giver 415. Det stopper "CPU-bomber", fx en progressiv JPEG med tusindvis af scans, som ellers koster ImageIO ca. 20 ms pr. scan. Bredde og højde læses fra headeren, før billedet afkodes, og en side over 1600 px giver 400; det stopper dekompressionsbomber. Kan ImageIO ikke afkode billedet, eller advarer den (fx en afkortet fil), giver det 415. Til sidst skrives pixlerne som en helt ny JPEG (kvalitet 0,85, ellers 0,7), så EXIF, GPS og data efter slutmarkøren forsvinder. Bliver den nye fil alligevel over 1 MB, giver det 413 med beskeden "for detaljeret". Alt sker i hukommelsen. Højst 2 billeder afkodes på én gang (en `Semaphore`); den næste venter op til 5 sekunder og får ellers 503 med `Retry-After: 5`.
+
+`RecipeImageService.replace` er bevidst ikke en transaktion. Den tjekker først billigt, at opskriften findes i husstanden (`existsByIdAndHouseholdId`), så et fremmed id giver 404 uden at koste CPU. Så omkoder den uden at holde en databaseforbindelse, og til sidst gemmer `RecipeImageStore.save` i en kort transaktion: den låser opskriften med `findForUpdate` (404, hvis den er slettet imens) og gemmer med en upsert (`INSERT ... ON CONFLICT DO UPDATE`), så et gammelt billede ikke hentes, før det erstattes. `Recipe.imageReplaced` giver en version i hele millisekunder, der altid er større end den forrige, og `recipe_image.uploaded_at` får samme værdi. Derfor kan `GET` se versionen uden at hente opskriften: kun `?v=` lig den nuværende version giver `private, max-age=31536000, immutable`, ellers `private, no-cache`. Slet låser også opskriften og giver 404, hvis der ikke er et billede.
+
+Efter en sletning starter versionen forfra fra uret. Den kan i teorien ramme en gammel version, hvis serverens ur går baglæns, men så viser browseren højst det gamle billede fra sin egen private cache. Det er accepteret, fordi en kolonne kun til at huske den sidste version ikke er det værd i v1.
+
 ## Fejlhåndtering (core.exception)
 
 `ApiExceptionHandler` laver undtagelser om til ensartede svar `{message, fields}` på dansk:
 
 | Undtagelse | HTTP |
 |---|---|
-| `InvalidInputException` (ét felt eller flere, fx `ingredients[3].itemId`), valideringsfejl, ulæselig JSON, forkert type i URL | 400 |
+| `InvalidInputException` (ét felt eller flere, fx `ingredients[3].itemId`), valideringsfejl, ulæselig JSON, forkert type i URL, multipart uden feltet `image` eller ulæselig multipart | 400 |
 | `NotFoundException` | 404 |
+| `TooLargeException` (billede over 1 MB), `MaxUploadSizeExceededException` (Springs uploadgrænse) | 413 |
+| `UnsupportedFormatException` (ikke en JPEG, som serveren kan læse, eller for kompleks), `HttpMediaTypeNotSupportedException` (fx ikke multipart) | 415 |
+| `ServiceBusyException` (for mange billeder omkodes på én gang), med `Retry-After: 5` | 503 |
 | `ConflictException` (fx dublet-navn), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet) | 409 |
+
+Alle svar fra `ApiExceptionHandler` har eksplicit `Content-Type: application/json`, så en fejl også kan skrives, når klienten har sendt `Accept: image/jpeg` (ellers ville fx en 404 på billedet blive til en 500).
 
 401 og 403 klares af Spring Security, ikke af `ApiExceptionHandler`. Det gælder også `AccessDeniedException` fra `CurrentHousehold`.

@@ -15,6 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -51,7 +52,7 @@ public class Recipe {
     @Column(name = "is_favorite")
     private boolean favorite;
 
-    // NULL = intet billede (trin 6d); bruges også som ?v= til cache
+    // NULL = intet billede, ellers findes en række i recipe_image (RecipeImage); bruges også som ?v= til cache
     private OffsetDateTime imageUpdatedAt;
 
     // Sættes her, fordi Hibernate sender alle kolonner med i sin INSERT (databasens default bruges ikke)
@@ -88,6 +89,29 @@ public class Recipe {
     public void setFavorite(boolean favorite) {
         this.favorite = favorite;
         this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * Markerer, at billedet er gemt eller erstattet, og giver tidspunktet, der bliver billedets version (?v=).
+     * Tidspunktet er i hele millisekunder (som imageVersion) og altid senere end det forrige, så et nyt billede
+     * aldrig får samme version som det gamle, heller ikke inden for samme millisekund.
+     */
+    public OffsetDateTime imageReplaced(OffsetDateTime now) {
+        OffsetDateTime version = now.truncatedTo(ChronoUnit.MILLIS);
+        if (imageUpdatedAt != null && !version.isAfter(imageUpdatedAt)) {
+            version = imageUpdatedAt.truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.MILLIS);
+        }
+        imageUpdatedAt = version;
+        return version;
+    }
+
+    /** Retten har ikke længere et billede. */
+    public void imageRemoved() {
+        imageUpdatedAt = null;
+    }
+
+    public boolean hasImage() {
+        return imageUpdatedAt != null;
     }
 
     /** Fjerner alle trin og ingredienser (orphanRemoval sletter dem ved næste flush). */

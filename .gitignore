@@ -9,3 +9,8 @@ backups/
 # Referencebilleder er andres design og deles ikke
 design/references/*
 !design/references/README.md
+
+# Egne testbilleder til http/requests.http (billed-upload, trin 6d)
+http/*.jpg
+http/*.jpeg
+http/*.png

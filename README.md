@@ -24,7 +24,14 @@ docker compose down -v
 docker compose up --build
 ```
 
-Det sletter alle lokale data. Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som migrationer i `database/migrations/`.
+Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
+
+```
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/schema.sql
+docker compose up -d --build app
+```
+
+Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som migrationer i `database/migrations/`.
 
 ## Tests
 
@@ -52,9 +59,22 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6c)
+## Hvad der virker nu (trin 6d)
 
-Opskrifter kan nu tastes ind og rettes, og det kan rettes, hvilket trin en ingrediens hører til. Der er endnu ingen billeder (6d-6e) eller kogetilstand (6f).
+En ret kan nu have ét billede, men kun via API'et: siden til at tage eller vælge billedet kommer i trin 6e. Der er endnu ingen kogetilstand (6f).
+
+- `PUT /api/recipes/{id}/image` (multipart, feltet `image`) gemmer eller erstatter billedet og svarer `{imageVersion}`. `GET` på samme adresse giver billedet som `image/jpeg`, og `DELETE` fjerner det (204). Et fremmed id, eller en ret uden billede, giver 404. Eksempler står i `http/requests.http`.
+- **Serveren stoler ikke på browseren.** Filnavn og Content-Type bruges aldrig. Filen må højst fylde 1 MB (413), skal være en JPEG, som Java kan læse (ellers 415, fx en PNG eller tekst med `.jpg`), og må højst være 1600 px på hver led (400). Størrelsen læses fra JPEG-headeren, før billedet pakkes ud, så en lille fil, der påstår at være kæmpestor, aldrig fylder hukommelsen op.
+- Filer, der ville koste urimelig meget CPU at afkode (fx en progressiv JPEG med hundredvis af scans), afvises med 415, før de afkodes. Højst to billeder omkodes på én gang; ellers svarer serveren 503 "prøv igen om lidt" efter 5 sekunder. Et fremmed id giver 404, før billedet afkodes, og omkodningen holder ingen databaseforbindelse.
+- Billedet gemmes altid som en ny JPEG (kvalitet 0,85), som serveren selv har skrevet. EXIF, GPS, kommentarer og data efter billedet forsvinder derfor. CMYK-billeder bliver til almindelige farvebilleder. Bliver den nye fil over 1 MB (meget detaljerede billeder), giver det 413 med en egen besked.
+- `GET` med `?v=` lig opskriftens `imageVersion` må caches privat i et år. Uden `v` eller med en gammel får svaret `private, no-cache`. Svaret har altid `X-Content-Type-Options: nosniff`, og fejl kommer som JSON, også når browseren beder om et billede.
+- `imageVersion` står allerede i listen og på opskriften (null uden billede).
+- Billedet ligger i sin egen tabel (`recipe_image`), slettes sammen med retten og hentes aldrig, når opskrifter listes.
+- Testbillederne laves i koden (farveforløb), så der er ingen rigtige fotos i repoet.
+
+## Fra trin 6c
+
+Opskrifter kan tastes ind og rettes, og det kan rettes, hvilket trin en ingrediens hører til.
 
 - **Ret koblinger til trin** i forhåndsvisningen: hvert trin viser sine ingredienser som chips. × fjerner en ingrediens fra trinnet. "+ Tilføj" åbner en vælger under trinnet med ingredienser uden trin først og så dem fra et andet trin (med "· trin 3"). En ingrediens hører til højst ét trin, så et valg fra et andet trin flytter den. En forkert kobling rettes altså med to tryk: × eller "+ Tilføj" og et valg. Escape lukker vælgeren.
 - Rettelserne huskes, når teksten tolkes igen, så længe ingrediensens linje (og gruppe) og trinnets tekst er de samme. Rettes linjen eller trinnets tekst, gælder den automatiske kobling igen for den ingrediens. Kommer præcis samme tekst tilbage, gælder rettelsen igen.

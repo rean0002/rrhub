@@ -122,6 +122,20 @@ CREATE INDEX IF NOT EXISTS recipe_ingredient_recipe_idx ON recipe_ingredient (re
 CREATE INDEX IF NOT EXISTS recipe_ingredient_item_idx ON recipe_ingredient (item_id);
 
 -- ---------------------------------------------------------------------
+-- recipe_image: rettens ene billede (trin 6d). Altid en JPEG, som serveren selv har omkodet, så der
+-- ikke er EXIF eller GPS i den. Slettes sammen med retten. recipe.image_updated_at er sat, når der
+-- findes en række her. Egen tabel, så billedet aldrig hentes, når opskrifter listes.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe_image (
+    recipe_id   INTEGER     PRIMARY KEY REFERENCES recipe(id) ON DELETE CASCADE,
+    data        BYTEA       NOT NULL CHECK (octet_length(data) BETWEEN 1 AND 1048576),
+    width       SMALLINT    NOT NULL CHECK (width BETWEEN 1 AND 1600),
+    height      SMALLINT    NOT NULL CHECK (height BETWEEN 1 AND 1600),
+    uploaded_at TIMESTAMPTZ NOT NULL,
+    uploaded_by INTEGER     NULL REFERENCES app_user(id) ON DELETE SET NULL
+);
+
+-- ---------------------------------------------------------------------
 -- Startdata: én husstand og de 7 Netto-afdelinger
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)

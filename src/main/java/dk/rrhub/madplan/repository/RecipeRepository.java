@@ -13,6 +13,9 @@ public interface RecipeRepository extends JpaRepository<Recipe, Integer> {
 
     Optional<Recipe> findByIdAndHouseholdId(Integer id, Integer householdId);
 
+    /** Billigt tjek uden at hente opskriften, fx før et billede omkodes. */
+    boolean existsByIdAndHouseholdId(Integer id, Integer householdId);
+
     /**
      * Som {@link #findByIdAndHouseholdId}, men låser rækken (SELECT ... FOR UPDATE) til transaktionen slutter.
      * Bruges ved ret, favorit og slet, så to samtidige ændringer af samme opskrift venter på hinanden, og den

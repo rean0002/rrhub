@@ -5,19 +5,28 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Ensartede fejlsvar for hele API'et ({"message": ...} på dansk, se ApiError).
+ *
+ * Alle svar har eksplicit {@code Content-Type: application/json} ({@link #json}), så fejlen kan skrives, uanset
+ * hvad klienten har bedt om i Accept. Ellers ville fx en 404 på {@code GET .../image} med
+ * {@code Accept: image/jpeg} blive til en 500, fordi en ApiError ikke kan skrives som et billede.
  *
  * Fanger bevidst ikke AccessDeniedException eller Exception generelt: 401/403 klares af Spring Security,
  * og uventede fejl giver Springs standardsvar 500 uden stakspor.
@@ -28,15 +37,13 @@ public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(NotFoundException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ApiError notFound(NotFoundException e) {
-        return ApiError.of(e.getMessage());
+    public ResponseEntity<ApiError> notFound(NotFoundException e) {
+        return json(HttpStatus.NOT_FOUND, ApiError.of(e.getMessage()));
     }
 
     @ExceptionHandler(ConflictException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiError conflict(ConflictException e) {
-        return withField(e.getMessage(), e.field());
+    public ResponseEntity<ApiError> conflict(ConflictException e) {
+        return json(HttpStatus.CONFLICT, withField(e.getMessage(), e.field()));
     }
 
     /**
@@ -44,56 +51,102 @@ public class ApiExceptionHandler {
      * Opskrifter låses ved ret, favorit og slet (RecipeRepository.findForUpdate), så det bør ikke ske.
      */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiError concurrentChange(ObjectOptimisticLockingFailureException e) {
+    public ResponseEntity<ApiError> concurrentChange(ObjectOptimisticLockingFailureException e) {
         log.info("Samtidig ændring afvist: {}", e.getPersistentClassName());
-        return ApiError.of("Opskriften blev ændret samtidig. Hent den igen.");
+        return json(HttpStatus.CONFLICT, ApiError.of("Opskriften blev ændret samtidig. Hent den igen."));
     }
 
     @ExceptionHandler(InvalidInputException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError invalidInput(InvalidInputException e) {
+    public ResponseEntity<ApiError> invalidInput(InvalidInputException e) {
         if (!e.fields().isEmpty()) {
-            return new ApiError(e.getMessage(), e.fields());
+            return json(HttpStatus.BAD_REQUEST, new ApiError(e.getMessage(), e.fields()));
         }
-        return withField(e.getMessage(), e.field());
+        return json(HttpStatus.BAD_REQUEST, withField(e.getMessage(), e.field()));
     }
 
     /** Bean Validation på @Valid @RequestBody: første besked pr. felt. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError invalid(MethodArgumentNotValidException e) {
+    public ResponseEntity<ApiError> invalid(MethodArgumentNotValidException e) {
         Map<String, String> fields = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(error -> fields.putIfAbsent(fieldName(error.getField()), error.getDefaultMessage()));
-        return new ApiError("Ret de markerede felter.", fields);
+        return json(HttpStatus.BAD_REQUEST, new ApiError("Ret de markerede felter.", fields));
     }
 
     /** Ugyldig JSON eller en værdi af forkert type, fx en ukendt enhed. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError unreadable(HttpMessageNotReadableException e) {
+    public ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException e) {
         if (e.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
             String field = mapping.getPath().getLast().getFieldName();
             if (field != null) {
-                return new ApiError("Ret de markerede felter.", Map.of(field, "Ugyldig værdi."));
+                return json(HttpStatus.BAD_REQUEST,
+                        new ApiError("Ret de markerede felter.", Map.of(field, "Ugyldig værdi.")));
             }
         }
-        return ApiError.of("Forespørgslen kunne ikke læses.");
+        return json(HttpStatus.BAD_REQUEST, ApiError.of("Forespørgslen kunne ikke læses."));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiError typeMismatch(MethodArgumentTypeMismatchException e) {
-        return ApiError.of("Ugyldig værdi i adressen.");
+    public ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException e) {
+        return json(HttpStatus.BAD_REQUEST, ApiError.of("Ugyldig værdi i adressen."));
+    }
+
+    /** Fx et billede over 1 MB, som servicen selv opdager (JpegSanitizer). */
+    @ExceptionHandler(TooLargeException.class)
+    public ResponseEntity<ApiError> tooLarge(TooLargeException e) {
+        return json(HttpStatus.PAYLOAD_TOO_LARGE, ApiError.of(e.getMessage()));
+    }
+
+    /**
+     * En upload over spring.servlet.multipart.max-file-size eller max-request-size. Spring stopper den, mens
+     * forespørgslen læses, før controlleren kaldes. Uden denne handler ville det give 500.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> uploadTooLarge(MaxUploadSizeExceededException e) {
+        return json(HttpStatus.PAYLOAD_TOO_LARGE, ApiError.of("Billedet er for stort. Det må højst fylde 1 MB."));
+    }
+
+    /** Fx en fil, der ikke er en JPEG, som serveren kan læse. */
+    @ExceptionHandler(UnsupportedFormatException.class)
+    public ResponseEntity<ApiError> unsupportedFormat(UnsupportedFormatException e) {
+        return json(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ApiError.of(e.getMessage()));
+    }
+
+    /** Multipart uden det forventede felt, fx {@code image}. */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> missingPart(MissingServletRequestPartException e) {
+        String field = e.getRequestPartName();
+        return json(HttpStatus.BAD_REQUEST, new ApiError("Vælg et billede.", Map.of(field, "Vælg et billede.")));
+    }
+
+    /** En multipart-forespørgsel, der ikke kan læses. Uden denne handler ville det give 500. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiError> unreadableMultipart(MultipartException e) {
+        return json(HttpStatus.BAD_REQUEST, ApiError.of("Forespørgslen kunne ikke læses."));
+    }
+
+    /** En Content-Type, som endpointet ikke tager imod, fx en JPEG sendt direkte i stedet for som multipart. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiError> mediaTypeNotSupported(HttpMediaTypeNotSupportedException e) {
+        return json(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                ApiError.of("Forespørgslen har et format, serveren ikke tager imod."));
+    }
+
+    /** Serveren omkoder allerede det højeste antal billeder. Klienten kan prøve igen om lidt. */
+    @ExceptionHandler(ServiceBusyException.class)
+    public ResponseEntity<ApiError> busy(ServiceBusyException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", "5")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ApiError.of(e.getMessage()));
     }
 
     /** Sidste værn, fx når to gemmer samme navn på samme tid, og databasens unikke indeks slår til. */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiError dataIntegrity(DataIntegrityViolationException e) {
+    public ResponseEntity<ApiError> dataIntegrity(DataIntegrityViolationException e) {
         log.info("Afvist af databasens regler: {}", e.getMostSpecificCause().getClass().getSimpleName());
-        return ApiError.of("Ændringen strider mod data, der allerede findes. Hent siden igen og prøv igen.");
+        return json(HttpStatus.CONFLICT,
+                ApiError.of("Ændringen strider mod data, der allerede findes. Hent siden igen og prøv igen."));
     }
 
     /**
@@ -105,6 +158,10 @@ public class ApiExceptionHandler {
             return path;
         }
         return path.substring(0, path.lastIndexOf('['));
+    }
+
+    private static ResponseEntity<ApiError> json(HttpStatus status, ApiError error) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(error);
     }
 
     private static ApiError withField(String message, String field) {

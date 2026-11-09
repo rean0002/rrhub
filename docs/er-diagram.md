@@ -2,7 +2,7 @@
 
 Databasens tabeller i version 1. Tabellerne øverst er bygget i `database/schema.sql`. De øvrige står i datamodellen i [[plan-v1]] og bygges i de kommende trin. Se [[domaenemodel]] for begreberne bag.
 
-## Bygget (trin 1-5)
+## Bygget (trin 1-6d)
 
 ```mermaid
 erDiagram
@@ -17,6 +17,8 @@ erDiagram
     recipe ||--o{ recipe_ingredient : "ingredienser"
     recipe_step |o--o{ recipe_ingredient : "bruges i"
     item |o--o{ recipe_ingredient : "er (null = ukendt)"
+    recipe ||--o| recipe_image : "billede"
+    app_user |o--o{ recipe_image : "uploadet af"
 
     household {
         serial id PK
@@ -60,7 +62,7 @@ erDiagram
         varchar source_url "kun http(s)"
         text notes "tips"
         boolean is_favorite
-        timestamptz image_updated_at "null = intet billede (6d)"
+        timestamptz image_updated_at "null = intet billede, ellers ?v="
         timestamptz created_at
         timestamptz updated_at
     }
@@ -85,13 +87,20 @@ erDiagram
         varchar note
         int step_id FK "SET NULL"
     }
+    recipe_image {
+        int recipe_id PK,FK "slettes med opskriften"
+        bytea data "1 byte - 1 MB, omkodet JPEG"
+        smallint width "1-1600"
+        smallint height "1-1600"
+        timestamptz uploaded_at
+        int uploaded_by FK "SET NULL"
+    }
 ```
 
-## Planlagt (trin 6-9)
+## Planlagt (trin 7-9)
 
 ```mermaid
 erDiagram
-    recipe ||--o| recipe_image : "billede"
     week_plan ||--o{ plan_meal : "dage hjemme"
     recipe |o--o{ plan_meal : "laves"
     plan_meal |o--o{ plan_meal : "rester fra"
@@ -102,12 +111,6 @@ erDiagram
 
     recipe {
         serial id PK "bygget, se ovenfor"
-    }
-    recipe_image {
-        int recipe_id PK
-        bytea data "højst 1 MB JPEG"
-        smallint width
-        smallint height
     }
     week_plan {
         serial id PK
@@ -149,5 +152,6 @@ erDiagram
 - **Unikke navne** uden forskel på store og små bogstaver: `UNIQUE INDEX (household_id, lower(name))` på `item` og `lower(alias)` på `item_alias`. Reglen om, at et alias ikke må være en anden vares navn, tjekkes i koden, fordi den går på tværs af to tabeller.
 - **Enheder** er en CHECK-liste på `item.unit` og `recipe_ingredient.unit`. Java-enum'en `Unit` har de samme værdier.
 - **Opskriftens ingredienser** har de samme regler som i Java: et interval kræver `amount_min < amount`, en enhed kræver en mængde, og enhed og ord (`unit_label`) står kun sammen ved `PK` ("1 bundt"). En vare, der bruges i en opskrift, kan ikke slettes (`RESTRICT`, 409 i API'et). Slettes et trin, mister ingrediensen bare sin kobling (`SET NULL`).
+- **Billedet** ligger i sin egen tabel med `recipe_id` som primærnøgle, så der højst er ét pr. ret, og så billedets bytes aldrig hentes, når opskrifter listes (`Recipe` har ingen kobling til `RecipeImage`). Det slettes sammen med retten (`ON DELETE CASCADE`) og kommer med i backuppen. `recipe.image_updated_at` er sat, når der findes en række, og bruges som `imageVersion` (`?v=`). CHECK sikrer højst 1 MB og højst 1600 px pr. side, ligesom serveren.
 - **Penge** gemmes i øre som heltal, når priser kommer i v2.
 - **Skemaændringer:** indtil første deploy rettes kun `schema.sql`, og den lokale database nulstilles med `docker compose down -v`. Efter deploy kommer ændringer som migrationer i `database/migrations/`.

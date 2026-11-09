@@ -89,4 +89,18 @@ class RecipeParseServiceTest {
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.parse("x", "Bland."));
         assertEquals("ingredientsText", e.field());
     }
+
+    @Test
+    void splitRørerIkkeKataloget() {
+        RecipeTextParts parts = service.split("Du skal bruge:\n2 æg\n1 dl mælk\n\n1. Pisk.\n2. Steg.");
+        assertEquals("2 æg\n1 dl mælk", parts.ingredientsText());
+        verify(ingredientParseService, never()).parseWithCatalog(any());
+    }
+
+    @Test
+    void splitForLangTekstGiver400PåFeltetText() {
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.split("x".repeat(20_001)));
+        assertEquals("text", e.field());
+        assertEquals("Teksten er for lang. Der må højst være 20.000 tegn.", e.getMessage());
+    }
 }

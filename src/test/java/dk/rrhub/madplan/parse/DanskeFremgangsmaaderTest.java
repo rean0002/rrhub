@@ -163,6 +163,7 @@ class DanskeFremgangsmaaderTest {
             "gryderet/vand", "Tilsæt kokosmælk",
             "gryderet/hønsebouillonterning", "Tilsæt kokosmælk",
             "gryderet/salt", "Smag til",
+            "gryderet/peber", "Smag til", // "Salt og peber" er to ingredienser (trin 6g)
             "til servering/ris", "Imens koges",
             "til servering/frisk koriander", "Smag til");
 
@@ -436,8 +437,8 @@ class DanskeFremgangsmaaderTest {
                 correct += s.correct();
                 wrong += s.wrong();
             }
-            assertEquals(68, total);
-            assertTrue(correct >= 63, "træf faldt: " + correct + " af " + total);
+            assertEquals(69, total); // 68 + peber fra "Salt og peber" (trin 6g)
+            assertTrue(correct >= 64, "træf faldt: " + correct + " af " + total);
             assertEquals(0, wrong, "fejlkoblinger: " + wrong + " af " + total);
         }
 
@@ -555,7 +556,8 @@ class DanskeFremgangsmaaderTest {
         @Test
         void fedeOrdMedÆøåOgToOrdsnavn() {
             assertEquals(List.of("gryderet/smør=smørret"), run.mentions(run.stepStartingWith("Smelt smørret")));
-            assertEquals(List.of("gryderet/salt=salt", "til servering/frisk koriander=frisk koriander"),
+            assertEquals(List.of("gryderet/salt=salt", "gryderet/peber=peber",
+                            "til servering/frisk koriander=frisk koriander"),
                     run.mentions(run.stepStartingWith("Smag til")));
         }
 

@@ -87,6 +87,13 @@ Content-Type: application/json
  "ingredientsText": "Gryde:\n1 løg\n2 fed hvidløg\n3-4 gulerødder\n1 dåse hakkede tomater\n1 dl fløde\n\nDesuden:\n400 g pasta\nsalt\n1 bundt persille",
  "stepsText": "1. Hak løget og hvidløget, og riv gulerødderne.\n2. Kom tomaterne og fløden i, og lad gryden simre i 20 minutter.\n3. Kog pastaen i vand med salt.\n\nTip: Persillen kan drysses over til sidst."}
 
+### Indsæt hele teksten (trin 6g) -> navn, portioner og formularens felter. Opdigtet tekst. Tom eller over 20.000 tegn giver 400
+POST http://localhost:8082/api/recipes/split
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"text": "Gem den her til en travl hverdag 📌\n\nTESTGRYDE – 4 personer\n\nDu skal bruge:\n1 løg\n2 fed hvidløg\n1 dåse hakkede tomater\nSalt\n\nSådan gør du\n1. Hak løget og hvidløget.\n2. Kom tomaterne i, og lad det simre i 20 minutter.\n\nVelbekomme! #aftensmad @nogen"}
+
 ### Opret -> 201 med Location. Ukendte varer (itemId null) er tilladt. stepIndex peger på et trin i "steps" (0 = første).
 # Brug itemId'er fra GET /api/items. Med den lokale seed er typisk Løg 4 og Piskefløde 9 (tjek listen).
 POST http://localhost:8082/api/recipes

@@ -1,7 +1,8 @@
 /*
  * Opskriftsformularens rene logik (uden DOM), så den kan testes med `node --test` (src/test/js/recipe-text.test.mjs):
  * titelreglen "| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper og tekster,
- * trinkoblinger rettet i hånden, forespørgslen til POST/PUT og serverens feltstier ("ingredients[3].name").
+ * trinkoblinger rettet i hånden, forespørgslen til POST/PUT, serverens feltstier ("ingredients[3].name") og
+ * "Indsæt hele teksten" (POST /api/recipes/split).
  */
 
 export const MIN_SERVINGS = 1;
@@ -306,6 +307,51 @@ export function stepPickerOptions(ingredients, stepIndex) {
         (ingredient.stepIndex == null ? free : elsewhere).push({ ingredient, index });
     });
     return { free, elsewhere };
+}
+
+// ---------- Indsæt hele teksten (trin 6g) ----------
+
+/** Om et af felterne, som en indsat tekst udfylder, allerede har indhold (så spørges der først). */
+export function fieldsHaveText({ name, ingredientsText, stepsText, tips }) {
+    return [name, ingredientsText, stepsText, tips].some((t) => (t ?? "").trim() !== "");
+}
+
+/**
+ * Felterne fra POST /api/recipes/split: tekst til navn, tre tekstfelter og portioner. En ny tekst starter forfra, så
+ * uden portioner i teksten (eller uden for 1-50) bruges `defaultServings`, ikke det, der stod før. Navnet er tomt,
+ * når teksten ikke har et.
+ */
+export function splitToFields(parts, defaultServings = 4) {
+    const servings = Number.isInteger(parts?.servings) && parts.servings >= MIN_SERVINGS && parts.servings <= MAX_SERVINGS
+        ? parts.servings : defaultServings;
+    return {
+        name: (parts?.name ?? "").trim(),
+        servings,
+        ingredientsText: parts?.ingredientsText ?? "",
+        stepsText: parts?.stepsText ?? "",
+        tipsText: parts?.notes ?? "",
+    };
+}
+
+/** "Teksten er delt op: 22 ingredienser og 8 trin." Uden ingredienser eller trin siges det tydeligt. */
+export function splitResultText(ingredientCount, stepCount) {
+    const ingredients = ingredientCount === 1 ? "1 ingrediens" : `${ingredientCount} ingredienser`;
+    const steps = stepCount === 1 ? "1 trin" : `${stepCount} trin`;
+    if (ingredientCount === 0 && stepCount === 0) {
+        return "Vi kunne ikke finde ingredienser eller trin i teksten. Skriv dem i felterne nedenfor.";
+    }
+    if (ingredientCount === 0) {
+        return `Vi fandt ${steps}, men ingen ingredienser. Sæt dem ind i feltet Ingredienser.`;
+    }
+    if (stepCount === 0) {
+        return `Vi fandt ${ingredients}, men ingen trin. Sæt fremgangsmåden ind i feltet nedenfor.`;
+    }
+    return `Teksten er delt op i ${ingredients} og ${steps}. Tjek felterne og tolkningen.`;
+}
+
+/** Overskriften på de linjer, der er sprunget over: "3 linjer før opskriften er sprunget over". */
+export function skippedSummary(count) {
+    return count === 1 ? "1 linje før opskriften er sprunget over" : `${count} linjer før opskriften er sprunget over`;
 }
 
 // ---------- Gem ----------

@@ -8,13 +8,15 @@ import java.util.List;
 
 /**
  * Samler forhåndsvisningen af en opskrift: ingredienser (regel 1-7), trin og tips (regel 8-10) og den
- * automatiske kobling mellem dem (regel 11). Bruges af {@code POST /api/recipes/parse}.
+ * automatiske kobling mellem dem (regel 11). Bruges af {@code POST /api/recipes/parse}. Deler også en hel indsat
+ * tekst i formularens felter (regel 12-17) til {@code POST /api/recipes/split}.
  */
 @Service
 public class RecipeParseService {
 
     private final IngredientParseService ingredientParseService;
     private final StepParser stepParser = new StepParser();
+    private final RecipeTextSplitter splitter = new RecipeTextSplitter();
 
     public RecipeParseService(IngredientParseService ingredientParseService) {
         this.ingredientParseService = ingredientParseService;
@@ -45,5 +47,17 @@ public class RecipeParseService {
         }
         List<ParsedStep> steps = parsedSteps.steps().stream().map(ParsedStep::new).toList();
         return new RecipeParseResult(linked, steps, parsedSteps.notes(), unknown);
+    }
+
+    /**
+     * En hel indsat tekst delt i navn, portioner, ingredienser, trin og tips. Rører ikke kataloget.
+     *
+     * @throws InvalidInputException (400) hvis teksten er for lang
+     */
+    public RecipeTextParts split(String text) {
+        if (RecipeTextSplitter.isTooLong(text)) {
+            throw new InvalidInputException("text", RecipeTextSplitter.TOO_LONG);
+        }
+        return splitter.split(text);
     }
 }

@@ -6,7 +6,7 @@ Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan
 
 Frontenden (trin 6a-6f: `opskrifter.js`, `opskrift.js`, `cook-mode.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js` og `amount.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Trin 6e og 6f ændrede ingen Java-klasser (6f er kun frontend: data kommer fra `GET /api/recipes/{id}`). Se frontend-rækkerne i [[arkitektur]].
 
-Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `ItemRequest` og `AliasRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Den er ikke med i diagrammerne.
+Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `RecipeSplitRequest`, `ItemRequest` og `AliasRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Den er ikke med i diagrammerne.
 
 ## 1. Entiteter (model)
 
@@ -284,6 +284,21 @@ classDiagram
     class RecipeParseService {
         <<Service>>
         +parse(ingredientsText, stepsText) RecipeParseResult
+        +split(text) RecipeTextParts
+    }
+    class RecipeTextSplitter {
+        <<ren Java>>
+        +split(text) RecipeTextParts
+        +checkSize(text)$
+    }
+    class RecipeTextParts {
+        <<record>>
+        name
+        servings
+        ingredientsText
+        stepsText
+        notes
+        skippedLines
     }
     class StepParser {
         <<ren Java>>
@@ -342,6 +357,9 @@ classDiagram
     RecipeParseService ..> StepParser : bruger
     RecipeParseService ..> StepLinker : bruger
     RecipeParseService ..> RecipeParseResult : giver
+    RecipeParseService ..> RecipeTextSplitter : bruger
+    RecipeTextSplitter ..> RecipeTextParts : giver
+    RecipeTextSplitter ..> StepParser : samme nummer- og tipregler
     StepParser ..> FahrenheitConverter
     StepParser ..> ParsedSteps : giver
     StepLinker ..> IngredientMentions : samme ordregel
@@ -354,7 +372,7 @@ classDiagram
 
 Parseren er ren Java uden Spring og uden database. Den kan derfor testes med et katalog i hukommelsen, og det er grunden til, at den har over 300 tests. Servicen henter husstandens varer og alternative navne én gang og giver dem til parseren.
 
-`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse`: ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i ingredienslisten; ved GET bliver det til ingrediensens id i svaret. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET giver `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen (se afsnit 5).
+`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse`: ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i ingredienslisten; ved GET bliver det til ingrediensens id i svaret. `RecipeTextSplitter` (trin 6g, regel 12-17) deler en hel indsat tekst i navn, portioner og formularens tre felter til `POST /api/recipes/split`. Den rører hverken kataloget eller databasen og giver tekst, ikke tolkede ingredienser: frontenden udfylder felterne og kalder `parse` bagefter, så opdelingen kan rettes i felterne. Den genbruger `StepParser`s regler for nummerering, Live Text og "Tip:", så de to er enige om, hvad et trin er. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET giver `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen (se afsnit 5).
 
 ## 5. Opskrifter
 
@@ -413,6 +431,7 @@ classDiagram
     class RecipeController {
         <<RestController /api/recipes>>
         +parse(RecipeParseRequest) RecipeParseResponse
+        +split(RecipeSplitRequest) RecipeSplitResponse
         +list(q, favorite) List~RecipeSummary~
         +get(id) RecipeDetail
         +create(RecipeRequest) RecipeDetail
@@ -423,6 +442,7 @@ classDiagram
     class RecipeService {
         <<Service>>
         +parse(ingredientsText, stepsText) RecipeParseResult
+        +split(text) RecipeTextParts
         +search(query, favorite) List~RecipeSummary~
         +get(id) RecipeDetail
         +create(RecipeRequest) RecipeDetail

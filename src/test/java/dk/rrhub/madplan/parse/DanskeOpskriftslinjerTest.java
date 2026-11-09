@@ -264,9 +264,9 @@ class DanskeOpskriftslinjerTest {
                 • 50 g smør
                 """;
         List<ParsedIngredient> result = parser.parse(text);
-        assertEquals(8, result.size());
-        assertTrue(result.subList(0, 5).stream().allMatch(p -> "Kødsovs".equals(p.group())));
-        assertTrue(result.subList(5, 8).stream().allMatch(p -> "Kartoffelmos".equals(p.group())));
+        assertEquals(9, result.size()); // "Salt og peber" er to ingredienser (trin 6g)
+        assertTrue(result.subList(0, 6).stream().allMatch(p -> "Kødsovs".equals(p.group())));
+        assertTrue(result.subList(6, 9).stream().allMatch(p -> "Kartoffelmos".equals(p.group())));
         assertTrue(result.stream().allMatch(p -> p.itemId() != null), () -> "alle bør matche: " + result);
     }
 

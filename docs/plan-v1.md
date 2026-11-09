@@ -174,19 +174,24 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
 
 1. En linje uden tal i starten, der ender på ":", er en gruppeoverskrift. Den gælder for linjerne under den.
 2. **Live Text:** linjer, der er brudt midt i en ingrediens, sættes sammen. Det sker, når den forrige linje ender på "+", eller når linjen selv starter med "+". Det sker også, når den forrige linje (eller dens sidste "+"-del) kun er en mængde med eller uden enhed ("1", "1 dl", "3 fed"), og linjen ikke starter med et tal og ikke er en overskrift.
-   - Punkttegn, emoji og symboler i starten af en linje fjernes ("•", "✅", "👉"). Det samme gør nummerering foran en mængde ("1. 2 æg", "2) 1 dl mælk").
+   - Punkttegn, emoji og symboler i starten af en linje fjernes ("•", "✅", "👉"), også "-" uden mellemrum efter ("-½ lb", "-neutral oil"). Det samme gør nummerering foran en mængde ("1. 2 æg", "2) 1 dl mælk").
 3. En linje deles ved "+", og hver del tolkes for sig i samme gruppe.
+   - **"og"/"and"/"&":** en linje uden tal som "Salt og friskkværnet peber" eller "Salt and pepper to taste" er to ingredienser, når hver side er 1-3 ord uden bindestreg, skråstreg, komma eller parentes, og der kun er ét "og". "efter smag"/"to taste" kommer med på begge. Linjen deles ikke, når den starter med "lidt", "en", "et", "a", "ca." eller "evt.", eller når hele navnet er en vare i kataloget ("Mac and cheese"). "salt og peber-mix" og "Salt, peber og olie" deles heller ikke. Forhåndsvisningen viser "Delt fra …" som ved "+".
 4. **Mængde:** "2", "1,5", "1.5", "1/2", "½" og "1 ½". Intervallet "3-4" (eller "3–4", "3 til 4" og "4 eller 5") giver `amount_min` 3 og `amount` 4.
    - Punktum efterfulgt af præcis 3 cifre er tusindtal ("1.000 g" er 1000 g). Komma er altid decimaltegn.
    - "ca.", "cirka" og "evt." foran mængden bliver note ("ca.", "evt.").
    - "2 x 400 g" giver 800 g med noten "2 x 400 g". Det sker kun, når der står et tal med enhed efter x.
-5. **Enhed:** synonymer oversættes (gram, liter, ltr, dåse, ds, pk, pose …). "pk" og "ds" giver `PK` med label "pk" og "dåse". Fed, skive(r), stængel/stængler, knivspids og håndfuld bliver `unit_label`. Mængde uden enhed giver `STK`. Ingen mængde ("salt", "Kogte ris") giver mængde og enhed NULL.
-6. **Amerikanske enheder** omregnes, og `raw_text` beholder det skrevne. tbsp bliver SPSK, tsp bliver TSK, 1 cup bliver 237 ml, 1 oz bliver 28 g, 1 lb bliver 454 g, og 1 fl oz bliver 30 ml. Forhåndsvisningen viser "omregnet fra 1 cup".
+5. **Enhed:** synonymer oversættes (gram, liter, ltr, dåse, ds, pk, pose …). "pk" og "ds" giver `PK` med label "pk" og "dåse". Fed, skive(r), stængel/stængler, kvist/kviste, rulle/ruller, plade/plader, knivspids og håndfuld bliver `unit_label` ("1 rulle butterdej"). Engelsk "clove(s)" bliver `unit_label` "fed", men kun med et ord efter: "4 cloves garlic" er 4 fed, og "4 cloves" alene er krydderiet (navnet "cloves"). Mængde uden enhed giver `STK`. Ingen mængde ("salt", "Kogte ris") giver mængde og enhed NULL.
+6. **Amerikanske enheder** omregnes, og `raw_text` beholder det skrevne. tbsp og tbsps bliver SPSK, tsp og tsps bliver TSK, 1 cup bliver 237 ml, 1 oz bliver 28 g, 1 lb bliver 454 g, og 1 fl oz bliver 30 ml. Forhåndsvisningen viser "omregnet fra 1 cup".
 7. **Navn og note:**
    - Tekst i parentes og tekst efter komma bliver note.
    - Ved " eller " bliver første alternativ navnet, og resten bliver note ("eller sirup").
    - Navnet er det længste ord-prefix, der matcher en vare eller et alias, og resten bliver note.
    - Uden match markeres linjen som ukendt med to valg: "Vælg vare" (gemmer alias) eller "Opret vare".
+   - **Tillægsord:** står der "stor(t)", "lille", "små", "god", "tør", "frisk", "fin", "hel" (eller engelsk "large", "fresh", "good" …) foran navnet, ser katalogopslaget bort fra det, så "1 stort løg" kobles til Løg og "god kyllingefond" til Kyllingefond. Navnet beholder tillægsordet ("stort løg").
+   - **Formål bliver note:** "til pensling", "til servering", "til pynt", "til stegning", "efter smag", "for brushing", "for serving", "to taste" og lignende efter navnet ("1 æggeblomme til pensling"). Kun kendte formålsord, så "pasta til lasagne" bliver ved navnet.
+   - **Mængden inde i linjen:** "Saften fra ½ citron", "Skal og saft af 1 citron", "Juice of 1 lemon" og "Zest and juice of 1 lemon" giver mængden og navnet efter "fra"/"af"/"of", og ordene foran bliver note ("saft", "skal og saft", "juice"). Højst 4 ord foran.
+   - **Mængden til sidst:** "Kartofler, 1 kg", "Løg, 2" og "Kartofler 1 kg" læses som "1 kg Kartofler". Uden komma skal der stå en enhed, så "Hvedemel type 00" ikke ændres. `raw_text` beholder linjen, som den er skrevet.
    - "lidt" og "en smule" uden mængde bliver note ("lidt salt" giver salt med noten "lidt"). En "+"-del, der kun er "lidt …" uden en kendt vare ("100 g smør + lidt ekstra"), bliver note på delen før.
 
 **Fremgangsmåde:**
@@ -195,7 +200,7 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
    - En linje sættes sammen med den forrige, hvis den forrige ikke ender på . ! ? eller :, og linjen starter med lille bogstav eller et tal ("simre i" / "20 minutter") (Live Text). En forkortelse sidst på linjen ("ca.", "evt.", "min.", "fx.", "bl.a.", "inkl.", "kl." …) er ikke et sætningsslut. En nummereret linje starter altid et nyt trin.
    - Teksten deles ikke ved punktum.
    - Tomme linjer giver ikke trin, men de er et afsnitsskift: linjerne før og efter sættes ikke sammen. En linje, der kun er "Trin 2", giver intet trin.
-9. **Tips:** et afsnit, der starter med "Tip:", "Tips:", "Note:" eller "NB:" (uanset store og små bogstaver), flyttes til `notes`. Ordet og kolonet fjernes. Afsnittet slutter ved næste tomme linje eller næste nummererede linje, så trin efter et tip ikke forsvinder. Flere tips står i `notes` på hver sin linje. Linjer, der kun er hashtags, fjernes, og det samme gør hashtags sidst på en linje.
+9. **Tips:** et afsnit, der starter med "Tip:", "Tips:", "Note:", "Notes:", "Noter:" eller "NB:" (også med emoji foran, "💡 Tip:") (uanset store og små bogstaver), flyttes til `notes`. Ordet og kolonet fjernes. Afsnittet slutter ved næste tomme linje eller næste nummererede linje, så trin efter et tip ikke forsvinder. Flere tips står i `notes` på hver sin linje. Linjer, der kun er hashtags, fjernes, og det samme gør hashtags sidst på en linje.
 10. **°F:** temperaturer i °F omregnes til °C og rundes til nærmeste 5 ("350°F" bliver "175 °C"). Andre tal i teksten røres ikke.
     - Med gradtegn, "grader F" og "fahrenheit" omregnes alle tal fra 0 til 999, også intervaller ("350-375°F" bliver "175-190 °C"). Et F alene ("350 F") omregnes kun mellem 150 og 550 og ikke før en bindestreg ("2 F-16").
     - Står Celsius allerede ved siden af ("350°F (180°C)"), fjernes °F-delen, og Celsius beholdes som skrevet.
@@ -207,6 +212,28 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
     - Ingredienser uden navn kan kun kobles via gruppen. Basisvarer kobles som alle andre.
     - De fede ord i trinteksten (`steps[].mentions`) findes med samme ordregel (`IngredientMentions`), men madverber bliver ikke fede. Der er aldrig overlap. Det længste træf vinder, og ved samme længde slår hele navnet stammen.
     - I forhåndsvisningen kan man fjerne eller tilføje en ingrediens på et trin med et tryk. Det, der gemmes, er det, man ser.
+
+**Hele teksten (trin 6g):** `POST /api/recipes/split` deler en hel indsat tekst (mest fra TikTok) i navn, portioner, ingredienser, fremgangsmåde og tips. Svaret er tekst til formularens felter, som derefter tolkes efter regel 1-11 som altid, så alt kan rettes. Der bruges ingen AI.
+
+12. **Rensning:** linjer, der kun er hashtags og @-navne ("#mad #nemt @Brand"), fjernes, og det samme gør hashtags og @-navne sidst på en linje. "-", "–", "•" og "*" foran en linje fjernes, også uden mellemrum efter.
+13. **Ingredienserne starter** efter en kendt overskrift: "Du skal bruge", "Det skal du bruge", "Ingredienser", "Ingredients", "You will need" og lignende, med eller uden kolon og emoji, og også med portioner i ("Ingredienser (4 personer):"). Uden overskrift starter de ved den første linje, der begynder med en mængde eller et "-"-punkt, og hvor linjen lige under også ligner en ingrediens (en mængde, et punkt, en gruppe eller et par ord uden punktum, som "Salt" og "Chiliflager"). En gruppeoverskrift med kolon lige over den første ingrediens ("Beef Marinade:") hører med.
+14. **Før ingredienserne** er alt intro, som springes over og vises sammenfoldet i formularen, så man kan se, at intet vigtigt er tabt. Undtagelser:
+    - **Portioner** findes i alle linjer før ingredienserne (den nærmeste vinder) og i overskriften: "– 4 personer", "| 4 personer", "til 4 pers.", "(4 portioner)", "Serves 4", "4 servings" og "Servings: 4". Kun 1-50 tæller.
+    - En linje, der kun er portioner og tid ("3 personer | 40 minutter", "Serves 2 | Prep time: 10 mins"), bruges til portioner og fjernes helt. Etiketter foran tiden ("Prep time:", "Cook time:", "Tid:", "Arbejdstid:", "Tilberedningstid:") fjernes med tiden. Tiden gemmes ikke.
+    - En linje, der starter med en tid ("30 min aftensmad til hele familien"), er intro og aldrig en ingrediens.
+    - **Navnet** kan kun være den sidste linje før ingredienserne (eller deres overskrift), der ikke kun er portioner eller tid. Den er navnet, hvis den
+        - står med STORE BOGSTAVER ("RETNAVN – 4 personer", "DISH NAME:"), og så skrives den om til almindelig skrift ("Linsegryde med kokos"),
+        - har portioner adskilt af – - | : eller en parentes ("Linsedal | 4 personer", "Gryde (4 personer)"), men ikke en sætning som "Opskriften er til 4 personer.", eller
+        - står lige over en kendt ingrediensoverskrift og er 2-6 ord uden sætningstegn til sidst og uden emoji ("Cremet linsegryde med kokos" over "Ingredienser:").
+      Portioner, tid, kolon, streger og emoji i enderne fjernes. En opfordring er aldrig et navn: ord som "gem", "save", "følg", "follow", "link", "opskrift" eller "recipe", ! eller ? til sidst, eller over 8 ord ("GEM DEN TIL SENERE 🔥"). Navnet afkortes til højst 150 tegn ved et ordskifte. Ellers er navnet tomt, og formularen beder om det.
+15. **Ingredienserne slutter** ved en overskrift for fremgangsmåden ("Sådan gør du", "Fremgangsmåde", "Instructions", "Method" …), ved "Tips:", ved et nummereret trin ("1. Tænd ovnen") eller ved en linje, der er en hel sætning (punktum til sidst og mindst 6 ord, over 12 ord, eller to sætninger). Uden overskrift fortsætter blokken over en tom linje, hvis det næste er en ingrediens med mængde eller punkt eller en ny gruppe, og ellers slutter den.
+    - Efter en tom linje fortsætter ingredienserne kun, hvis næste linje starter med en mængde eller et "-"-punkt (og ikke er en sætning på mindst 4 ord som "200 g smør smeltes i en gryde."), eller er en gruppe- eller ingrediensoverskrift. Ellers starter trinene der ("Pisk æg og mælk sammen."). Det gælder med og uden overskrift.
+    - En linje uden mængde, der ender på . ! ?, er et trin, også når den er brudt over flere linjer med Live Text ("Pisk æggene med" / "lidt salt.").
+    - En nummereret linje er et trin, også når der står en mængde efter nummeret, hvis resten er en sætning ("1. 2 æg piskes med mælk."). "1. 2 æg" er stadig en ingrediens.
+    - En gruppe med STORE BOGSTAVER lige over den første ingrediens ("MARINADE:") er en gruppe, når blokken har flere grupper. Er den den eneste, er den navnet.
+    - Grupper med kolon beholdes. En generisk gruppe ("Other Ingredients:", "Andet:", "Øvrige:", "Diverse:") giver ingen gruppe: dens linjer flyttes øverst, fordi en linje under en gruppe ellers hører til den (regel 1).
+16. **Trin:** resten efter ingredienserne, uden overskriften. Har teksten mindst to nummererede trin, er teksten efter det sidste nummererede trin tips. Linjer lige under det sidste trin (uden tom linje imellem) hører dog med, hvis de fortsætter sætningen (Live Text som i regel 8), eller hvis de er en kort sætning på højst 5 ord med punktum ("Server straks."). Er trinene afsnit uden numre, er alt trin, også en sidste "Server i skåle …".
+17. **Tips:** én linje pr. afsnit i tips-feltet. "Tip:", "Tips:" og "Notes:" foran fjernes, også med emoji foran ("💡 Tip:"), og en overskrift som "Tips:" alene på en linje starter altid tips. En afslutning, der kun er ord som "Velbekomme!", "Enjoy!", "God fornøjelse" eller "Rigtig god fornøjelse – og velbekomme! 💛", fjernes og bliver hverken trin eller tip (også som sidste afsnit, når trinene er afsnit). Emoji-punkter i starten af en linje ("✔️", "▪️", "🔸") fjernes fra ingredienser og trin. Hele teksten må højst være 20.000 tegn, og findes der ingen ingredienser, bliver alt efter en evt. overskrift for fremgangsmåden til trin.
 
 **Titel:** "… | 4 personer" i titlen udfylder portioner og fjernes fra navnet. Det sker kun i frontend.
 
@@ -234,6 +261,14 @@ Parseren tager tre tekstfelter (ingredienser, fremgangsmåde og titel) og giver 
 | Trin `Kom andelår samt øvrige ingredienser til pulled and i en gryde …` | hele gruppen "Pulled and" |
 | `… ved 350°F i 1,5 time` | "… ved 175 °C i 1,5 time" |
 | `Tip: …` | flyttes til notes |
+| `Salt og friskkværnet peber` | to ingredienser: "Salt" og "friskkværnet peber" |
+| `Salt and pepper to taste` | "Salt" og "pepper", begge med noten "to taste" |
+| `Saften fra ½ citron` | 0,5 STK "citron", note "saft" |
+| `1 æggeblomme til pensling` | 1 STK "æggeblomme", note "til pensling" |
+| `Kartofler, 1 kg` | 1 KG "Kartofler" |
+| `1 rulle butterdej` | 1, label "rulle", "butterdej" |
+| `4 cloves garlic` / `4 cloves` | 4, label "fed", "garlic" / 4 STK "cloves" |
+| `1 stort løg` | navnet "stort løg", kobles til Løg |
 
 Testene bruger kun enkelte generiske linjer og en opdigtet ret med samme struktur (tre grupper og et navn, der går igen), aldrig en rigtig opskrift.
 
@@ -268,6 +303,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 - `GET /api/items?q=`, `POST /api/items`, `PUT /api/items/{id}`, `DELETE /api/items/{id}` (409 hvis den bruges)
 - `POST /api/items/{id}/aliases` `{alias}`
 - `POST /api/recipes/parse` `{name, ingredientsText, stepsText}` → `{name, servings|null, ingredients:[{rawText, splitFrom|null, group, amountMin, amount, unit, unitLabel, name, note, itemId, itemName, isStaple, convertedFrom|null, stepIndex|null}], steps:[{text}], notes, unknownCount}`. `itemName` er katalognavnet ("= Sojasauce"), og `splitFrom` er den oprindelige "+"-linje
+- `POST /api/recipes/split` `{text}` (højst 20.000 tegn) → `{name|null, servings|null, ingredientsText, stepsText, notes|null, skippedLines:[...]}` (regel 12-17). Rører ikke databasen. Frontenden udfylder felterne og kalder derefter `parse`
 - `GET /api/recipes?q=&favorite=` (med `imageVersion`), `GET /api/recipes/{id}` (med `steps[].ingredientIds`, `steps[].mentions`, `notes` og `imageVersion`)
 - `POST /api/recipes`, `PUT /api/recipes/{id}` `{name, servings, sourceUrl, notes, steps:[{text}], ingredients:[{rawText, group, amountMin, amount, unit, unitLabel, name, note, itemId, stepIndex}]}`. PUT erstatter trin og ingredienser i én transaktion, og en `stepIndex` uden for `steps` giver 400.
 - `PATCH /api/recipes/{id}/favorite`, `DELETE /api/recipes/{id}`
@@ -302,7 +338,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 6d  | Billede, backend: `recipe_image`, de tre endpoints, validering og omkodning                                                                                                                                                                                          | developer → code-reviewer             | ✅ Færdig 9. nov.: PNG eller tekst forklædt som JPEG giver 415, over 1 MB giver 413, over 1600 px giver 400, fremmed id giver 404, og det gemte billede har ingen EXIF |
 | 6e  | Billede, frontend: tag eller vælg billede, skalér i browseren, vis via blob, erstat eller slet                                                                                                                                                                       | developer                             | ✅ Færdig 9. nov.: Et telefonbillede vises på retten og i listen og er under 400 KB. Retter uden billede ser ud som i designet                                         |
 | 6f  | Kogetilstand: designeren skitserer skærmen i Tavlens stil, derefter ▶ Start på opskriften, ét trin ad gangen med egne skalerede ingredienser, swipe/Næste/Tilbage, "trin 2 af 5", Wake Lock og tips til sidst. Kun frontend, data kommer fra `GET /api/recipes/{id}` | designer → developer                  | ✅ Færdig 9. nov.: En opskrift kan laves fra start til slut på telefonen uden at forlade kogetilstanden, og skærmen slukker ikke undervejs                             |
-| 6g  | Indsæt hele teksten: ét felt i formularen, parseren springer intro over, finder navn ("NAVN – 4 personer", STORE BOGSTAVER) og portioner ("3 personer | 40 minutter"), ingredienser efter overskrift eller som blok af korte linjer, trin som nummererede linjer eller afsnit, tips efter sidste nummererede trin, og fjerner "-"-punkter, hashtags og @-navne. Lærer "tbsps" og "cloves". Forhåndsvisningen viser opdelingen, så den kan rettes| developer → qa-tester                 | Tre opdigtede tekster med samme opbygning som de rigtige TikTok-eksempler (overskrifter og numre, ingen overskrifter og afsnit, engelsk med grupper og "-") giver de rigtige ingredienser og trin, og kun navnet skal skrives, hvor det mangler|
+| 6g  | Indsæt hele teksten: ét felt i formularen, parseren springer intro over, finder navn ("NAVN – 4 personer", STORE BOGSTAVER) og portioner ("3 personer | 40 minutter"), ingredienser efter overskrift eller som blok af korte linjer, trin som nummererede linjer eller afsnit, tips efter sidste nummererede trin, og fjerner "-"-punkter, hashtags og @-navne. Lærer "tbsps" og "cloves". Forhåndsvisningen viser opdelingen, så den kan rettes| developer → qa-tester                 | ✅ Færdig 9. nov.: Tre opdigtede tekster med samme opbygning som de rigtige TikTok-eksempler (overskrifter og numre, ingen overskrifter og afsnit, engelsk med grupper og "-") giver de rigtige ingredienser og trin, og kun navnet skal skrives, hvor det mangler|
 | 7a  | Ugeplan, backend med restereglerne og standardantal personer                                                                                                                                                                                                         | developer → qa-tester                 | Tests for gyldige og ugyldige rester består                                                                                                         |
 | 7b  | Ugeplan, frontend i Tavlens stil (serif skiftes til Newsreader): ugeskift, ark med hjemme/ude, personer, rester og ret-vælger med billeder                                                                                                                           | developer                             | En uge med en restedag og en ude-dag gemmes og vises korrekt, med og uden billeder                                                                  |
 | 8   | Listeberegning: skalering, rester, intervaller (den høje værdi), konvertering, summering, pakker, `unit_label`, basisvarer, ukendte varer og "fra hvilke retter"                                                                                                     | developer → qa-tester                 | Unit tests dækker alle regler ovenfor, også "3-4 andelår" giver 4, "3 fed hvidløg" giver "3 fed" og 1 pakke, og vand kommer ikke på listen          |
@@ -352,6 +388,11 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 **Til trin 6c (fra review af trin 6b):**
 
 - Kendte kanttilfælde i parseren, som ikke er rettet endnu: "0 g", "2 x 0 g" og "4-3" (laveste værdi over højeste).
+- Kendte grænser ved "Indsæt hele teksten" (trin 6g), som ikke rettes i v1:
+  - En tekst på én linje uden linjeskift (fx "Ingredienser: 2 dåser tomater - 1 løg - … Sådan gør du: …") deles ikke op. Hele teksten bliver ét trin, og felterne skal rettes i hånden.
+  - Engelsk gruppekobling: "Combine your sauce ingredients" kobler ikke hele gruppen "Sauce" (regel 11 kender kun danske bøjninger og "til"/"alle"/"øvrige"), og "pepper" matcher "peppers", fordi "-s" tæller som bøjning.
+  - Linjer under en generisk gruppe ("Other Ingredients:", "Andet:") flyttes øverst i ingredienslisten, fordi en linje under en gruppe ellers hører til den (regel 1). Rækkefølgen ændres derfor.
+  - "og"-reglen kan dele et navn uden mængde, der ikke står i kataloget ("Mac and cheese" deles, hvis den ikke er en vare).
 
 **Til trin 11a (fra review af trin 6d):**
 

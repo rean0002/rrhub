@@ -20,7 +20,7 @@ import java.util.Set;
  *       "min.", "fx.", "bl.a.", "inkl.", "kl." …) tæller ikke som sætningsslut. En tom linje er et afsnitsskift:
  *       den giver ikke et trin, men forhindrer sammensætning og afslutter et tip. Afsluttende ")" og
  *       anførselstegn ses bort fra, når det tjekkes, om linjen ender på . ! ? eller :.</li>
- *   <li>Tips: "Tip:", "Tips:", "Note:" og "NB:" (uanset store og små bogstaver, også med emoji foran) starter et
+ *   <li>Tips: "Tip:", "Tips:", "Note:", "Notes:", "Noter:" og "NB:" (uanset store og små bogstaver, også med emoji foran) starter et
  *       tip. Ordet og kolonet fjernes ("Tip: Server med ris" giver noten "Server med ris"). Tippet fortsætter
  *       til næste tomme linje eller næste nummererede linje. Det står i planen som et "afsnit", og en
  *       opskrift fortsætter tit med flere trin efter et tip.</li>
@@ -32,7 +32,7 @@ public final class StepParser {
 
     public static final int MAX_CHARS = 10_000;
 
-    private static final List<String> TIP_WORDS = List.of("tips", "tip", "note", "nb");
+    private static final List<String> TIP_WORDS = List.of("tips", "tip", "notes", "noter", "note", "nb");
     private static final List<String> STEP_WORDS = List.of("trin", "step");
     /** Forkortelser, der ikke afslutter en sætning, når de står sidst på en linje. */
     private static final Set<String> ABBREVIATIONS = Set.of(
@@ -115,7 +115,7 @@ public final class StepParser {
      * Live Text: den forrige linje ender ikke på . ! ? eller : (en forkortelse som "ca." tæller ikke), og linjen
      * starter med lille bogstav eller et tal ("simre i" / "20 minutter"). Nummererede linjer når aldrig hertil.
      */
-    private static boolean continuesLine(CharSequence previous, String line) {
+    static boolean continuesLine(CharSequence previous, String line) {
         int first = line.codePointAt(0);
         if (!Character.isLowerCase(first) && !Character.isDigit(first)) {
             return false;

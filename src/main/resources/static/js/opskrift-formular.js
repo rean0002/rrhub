@@ -16,6 +16,11 @@
  * har endnu intet id, så billedet vises kun her og sendes lige efter POST, før opskriften åbnes. Fejler billedet,
  * er opskriften stadig gemt: formularen skifter til "Rediger", og "Gem opskrift" prøver billedet igen.
  *
+ * Indsæt hele teksten (trin 6g, kun på en ny opskrift): hele teksten fra fx TikTok sendes til POST /api/recipes/split,
+ * som deler den i navn, portioner, ingredienser, fremgangsmåde og tips. Felterne udfyldes (efter en bekræftelse, hvis
+ * de har indhold), og tolkningen kører som altid. Uden navn får navnefeltet fokus og en kort besked. De linjer, der
+ * er sprunget over som intro, kan foldes ud, så man kan se, at intet vigtigt er tabt.
+ *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
  */
 import { formatAmount } from "./amount.js";
@@ -25,6 +30,7 @@ import {
     MIN_SERVINGS, MAX_SERVINGS, splitTitle, sameName, recipeToFields, applyLinks, previewGroups, whyText,
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
     applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys,
+    fieldsHaveText, splitToFields, splitResultText, skippedSummary,
 } from "./recipe-text.js";
 
 const DEFAULT_SERVINGS = 4;
@@ -45,6 +51,8 @@ const state = {
     departments: null,
     target: null,        // den ukendte ingrediens i et ark
     dirty: false,
+    pasteDirty: false,   // tekst i "Indsæt hele teksten", der ikke er delt op endnu
+    splitting: false,    // POST /api/recipes/split kører, og felterne er låst
     saving: false,
     image: {
         version: null,   // imageVersion for det gemte billede, null uden
@@ -96,6 +104,7 @@ function setServings(n) {
 function onNameInput() {
     state.dirty = true;
     clearFieldError("name");
+    if ($("name").value.trim()) $("name-hint").hidden = true;
     const { servings } = splitTitle($("name").value);
     if (servings != null && servings !== state.servings) {
         state.servings = servings;
@@ -485,7 +494,7 @@ function groupNode({ group, entries }) {
     for (const entry of entries) {
         if (entry.splitFrom && entry.items.length > 1) {
             const li = el("li", "split");
-            const raw = el("p", "raw", "Delt ved + fra ");
+            const raw = el("p", "raw", "Delt fra ");
             raw.append(el("q", null, entry.splitFrom));
             const inner = el("ul", "pv-list");
             inner.append(...entry.items.map(ingredientRow));
@@ -959,6 +968,122 @@ async function createItem(event) {
     }
 }
 
+// ---------- Indsæt hele teksten (trin 6g) ----------
+
+/**
+ * Feltet til hele teksten: "open" viser feltet, "closed" knappen "Indsæt hele teksten", og "done" resultatet af
+ * opdelingen med "Indsæt en anden tekst".
+ */
+function showPaste(mode) {
+    $("paste-panel").hidden = mode !== "open";
+    $("paste-open").hidden = mode !== "closed";
+    $("paste-open").setAttribute("aria-expanded", String(mode === "open"));
+    $("paste-again").setAttribute("aria-expanded", String(mode === "open"));
+    $("paste-result").hidden = mode !== "done";
+    if (mode === "open") $("paste-text").focus();
+}
+
+function pasteError(message) {
+    const box = $("err-paste");
+    box.textContent = message ?? "";
+    box.hidden = !message;
+    if (message) $("paste-text").setAttribute("aria-invalid", "true");
+    else $("paste-text").removeAttribute("aria-invalid");
+}
+
+function renderSkipped(lines) {
+    const details = $("paste-skipped");
+    details.hidden = lines.length === 0;
+    details.open = false;
+    $("paste-skipped-sum").textContent = skippedSummary(lines.length);
+    $("paste-skipped-list").replaceChildren(...lines.map((line) => el("li", null, line)));
+}
+
+/** Mens teksten deles op, kan felterne ikke ændres, så intet, man skriver imens, bliver overskrevet. */
+function lockForSplit(locked) {
+    state.splitting = locked;
+    for (const id of ["name", "ing", "steps", "tips", "paste-text"]) $(id).readOnly = locked;
+    $("serv-minus").disabled = locked || state.servings <= MIN_SERVINGS;
+    $("serv-plus").disabled = locked || state.servings >= MAX_SERVINGS;
+    $("save").disabled = locked || state.saving;
+    const button = $("paste-split");
+    button.disabled = locked;
+    button.textContent = locked ? "Deler op …" : "Del teksten op";
+}
+
+async function splitPasted() {
+    const button = $("paste-split");
+    if (button.disabled || state.saving || state.splitting) return;
+    const text = $("paste-text").value;
+    pasteError("");
+    if (!text.trim()) {
+        pasteError("Sæt teksten fra opskriften ind først.");
+        $("paste-text").focus();
+        return;
+    }
+    const current = { name: $("name").value, ingredientsText: $("ing").value, stepsText: $("steps").value, tips: $("tips").value };
+    if (fieldsHaveText(current)
+        && !confirm("Erstat navn, ingredienser, fremgangsmåde og tips med den indsatte tekst?")) {
+        return;
+    }
+    lockForSplit(true);
+    let parts;
+    try {
+        const response = await api("/api/recipes/split", { method: "POST", body: { text } });
+        if (!response.ok) {
+            const error = await errorBody(response);
+            pasteError(error.fields?.text ?? error.message ?? GENERIC_ERROR);
+            $("paste-text").focus();
+            return;
+        }
+        parts = await response.json();
+    } catch (err) {
+        if (!(err instanceof PageError)) pasteError(err.message);
+        return;
+    } finally {
+        lockForSplit(false);
+    }
+
+    const fields = splitToFields(parts, DEFAULT_SERVINGS);
+    clearErrors();
+    $("name").value = fields.name;
+    $("ing").value = fields.ingredientsText;
+    $("steps").value = fields.stepsText;
+    $("tips").value = fields.tipsText;
+    // En ny tekst starter forfra: ingen rettede trinkoblinger fra en tidligere tekst og standardportioner
+    state.servings = fields.servings;
+    state.stepOverrides = new Map();
+    state.openPicker = null;
+    state.dirty = true;
+    state.pasteDirty = false;
+    renderServings();
+    renderImage();
+    $("name-hint").hidden = fields.name !== "";
+
+    const ok = $("paste-ok");
+    ok.classList.remove("warn");
+    ok.textContent = "Læser opskriften …";
+    renderSkipped(parts.skippedLines ?? []);
+    showPaste("done");
+    ok.focus(); // skærmlæsere hører resultatet med det samme
+
+    let parsed = null;
+    try {
+        parsed = await ensureParsed();
+    } catch (err) {
+        if (!(err instanceof ShownError)) throw err;
+    }
+    const ingredients = parsed ? parsed.ingredients.length : 0;
+    const steps = parsed ? parsed.steps.length : 0;
+    ok.textContent = parsed ? splitResultText(ingredients, steps) : "Felterne er udfyldt, men tolkningen fejlede. Se fejlen nedenfor.";
+    ok.classList.toggle("warn", !parsed || ingredients === 0 || steps === 0);
+    if (fields.name === "") {
+        $("name").focus();
+    } else {
+        ok.focus();
+    }
+}
+
 // ---------- Gem ----------
 
 function formValues() {
@@ -1126,6 +1251,19 @@ function bindEvents() {
         if (!event.persisted) setImageUrl(null);
     });
     $("save").addEventListener("click", save);
+    $("paste-open").addEventListener("click", () => showPaste("open"));
+    $("paste-again").addEventListener("click", () => showPaste("open"));
+    $("paste-close").addEventListener("click", () => {
+        // Efter en opdeling vises resultatet igen, ellers knappen
+        const done = $("paste-ok").textContent !== "";
+        showPaste(done ? "done" : "closed");
+        $(done ? "paste-again" : "paste-open").focus();
+    });
+    $("paste-split").addEventListener("click", splitPasted);
+    $("paste-text").addEventListener("input", () => {
+        pasteError("");
+        state.pasteDirty = $("paste-text").value.trim() !== "";
+    });
 
     // Ark
     $("pick-search").addEventListener("input", () => {
@@ -1151,7 +1289,7 @@ function bindEvents() {
     window.addEventListener("beforeunload", (event) => {
         // Ugemt tekst, et billede, der ikke er sendt endnu, eller et billede, der gemmes lige nu
         // (også mens "Gem opskrift" sender billedet efter POST)
-        if ((state.dirty && !state.saving) || state.image.pending || state.image.busy) {
+        if ((state.dirty && !state.saving) || state.pasteDirty || state.image.pending || state.image.busy) {
             event.preventDefault();
             event.returnValue = ""; // ældre browsere viser kun dialogen med returnValue
         }
@@ -1198,5 +1336,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("content").hidden = false;
     $("dock").hidden = false;
     if (state.recipeId != null) parseNow();
-    else $("name").focus();
+    else {
+        $("paste").hidden = false; // kun på en ny opskrift
+        $("name").focus();
+    }
 });

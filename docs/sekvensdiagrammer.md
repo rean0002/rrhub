@@ -103,6 +103,32 @@ sequenceDiagram
     PS-->>F: Forhåndsvisning: grupper, mængder, ukendte varer
 ```
 
+## 3b. Indsæt hele teksten (bygget, trin 6g)
+
+Hele teksten (fx fra TikTok) deles først i felterne, og derefter tolkes felterne præcis som når de tastes ind. Så kan opdelingen rettes i felterne, før der gemmes.
+
+```mermaid
+sequenceDiagram
+    participant F as Opskriftsformular (ny opskrift)
+    participant C as RecipeController
+    participant S as RecipeTextSplitter
+    participant PS as RecipeParseService
+
+    F->>C: POST /api/recipes/split {text}
+    C->>C: @Valid: ikke tom, højst 20.000 tegn, kontroltegn fjernet
+    C->>S: split(text) (via RecipeService og RecipeParseService)
+    S->>S: Fjern hashtags og @-navne, find ingredienser (overskrift eller blok)
+    S->>S: Navn, portioner og intro før ingredienserne
+    S->>S: Trin (numre eller afsnit) og tips efter sidste nummererede trin
+    S-->>C: RecipeTextParts
+    C-->>F: {name, servings, ingredientsText, stepsText, notes, skippedLines}
+    F->>F: Udfyld navn, portioner, ingredienser, fremgangsmåde og tips
+    F->>C: POST /api/recipes/parse {name, ingredientsText, stepsText}
+    C->>PS: parse(...)
+    PS-->>F: Forhåndsvisning (som i trin 6b)
+    F->>F: Uden navn: fokus på navnefeltet. Intro-linjer kan foldes ud
+```
+
 ## 4. Kryds af i butikken (planlagt, trin 9-10)
 
 Ved afkrydsning af samme vare vinder det seneste tryk, og listen hentes igen hvert 4. sekund.

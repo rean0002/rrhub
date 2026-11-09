@@ -81,7 +81,7 @@ dk.rrhub
     ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse,
     │                    RecipeRequest, RecipeSummary, RecipeDetail, ImageVersionResponse m.fl.
     └── parse            opskriftsparseren (ren Java): IngredientParser, StepParser, StepLinker,
-                         IngredientMentions, FahrenheitConverter, ItemMatcher, CatalogItemMatcher,
+                         RecipeTextSplitter, IngredientMentions, FahrenheitConverter, ItemMatcher, CatalogItemMatcher,
                          IngredientParseService, RecipeParseService og deres records
 ```
 

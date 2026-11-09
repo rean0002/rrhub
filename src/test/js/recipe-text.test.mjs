@@ -5,7 +5,7 @@ import {
     splitTitle, sameName, ingredientLine, recipeToFields, applyLinks, previewGroups, whyText, unknownCount,
     countSummary, mergeNotes, buildRecipeRequest, namelessIndexes, validSourceUrl, mapFieldErrors,
     unlinkItems, itemErrorIndexes, ingredientKeys, stepKeys, applyStepOverrides, setStepLink, overridesFromSaved,
-    stepPickerOptions,
+    stepPickerOptions, fieldsHaveText, splitToFields, splitResultText, skippedSummary,
 } from "../../main/resources/static/js/recipe-text.js";
 
 const ing = (name, extra = {}) => ({
@@ -503,4 +503,37 @@ test("trinkoblinger (QA): applyStepOverrides ændrer ikke de ingredienser, den f
     const { ingredients } = applyStepOverrides(list, steps, overrides);
     assert.equal(ingredients[0].stepIndex, 1);
     assert.equal(JSON.stringify(list), frozen);
+});
+
+// ---------- Indsæt hele teksten (trin 6g) ----------
+
+test("indsæt: felter med tekst giver en bekræftelse, tomme felter gør ikke", () => {
+    assert.equal(fieldsHaveText({ name: " ", ingredientsText: "", stepsText: "\n", tips: null }), false);
+    assert.equal(fieldsHaveText({ name: "", ingredientsText: "1 løg", stepsText: "", tips: "" }), true);
+    assert.equal(fieldsHaveText({ name: "Testgryde", ingredientsText: "", stepsText: "", tips: "" }), true);
+});
+
+test("indsæt: svaret fra split bliver til felterne, og portioner uden for 1-50 ignoreres", () => {
+    assert.deepEqual(splitToFields({
+        name: "Testgryde", servings: 4, ingredientsText: "1 løg", stepsText: "1. Hak.", notes: "Kan fryses.",
+        skippedLines: ["Gem den her"],
+    }), { name: "Testgryde", servings: 4, ingredientsText: "1 løg", stepsText: "1. Hak.", tipsText: "Kan fryses." });
+    const empty = splitToFields({ name: null, servings: 99, ingredientsText: "", stepsText: "", notes: null });
+    assert.deepEqual(empty, { name: "", servings: 4, ingredientsText: "", stepsText: "", tipsText: "" });
+    assert.equal(splitToFields({ servings: 2.5 }, 4).servings, 4);
+});
+
+test("indsæt: en ny tekst uden portioner nulstiller til standard, ikke til de forrige portioner", () => {
+    assert.equal(splitToFields({ servings: null }, 4).servings, 4);
+    assert.equal(splitToFields({ servings: 6 }, 4).servings, 6);
+});
+
+test("indsæt: beskeden efter opdelingen", () => {
+    assert.equal(splitResultText(22, 8), "Teksten er delt op i 22 ingredienser og 8 trin. Tjek felterne og tolkningen.");
+    assert.equal(splitResultText(1, 1), "Teksten er delt op i 1 ingrediens og 1 trin. Tjek felterne og tolkningen.");
+    assert.match(splitResultText(0, 3), /ingen ingredienser/);
+    assert.match(splitResultText(3, 0), /ingen trin/);
+    assert.match(splitResultText(0, 0), /kunne ikke finde/);
+    assert.equal(skippedSummary(1), "1 linje før opskriften er sprunget over");
+    assert.equal(skippedSummary(3), "3 linjer før opskriften er sprunget over");
 });

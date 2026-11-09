@@ -16,6 +16,7 @@ import dk.rrhub.madplan.model.Unit;
 import dk.rrhub.madplan.parse.LinkedIngredient;
 import dk.rrhub.madplan.parse.ParsedStep;
 import dk.rrhub.madplan.parse.RecipeParseResult;
+import dk.rrhub.madplan.parse.RecipeTextParts;
 import dk.rrhub.madplan.service.RecipeService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -127,6 +128,7 @@ class RecipeControllerTest {
         mvc.perform(get("/api/recipes/7")).andExpect(status().isUnauthorized());
         mvc.perform(json(post("/api/recipes"), VALID)).andExpect(status().isUnauthorized());
         mvc.perform(json(post("/api/recipes/parse"), "{}")).andExpect(status().isUnauthorized());
+        mvc.perform(json(post("/api/recipes/split"), "{\"text\":\"x\"}")).andExpect(status().isUnauthorized());
         mvc.perform(json(put("/api/recipes/7"), VALID)).andExpect(status().isUnauthorized());
         mvc.perform(json(patch("/api/recipes/7/favorite"), "{\"favorite\":true}")).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/recipes/7")).andExpect(status().isUnauthorized());
@@ -140,6 +142,8 @@ class RecipeControllerTest {
         mvc.perform(get("/api/recipes/7").with(stranger)).andExpect(status().isForbidden());
         mvc.perform(json(post("/api/recipes"), VALID).with(stranger)).andExpect(status().isForbidden());
         mvc.perform(json(post("/api/recipes/parse"), "{}").with(stranger)).andExpect(status().isForbidden());
+        mvc.perform(json(post("/api/recipes/split"), "{\"text\":\"x\"}").with(stranger))
+                .andExpect(status().isForbidden());
         mvc.perform(json(put("/api/recipes/7"), VALID).with(stranger)).andExpect(status().isForbidden());
         mvc.perform(json(patch("/api/recipes/7/favorite"), "{\"favorite\":true}").with(stranger))
                 .andExpect(status().isForbidden());
@@ -201,6 +205,34 @@ class RecipeControllerTest {
         mvc.perform(json(post("/api/recipes/parse"), "{\"name\":\"" + "x".repeat(301) + "\"}").with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.name").exists());
+        verifyNoInteractions(service);
+    }
+
+    // ---------- Indsæt hele teksten (split) ----------
+
+    @Test
+    void splitSenderFelterneTilbageOgFjernerKontroltegn() throws Exception {
+        when(service.split("Testgryde\nDu skal bruge:\n1 løg")).thenReturn(new RecipeTextParts("Testgryde", 4,
+                "1 løg", "1. Hak løget.", null, List.of("Gem den her")));
+        mvc.perform(json(post("/api/recipes/split"), "{\"text\":\"  Test\\u0000gryde\\r\\nDu skal bruge:\\n1 løg \"}")
+                        .with(member()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Testgryde"))
+                .andExpect(jsonPath("$.servings").value(4))
+                .andExpect(jsonPath("$.ingredientsText").value("1 løg"))
+                .andExpect(jsonPath("$.stepsText").value("1. Hak løget."))
+                .andExpect(jsonPath("$.notes").value((Object) null))
+                .andExpect(jsonPath("$.skippedLines[0]").value("Gem den her"));
+    }
+
+    @Test
+    void splitTomOgForLangTekstGiver400() throws Exception {
+        mvc.perform(json(post("/api/recipes/split"), "{\"text\":\"  \"}").with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.text").value("Indsæt teksten fra opskriften."));
+        mvc.perform(json(post("/api/recipes/split"), "{\"text\":\"" + "x".repeat(20_001) + "\"}").with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.text").value("Teksten er for lang. Der må højst være 20.000 tegn."));
         verifyNoInteractions(service);
     }
 

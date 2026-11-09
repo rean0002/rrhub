@@ -33,11 +33,43 @@
             <h1 id="form-h" class="page-title">Ny opskrift</h1>
             <p id="form-error" class="err-msg" role="alert" hidden></p>
 
+            <!-- Trin 6g, kun på en ny opskrift: hele teksten (fx fra TikTok) deles af POST /api/recipes/split og
+                 fylder felterne nedenfor. Derefter tolkes felterne som altid. -->
+            <section class="paste" id="paste" aria-label="Indsæt hele teksten" hidden>
+                <button type="button" class="btn-sec wide paste-open" id="paste-open" aria-expanded="false"
+                        aria-controls="paste-panel">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6"/></svg>
+                    Indsæt hele teksten
+                </button>
+                <div class="paste-panel" id="paste-panel" hidden>
+                    <label for="paste-text">Hele teksten fra opskriften</label>
+                    <p class="help" id="paste-help">Kopiér hele teksten fra fx TikTok og sæt den ind her. Vi finder navn, portioner, ingredienser, fremgangsmåde og tips, og du kan rette bagefter.</p>
+                    <textarea class="area" id="paste-text" rows="8" maxlength="20000"
+                              placeholder="Sæt hele teksten ind her"
+                              aria-describedby="paste-help err-paste"></textarea>
+                    <p class="err-msg" id="err-paste" role="alert" hidden></p>
+                    <div class="pic-actions">
+                        <button type="button" class="btn-sec" id="paste-split">Del teksten op</button>
+                        <button type="button" class="btn-sec quiet" id="paste-close">Luk</button>
+                    </div>
+                </div>
+                <div class="paste-result" id="paste-result" hidden>
+                    <p class="ok-msg" id="paste-ok" role="status" tabindex="-1"></p>
+                    <details class="paste-skipped" id="paste-skipped" hidden>
+                        <summary id="paste-skipped-sum"></summary>
+                        <ul id="paste-skipped-list"></ul>
+                    </details>
+                    <button type="button" class="text-btn" id="paste-again" aria-expanded="false"
+                            aria-controls="paste-panel">Indsæt en anden tekst</button>
+                </div>
+            </section>
+
             <div class="field" id="name-field">
                 <label for="name">Navn</label>
                 <input class="input" id="name" name="name" autocomplete="off" maxlength="150"
-                       placeholder="Fx Linsedal | 4 personer" aria-describedby="name-ok err-name">
+                       placeholder="Fx Linsedal | 4 personer" aria-describedby="name-ok name-hint err-name">
                 <p class="ok-msg" id="name-ok" hidden></p>
+                <p class="help name-hint" id="name-hint" hidden>Teksten har intet navn. Skriv rettens navn her.</p>
                 <p class="err-msg" id="err-name" hidden></p>
             </div>
 

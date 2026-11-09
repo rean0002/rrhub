@@ -20,6 +20,10 @@ import java.util.Optional;
  * og forhåndsvisningen lader brugeren rette resten. Der bruges ingen regulære udtryk ud over at dele ved
  * mellemrum, så der er ingen risiko for katastrofal backtracking.
  *
+ * Linjer fra TikTok-tekster (trin 6g): "Salt og peber" deles i to, "Saften fra ½ citron" og "Kartofler, 1 kg" skrives
+ * om, så mængden står først, ord som "til pensling" og "efter smag" bliver note, og katalogopslaget ser bort fra et
+ * tillægsord foran navnet ("1 stort løg" kobles til Løg).
+ *
  * Valg, hvor planen ikke siger noget:
  * <ul>
  *   <li>Navnet beholder sine store og små bogstaver som skrevet ("Kogte ris"). Katalognavnet står i itemName.</li>
@@ -65,6 +69,28 @@ public final class IngredientParser {
 
     private static final Map<String, UnitDef> UNITS = new HashMap<>();
     private static final UnitDef FL_OZ = new UnitDef(Kind.US, Unit.ML, new BigDecimal("29.5735"), null);
+    /** "4 cloves garlic" giver 4 fed, men "4 cloves" alene er krydderiet nelliker (navnet "cloves"). */
+    private static final UnitDef CLOVE = new UnitDef(Kind.LABEL, null, null, "fed");
+
+    /** Tillægsord foran navnet, som katalogopslaget ser bort fra: "1 stort løg" kobles til Løg. Navnet ændres ikke. */
+    private static final java.util.Set<String> ADJECTIVES = java.util.Set.of(
+            "stor", "stort", "store", "lille", "små", "mellemstor", "mellemstort", "mellemstore", "god", "godt", "gode",
+            "tør", "tørt", "tørre", "frisk", "friskt", "friske", "fin", "fint", "fine", "hel", "helt", "hele",
+            "large", "small", "medium", "big", "good", "fresh", "dry", "whole");
+
+    /**
+     * Ord efter navnet, der fortæller hvad ingrediensen bruges til, og som derfor bliver note:
+     * "1 æggeblomme til pensling", "olie til stegning", "1 egg for brushing", "salt efter smag", "pepper to taste".
+     * Kun disse ord, så "pasta til lasagne" bliver ved navnet.
+     */
+    private static final Map<String, java.util.Set<String>> PURPOSES = Map.of(
+            "til", java.util.Set.of("pensling", "servering", "pynt", "stegning", "friture", "friturestegning", "drys",
+                    "topping", "formen", "panden", "smøring"),
+            "for", java.util.Set.of("brushing", "serving", "garnish", "garnishing", "frying", "dusting", "drizzling",
+                    "greasing", "topping"),
+            "to", java.util.Set.of("taste", "serve", "garnish"),
+            "efter", java.util.Set.of("smag", "behov"),
+            "as", java.util.Set.of("needed"));
     private static final Map<Character, BigDecimal> FRACTIONS = Map.of(
             '½', new BigDecimal("0.5"),
             '¼', new BigDecimal("0.25"),
@@ -90,10 +116,13 @@ public final class IngredientParser {
         words(Kind.PACKAGE, Unit.PK, "dåse", "dåser", "pose", "poser", "bundt", "bundter", "pakke", "pakker",
                 "bakke", "bakker", "glas", "ps", "pk");
         UNITS.put("ds", new UnitDef(Kind.PACKAGE, Unit.PK, null, "dåse"));
-        words(Kind.LABEL, null, "fed", "skive", "skiver", "stængel", "stængler");
+        words(Kind.LABEL, null, "fed", "skive", "skiver", "stængel", "stængler", "kvist", "kviste", "rulle", "ruller",
+                "plade", "plader");
+        UNITS.put("clove", CLOVE);
+        UNITS.put("cloves", CLOVE);
         words(Kind.STANDALONE_LABEL, null, "knivspids", "knivspidser", "håndfuld", "håndfulde", "nip");
-        words(Kind.US, Unit.SPSK, "tbsp", "tbs", "tablespoon", "tablespoons");
-        words(Kind.US, Unit.TSK, "tsp", "teaspoon", "teaspoons");
+        words(Kind.US, Unit.SPSK, "tbsp", "tbsps", "tbs", "tablespoon", "tablespoons");
+        words(Kind.US, Unit.TSK, "tsp", "tsps", "teaspoon", "teaspoons");
         us(Unit.ML, "236.588", "cup", "cups");
         us(Unit.G, "28.3495", "oz", "ounce", "ounces");
         us(Unit.G, "453.592", "lb", "lbs", "pound", "pounds");
@@ -138,8 +167,16 @@ public final class IngredientParser {
             List<String> parts = splitOnPlus(text);
             String splitFrom = parts.size() > 1 ? text : null;
             ParsedIngredient previous = null; // forrige del af samme linje
+            List<Piece> pieces = new ArrayList<>();
             for (String part : parts) {
-                Part parsed = parsePart(part, splitFrom, line.group);
+                pieces.addAll(splitOnAnd(part));
+            }
+            if (splitFrom == null && pieces.size() > parts.size()) {
+                splitFrom = text; // "Salt og peber" er delt i to
+            }
+            for (Piece piece : pieces) {
+                String part = piece.raw;
+                Part parsed = parsePart(piece, splitFrom, line.group);
                 if (parsed.onlyVague && previous != null) {
                     // "100 g smør + lidt ekstra": "lidt ekstra" er ikke en ny vare, men en note til smørret
                     previous = withExtraNote(previous, part);
@@ -195,7 +232,7 @@ public final class IngredientParser {
         String group = null;
         LogicalLine current = null; // seneste ingredienslinje siden sidste overskrift
         for (String raw : ingredientsText.lines().toList()) {
-            String line = stripNumbering(stripBullets(normalizeSpaces(raw)));
+            String line = stripNumbering(stripTightBullet(stripBullets(normalizeSpaces(raw))));
             if (line.isEmpty()) {
                 continue; // tomme linjer ignoreres og nulstiller ikke gruppen
             }
@@ -302,6 +339,17 @@ public final class IngredientParser {
         return s;
     }
 
+    /** Et punkt uden mellemrum efter, som i engelske tekster: "-½ lb oksekød" og "-neutral oil". */
+    private static String stripTightBullet(String line) {
+        if (line.length() > 1 && "-–*".indexOf(line.charAt(0)) >= 0) {
+            char next = line.charAt(1);
+            if (Character.isLetterOrDigit(next) || FRACTIONS.containsKey(next)) {
+                return line.substring(1);
+            }
+        }
+        return line;
+    }
+
     /** Nummererede lister: "1. 2 æg" og "2) 1 dl mælk". Kun når der kommer en mængde efter, så "1. dl" og "1.5 dl" består. */
     private static String stripNumbering(String line) {
         int j = digitsEnd(line, 0);
@@ -349,14 +397,183 @@ public final class IngredientParser {
         }
     }
 
+    // ---------- Linjer fra TikTok: "Salt og peber", "Saften fra ½ citron", "Kartofler, 1 kg" ----------
+
+    /**
+     * Én ingrediens, før den tolkes.
+     *
+     * @param raw       teksten, som den gemmes (rawText)
+     * @param parseText teksten, der tolkes, evt. skrevet om ("1 kg Kartofler" for "Kartofler, 1 kg")
+     * @param leadNotes noter, der står først ("saft" for "Saften fra ½ citron")
+     */
+    private record Piece(String raw, String parseText, List<String> leadNotes) {
+        static Piece of(String text) {
+            List<String> notes = new ArrayList<>();
+            String parseText = rewrite(text, notes);
+            return new Piece(text, parseText, notes);
+        }
+    }
+
+    private static final java.util.Set<String> AND_WORDS = java.util.Set.of("og", "and", "&");
+    /** Ord i starten, der betyder, at linjen ikke er to varer: "lidt salt og peber", "en dåse …", "a pinch …". */
+    private static final java.util.Set<String> NO_SPLIT_START = java.util.Set.of(
+            "lidt", "en", "et", "a", "an", "some", "evt.", "evt", "ca.", "ca", "cirka", "eventuelt");
+
+    /**
+     * "Salt og friskkværnet peber" og "Salt and pepper to taste" er to ingredienser: hver side er 1-3 ord uden tal,
+     * bindestreg eller skråstreg, og hele navnet er ikke en vare i kataloget ("mac and cheese" kan være én vare).
+     * "efter smag"/"to taste" til sidst kommer med på begge. Andre linjer gives videre uændret.
+     */
+    private List<Piece> splitOnAnd(String part) {
+        List<String> words = words(part);
+        if (words.size() < 3 || NO_SPLIT_START.contains(words.get(0).toLowerCase(Locale.ROOT))) {
+            return List.of(Piece.of(part));
+        }
+        for (char c : part.toCharArray()) {
+            if (isDigit(c) || FRACTIONS.containsKey(c) || "-/(),:".indexOf(c) >= 0) {
+                return List.of(Piece.of(part));
+            }
+        }
+        int and = -1;
+        for (int i = 1; i < words.size() - 1; i++) {
+            if (AND_WORDS.contains(words.get(i).toLowerCase(Locale.ROOT))) {
+                if (and >= 0) {
+                    return List.of(Piece.of(part)); // "salt og peber og olie": for usikkert
+                }
+                and = i;
+            }
+        }
+        if (and < 0) {
+            return List.of(Piece.of(part));
+        }
+        List<String> right = new ArrayList<>(words.subList(and + 1, words.size()));
+        String tail = "";
+        int purpose = purposeIndex(right);
+        if (purpose > 0) {
+            tail = " " + String.join(" ", right.subList(purpose, right.size()));
+            right = right.subList(0, purpose);
+        }
+        List<String> left = words.subList(0, and);
+        if (left.size() > 3 || right.isEmpty() || right.size() > 3) {
+            return List.of(Piece.of(part));
+        }
+        Optional<ItemMatcher.ItemMatch> whole = matcher.longestPrefixMatch(words);
+        if (whole.isPresent() && whole.get().wordCount() > and) {
+            return List.of(Piece.of(part)); // hele navnet er en vare
+        }
+        return List.of(Piece.of(String.join(" ", left) + tail), Piece.of(String.join(" ", right) + tail));
+    }
+
+    /** Index på "til"/"for"/"efter" … foran et formålsord ("til pensling", "to taste"), ellers -1. */
+    private static int purposeIndex(List<String> words) {
+        for (int i = 1; i + 1 < words.size(); i++) {
+            java.util.Set<String> next = PURPOSES.get(words.get(i).toLowerCase(Locale.ROOT));
+            if (next != null && next.contains(trimPunctuation(words.get(i + 1)).toLowerCase(Locale.ROOT))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Skriver linjer om, så mængden står først. Kun når linjen ikke allerede starter med en mængde:
+     * <ul>
+     *   <li>"Saften fra ½ citron", "Skal og saft af 1 citron", "Juice of 1 lemon": mængden fra den indre del, og ordene
+     *       foran bliver note ("saft", "skal og saft", "juice"). Højst 4 ord foran "fra"/"af"/"of"/"from".</li>
+     *   <li>"Kartofler, 1 kg", "Løg, 2" og "Kartofler 1 kg": mængde (og enhed) til sidst. Uden komma skal der være en
+     *       enhed, så "Mel type 00" ikke ændres.</li>
+     * </ul>
+     *
+     * @param leadNotes får noten fra den første form
+     */
+    private static String rewrite(String text, List<String> leadNotes) {
+        List<String> words = words(text);
+        if (words.isEmpty() || startsWithNumber(words.get(0))) {
+            return text;
+        }
+        for (int i = 1; i <= 4 && i + 1 < words.size(); i++) {
+            String connector = words.get(i).toLowerCase(Locale.ROOT);
+            if ((connector.equals("fra") || connector.equals("af") || connector.equals("of") || connector.equals("from"))
+                    && startsWithNumber(words.get(i + 1)) && allLetters(words.subList(0, i))) {
+                leadNotes.add(juiceNote(words.subList(0, i)));
+                return String.join(" ", words.subList(i + 1, words.size()));
+            }
+        }
+        // Mængde og evt. enhed til sidst
+        int n = words.size();
+        String last = words.get(n - 1);
+        boolean lastIsUnit = n >= 3 && readUnit(last, 0) != null && isAmountWord(words.get(n - 2));
+        int amountAt = lastIsUnit ? n - 2 : n - 1;
+        if (amountAt < 1 || !isAmountWord(words.get(amountAt))) {
+            // "500g" som ét ord: tal og enhed sammen
+            if (n >= 2 && glued(last)) {
+                amountAt = n - 1;
+                lastIsUnit = true;
+            } else {
+                return text;
+            }
+        }
+        String before = String.join(" ", words.subList(0, amountAt));
+        boolean comma = before.endsWith(",");
+        if (!comma && !lastIsUnit) {
+            return text;
+        }
+        String name = comma ? before.substring(0, before.length() - 1).strip() : before;
+        if (name.isEmpty() || !allLetters(words(name))) {
+            return text;
+        }
+        return String.join(" ", words.subList(amountAt, n)) + " " + name;
+    }
+
+    /** "saften" -> "saft", "skallen" -> "skal"; resten med små bogstaver. */
+    private static String juiceNote(List<String> words) {
+        List<String> out = new ArrayList<>();
+        for (String word : words) {
+            String w = word.toLowerCase(Locale.ROOT);
+            out.add(switch (w) {
+                case "saften" -> "saft";
+                case "skallen" -> "skal";
+                default -> w;
+            });
+        }
+        return String.join(" ", out);
+    }
+
+    private static boolean allLetters(List<String> words) {
+        for (String word : words) {
+            String w = word.endsWith(",") ? word.substring(0, word.length() - 1) : word;
+            if (w.isEmpty() || !w.codePoints().allMatch(Character::isLetter) && !w.equals("&")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Et tal, en brøk eller et interval ("2", "1,5", "½", "2-3"), hele ordet. */
+    private static boolean isAmountWord(String word) {
+        Amount amount = parseAmount(word, 0);
+        return amount != null && amount.end == word.length();
+    }
+
+    /** "500g", "1kg": tal efterfulgt af en enhed i samme ord. */
+    private static boolean glued(String word) {
+        Amount amount = parseAmount(word, 0);
+        if (amount == null || amount.end >= word.length()) {
+            return false;
+        }
+        UnitToken token = readUnit(word, amount.end);
+        return token != null && token.end == word.length();
+    }
+
     // ---------- Én ingrediens ----------
 
     /** @param onlyVague delen er kun "lidt …"/"en smule …" uden mængde og uden kendt vare */
     private record Part(ParsedIngredient ingredient, boolean onlyVague) {
     }
 
-    private Part parsePart(String part, String splitFrom, String group) {
-        List<String> leadNotes = new ArrayList<>();
+    private Part parsePart(Piece piece, String splitFrom, String group) {
+        String part = piece.parseText;
+        List<String> leadNotes = new ArrayList<>(piece.leadNotes);
         int pos = skipQualifiers(part, 0, leadNotes);
         int amountStart = pos;
         Amount amount = parseAmount(part, pos);
@@ -381,6 +598,9 @@ public final class IngredientParser {
                 leadNotes.add(trimPunctuation(part.substring(amountStart, token.end)));
             } else {
                 token = readUnit(part, pos);
+                if (token != null && token.def == CLOVE && skipSpaces(part, token.end) == part.length()) {
+                    token = null; // "4 cloves" alene er krydderiet
+                }
             }
             if (token != null) {
                 pos = token.end;
@@ -430,7 +650,7 @@ public final class IngredientParser {
 
         Named named = nameAndNote(part.substring(pos), leadNotes);
         Optional<ItemMatcher.ItemMatch> match = named.match;
-        ParsedIngredient ingredient = new ParsedIngredient(part, splitFrom, group, amountMin, value, unit,
+        ParsedIngredient ingredient = new ParsedIngredient(piece.raw, splitFrom, group, amountMin, value, unit,
                 unitLabel, named.name, named.note, convertedFrom,
                 match.map(ItemMatcher.ItemMatch::itemId).orElse(null),
                 match.map(ItemMatcher.ItemMatch::itemName).orElse(null),
@@ -777,7 +997,19 @@ public final class IngredientParser {
             }
         }
 
+        String purposeNote = null;
+        int purpose = purposeIndex(words);
+        if (purpose > 0) {
+            purposeNote = String.join(" ", words.subList(purpose, words.size()));
+            words = words.subList(0, purpose);
+        }
+
         Optional<ItemMatcher.ItemMatch> match = words.isEmpty() ? Optional.empty() : matcher.longestPrefixMatch(words);
+        if (match.isEmpty() && words.size() > 1 && ADJECTIVES.contains(words.get(0).toLowerCase(Locale.ROOT))) {
+            // "stort løg" kobles til Løg; navnet beholder tillægsordet
+            match = matcher.longestPrefixMatch(words.subList(1, words.size()))
+                    .map(m -> new ItemMatcher.ItemMatch(m.itemId(), m.itemName(), m.staple(), m.wordCount() + 1));
+        }
         String restNote = null;
         if (match.isPresent()) {
             int count = Math.clamp(match.get().wordCount(), 1, words.size());
@@ -788,6 +1020,7 @@ public final class IngredientParser {
         List<String> notes = new ArrayList<>();
         notes.add(restNote);
         notes.add(orNote);
+        notes.add(purposeNote);
         notes.addAll(parenNotes);
         notes.add(commaNote);
         return new Named(trimPunctuation(String.join(" ", words)), joinNotes(leadNotes, notes), match);

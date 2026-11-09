@@ -20,6 +20,7 @@ import dk.rrhub.madplan.parse.IngredientMentions;
 import dk.rrhub.madplan.parse.IngredientParseService;
 import dk.rrhub.madplan.parse.RecipeParseResult;
 import dk.rrhub.madplan.parse.RecipeParseService;
+import dk.rrhub.madplan.parse.RecipeTextParts;
 import dk.rrhub.madplan.repository.ItemRepository;
 import dk.rrhub.madplan.repository.RecipeRepository;
 import org.springframework.stereotype.Service;
@@ -78,6 +79,15 @@ public class RecipeService {
     @Transactional(readOnly = true)
     public RecipeParseResult parse(String ingredientsText, String stepsText) {
         return parseService.parse(ingredientsText, stepsText);
+    }
+
+    /**
+     * En hel indsat opskriftstekst delt i formularens felter (trin 6g). Ingen database.
+     *
+     * @throws InvalidInputException (400) hvis teksten er for lang
+     */
+    public RecipeTextParts split(String text) {
+        return parseService.split(text);
     }
 
     /**

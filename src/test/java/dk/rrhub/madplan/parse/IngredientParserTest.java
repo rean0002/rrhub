@@ -634,4 +634,129 @@ class IngredientParserTest {
             assertAmount("1.5", one("1.5 g mel").amount());
         }
     }
+    /** Trin 6g: engelske flertalsformer, "cloves", "kviste" og "-" uden mellemrum fra TikTok-tekster. */
+    @Nested
+    class IndsatTekst {
+
+        @Test
+        void tbspsOgTspsErSpskOgTsk() {
+            ParsedIngredient tbsps = one("1.5 tbsps dark soy sauce");
+            assertParsed(tbsps, null, "1.5", Unit.SPSK, null, "dark soy sauce", null);
+            assertEquals("1.5 tbsps", tbsps.convertedFrom());
+            assertParsed(one("2 tsps sugar"), null, "2", Unit.TSK, null, "sugar", null);
+        }
+
+        @Test
+        void clovesErFed() {
+            assertParsed(one("4 cloves minced garlic"), null, "4", null, "fed", "minced garlic", null);
+            assertParsed(one("1 clove garlic"), null, "1", null, "fed", "garlic", null);
+        }
+
+        @Test
+        void kvisteErEtOrdSomFed() {
+            ParsedIngredient p = one("2–3 kviste frisk timian");
+            assertParsed(p, "2", "3", null, "kviste", "frisk timian", null);
+        }
+
+        @Test
+        void halvtPundOgPunktUdenMellemrum() {
+            ParsedIngredient p = one("-½ lb thinly sliced beef");
+            assertParsed(p, null, "227", Unit.G, null, "thinly sliced beef", null);
+            assertEquals("½ lb", p.convertedFrom());
+            assertEquals("neutral oil", one("-neutral oil").name());
+        }
+    }
+
+    /** Rettelser efter QA af trin 6g (punkt A13 og B14-B19): linjer, der er almindelige i TikTok-tekster. */
+    @Nested
+    class TikTokLinjer {
+
+        private final IngredientParser seed = new IngredientParser(new CatalogItemMatcher(List.of(
+                entry("Løg", 1), entry("Kyllingefond", 2), entry("Citron", 3),
+                new CatalogItemMatcher.Entry("Salt", 4, "Salt", true), entry("Peber", 5),
+                entry("Mac and cheese", 6))));
+
+        @Test
+        void a13ClovesAleneErKrydderiet() {
+            assertParsed(one("4 cloves"), null, "4", Unit.STK, null, "cloves", null);
+            assertEquals("fed", one("4 cloves garlic").unitLabel());
+        }
+
+        @Test
+        void b14SaltOgPeberErToIngredienser() {
+            List<ParsedIngredient> result = parser.parse("Salt og friskkværnet peber");
+            assertEquals(2, result.size());
+            assertEquals("Salt", result.get(0).name());
+            assertEquals("friskkværnet peber", result.get(1).name());
+            assertEquals("Salt og friskkværnet peber", result.get(1).splitFrom());
+
+            List<ParsedIngredient> english = parser.parse("Salt and pepper to taste");
+            assertEquals(2, english.size());
+            assertEquals("pepper", english.get(1).name());
+            assertEquals("to taste", english.get(1).note());
+            assertEquals("to taste", english.get(0).note());
+        }
+
+        @Test
+        void b14IkkeDeltNårDetIkkeErToVarer() {
+            assertEquals(1, parser.parse("salt og peber-mix").size());
+            assertEquals(1, parser.parse("lidt salt og peber").size());
+            assertEquals(1, parser.parse("1 dl mælk og vand").size());
+            assertEquals(1, parser.parse("Salt, peber og olie").size());
+            assertEquals(1, seed.parse("Mac and cheese").size()); // hele navnet er en vare
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Saften fra ½ citron        | 0.5 | citron | saft",
+                "Skal og saft af 1 citron   | 1   | citron | skal og saft",
+                "Juice of 1 lemon           | 1   | lemon  | juice",
+                "Zest and juice of 1 lemon  | 1   | lemon  | zest and juice",
+        })
+        void b15MængdenFraDenIndreDel(String line, String amount, String name, String note) {
+            ParsedIngredient p = one(line);
+            assertAmount(amount, p.amount());
+            assertEquals(Unit.STK, p.unit());
+            assertEquals(name, p.name());
+            assertEquals(note, p.note());
+            assertEquals(line, p.rawText());
+        }
+
+        @Test
+        void b16FormålBliverNote() {
+            assertParsed(one("1 æggeblomme til pensling"), null, "1", Unit.STK, null, "æggeblomme", "til pensling");
+            assertEquals("for brushing", one("1 egg for brushing").note());
+            assertEquals("olie", one("olie til stegning").name());
+            assertEquals("pasta til lasagne", one("pasta til lasagne").name()); // ikke et formålsord
+            assertEquals("efter smag", one("salt efter smag").note());
+        }
+
+        @Test
+        void b17MængdeEfterNavnet() {
+            ParsedIngredient potatoes = one("Kartofler, 1 kg");
+            assertParsed(potatoes, null, "1", Unit.KG, null, "Kartofler", null);
+            assertEquals("Kartofler, 1 kg", potatoes.rawText());
+            assertParsed(one("Kartofler 1 kg"), null, "1", Unit.KG, null, "Kartofler", null);
+            assertParsed(one("Løg, 2"), null, "2", Unit.STK, null, "Løg", null);
+            assertParsed(one("Pasta, 500g"), null, "500", Unit.G, null, "Pasta", null);
+            assertNull(one("Hvedemel type 00").amount()); // uden komma kræves en enhed
+        }
+
+        @Test
+        void b18RulleOgPladeErOrdSomFed() {
+            assertParsed(one("1 rulle butterdej"), null, "1", null, "rulle", "butterdej", null);
+            assertParsed(one("4 plader lasagne"), null, "4", null, "plader", "lasagne", null);
+        }
+
+        @Test
+        void b19TillægsordForanNavnetKoblesAlligevel() {
+            ParsedIngredient onion = seed.parse("1 stort løg").get(0);
+            assertEquals("stort løg", onion.name());
+            assertEquals(1, onion.itemId());
+            ParsedIngredient stock = seed.parse("5 dl god kyllingefond").get(0);
+            assertEquals("god kyllingefond", stock.name());
+            assertEquals(2, stock.itemId());
+            assertNull(seed.parse("1 stort æble").get(0).itemId());
+        }
+    }
 }

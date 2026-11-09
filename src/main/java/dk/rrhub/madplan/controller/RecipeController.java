@@ -5,6 +5,8 @@ import dk.rrhub.madplan.dto.RecipeDetail;
 import dk.rrhub.madplan.dto.RecipeParseRequest;
 import dk.rrhub.madplan.dto.RecipeParseResponse;
 import dk.rrhub.madplan.dto.RecipeRequest;
+import dk.rrhub.madplan.dto.RecipeSplitRequest;
+import dk.rrhub.madplan.dto.RecipeSplitResponse;
 import dk.rrhub.madplan.dto.RecipeSummary;
 import dk.rrhub.madplan.dto.Texts;
 import dk.rrhub.madplan.service.RecipeService;
@@ -27,7 +29,8 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * Opskrifter: forhåndsvisning ({@code POST /api/recipes/parse}), liste, hent, opret, ret, favorit og slet.
+ * Opskrifter: forhåndsvisning ({@code POST /api/recipes/parse}), opdeling af en hel tekst
+ * ({@code POST /api/recipes/split}), liste, hent, opret, ret, favorit og slet.
  * Et id fra en anden husstand giver 404.
  */
 @RestController
@@ -43,6 +46,12 @@ public class RecipeController {
     @PostMapping("/parse")
     public RecipeParseResponse parse(@Valid @RequestBody RecipeParseRequest request) {
         return RecipeParseResponse.of(request.name(), service.parse(request.ingredientsText(), request.stepsText()));
+    }
+
+    /** Trin 6g: en hel indsat tekst (fx fra TikTok) delt i navn, portioner og formularens tre felter. */
+    @PostMapping("/split")
+    public RecipeSplitResponse split(@Valid @RequestBody RecipeSplitRequest request) {
+        return RecipeSplitResponse.of(service.split(request.text()));
     }
 
     @GetMapping

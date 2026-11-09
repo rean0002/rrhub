@@ -59,7 +59,19 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 6f)
+## Hvad der virker nu (trin 6g)
+
+En hel opskriftstekst, fx fra TikTok, kan sættes ind i ét felt, og appen deler den selv op.
+
+- **"Indsæt hele teksten"** står øverst på en ny opskrift (ikke når man retter en). Den åbner et felt, hvor hele teksten sættes ind, og **Del teksten op** udfylder navn, portioner, ingredienser, fremgangsmåde og tips. Har felterne allerede indhold, spørges der først. Bagefter læses opskriften som altid, så "Sådan læser vi den" viser resultatet, og alt kan rettes i felterne.
+- **Opdelingen** (`POST /api/recipes/split`) springer intro over, finder navnet på en linje med STORE BOGSTAVER eller "NAVN – 4 personer" og portioner i "3 personer | 40 minutter" eller "Serves 4". Ingredienserne findes efter en overskrift som "Du skal bruge" eller "Ingredients", eller som en blok af korte linjer. Trin kan være nummererede eller afsnit, og teksten efter det sidste nummererede trin bliver tips. Hashtags og @-navne fjernes, og det samme gør "-"-punkter. Reglerne står i `docs/plan-v1.md` (regel 12-17).
+- **Uden navn** i teksten får navnefeltet fokus med beskeden "Teksten har intet navn. Skriv rettens navn her."
+- **Intro-linjerne**, der er sprunget over, kan foldes ud under beskeden, så man kan se, at intet vigtigt er tabt. "Indsæt en anden tekst" åbner feltet igen.
+- Parseren kender nu også "tbsps", "tsps", "cloves" (= fed, kun med et ord efter), "kviste", "rulle" og "plade". Linjer, der er almindelige i TikTok-tekster, læses bedre: "Salt og friskkværnet peber" bliver to ingredienser, "Saften fra ½ citron" giver ½ citron med noten "saft", "1 æggeblomme til pensling" får noten "til pensling", "Kartofler, 1 kg" giver 1 kg, og "1 stort løg" kobles til Løg.
+- Afslutninger som "Velbekomme!" fjernes, intro som "GEM DEN TIL SENERE 🔥" bliver aldrig navnet, og et navn i almindelig skrift lige over "Ingredienser:" bruges. Mens teksten deles op, er felterne låst, og en ny tekst nulstiller portioner og rettede trinkoblinger.
+- Ingen AI: det er faste regler, og en tekst med en helt anden opbygning kan give en opdeling, der skal rettes i felterne.
+
+## Fra trin 6f
 
 En opskrift kan laves fra start til slut i kogetilstanden: ét trin ad gangen i fuld skærm, og skærmen holdes tændt, hvis browseren kan.
 

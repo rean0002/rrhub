@@ -586,6 +586,28 @@ a.btn-primary { text-decoration: none; }
   text-decoration: underline; text-underline-offset: 3px;
 }
 
+/* "Indsæt hele teksten" (trin 6g): et roligt felt øverst på en ny opskrift */
+.paste-open { gap: var(--s-2); }
+.paste-open .ico { width: 20px; height: 20px; }
+.paste-panel { margin-top: var(--s-4); padding: var(--s-4); border-radius: var(--r-md); background: var(--surface-2); }
+.paste-panel > label { display: block; font-weight: 600; }
+.paste-panel .help { margin: 2px 0 0; }
+.paste-panel .area { min-height: 180px; }
+.paste-panel .pic-actions { margin-top: var(--s-3); }
+.paste-result { margin-top: var(--s-4); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface-2); }
+.paste-result .ok-msg { margin: 0; color: var(--ink); }
+.paste-result .ok-msg:focus { outline: none; }
+.paste-result .ok-msg.warn { color: var(--peach-ink); font-weight: 600; }
+.paste-skipped { margin-top: var(--s-2); font-size: var(--fs-sm); }
+.paste-skipped summary {
+  display: flex; align-items: center; min-height: var(--target); cursor: pointer;
+  color: var(--ink-soft); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.paste-skipped ul { margin: 0 0 var(--s-2); padding-left: var(--s-5); color: var(--ink-soft); }
+.paste-skipped li { margin-top: var(--s-1); overflow-wrap: anywhere; }
+.paste-result .text-btn { margin-left: calc(var(--s-2) * -1); }
+.form .field .name-hint { margin-top: var(--s-2); color: var(--peach-ink); font-weight: 600; }
+
 /* Forhåndsvisningen står under felterne på mobilen og ved siden af på computeren */
 .preview { margin-top: var(--s-7); padding-top: var(--s-5); border-top: 1px solid var(--ink); }
 .preview:focus { outline: none; }

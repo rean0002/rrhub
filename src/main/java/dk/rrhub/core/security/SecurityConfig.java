@@ -25,7 +25,7 @@ public class SecurityConfig {
                         // Sidernes HTML, CSS og JavaScript indeholder ingen data, så de må hentes uden login.
                         // Alle data hentes via /api, som kræver login.
                         .requestMatchers("/", "/index.html", "/login.html", "/varer.html",
-                                "/opskrifter.html", "/opskrift.html", "/opskrift-formular.html",
+                                "/opskrifter.html", "/opskrift.html", "/opskrift-formular.html", "/ugeplan.html",
                                 "/css/**", "/js/**", "/fonts/**", "/favicon.ico", "/manifest.webmanifest").permitAll()
                         // Det offentlige API
                         .requestMatchers(HttpMethod.GET, "/api/health", "/api/clerk-config").permitAll()

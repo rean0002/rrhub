@@ -1,10 +1,14 @@
 /*
  * RRhub – fælles stil. Farver og skrift er taget fra design/ugeplan-retninger/tokens.css.
- * Login, forsiden, varekataloget (varer.html), opskrifterne (opskrifter.html, opskrift.html) og opskriftsformularen
- * (opskrift-formular.html). Flere tokens tilføjes, når skærmene bygges.
+ * Login, forsiden, varekataloget (varer.html), opskrifterne (opskrifter.html, opskrift.html), opskriftsformularen
+ * (opskrift-formular.html) og ugeplanen (ugeplan.html). Flere tokens tilføjes, når skærmene bygges.
  * Komponenterne følger design/v1b/ (ark, felter, chips, afdelingsoverskrifter).
  *
- * Instrument Sans er selvhostet (SIL OFL, se /fonts/OFL-InstrumentSans.txt), så brugernes IP ikke sendes videre.
+ * Instrument Sans og Newsreader er selvhostet (SIL OFL, se /fonts/OFL-InstrumentSans.txt og /fonts/OFL-Newsreader.txt),
+ * så brugernes IP ikke sendes videre. Newsreader er fra @fontsource-variable/newsreader 5.2.8: den opretstående med
+ * aksen for optisk størrelse (opsz 6-72, som i designet), så overskrifterne bliver finere end brødteksten, og den
+ * kursive kun med vægt-aksen (bruges kun småt, fx "Ude" på ugeplanen). latin-ext hentes kun, hvis teksten har tegn
+ * uden for latin (fx č eller ő); æ, ø og å ligger i latin.
  */
 
 @font-face {
@@ -14,6 +18,38 @@
   font-display: swap;
   src: url("../fonts/instrument-sans-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../fonts/newsreader-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 :root {
@@ -39,7 +75,7 @@
   --focus: #a4502a;
 
   --sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --serif: Georgia, serif;
+  --serif: "Newsreader", Georgia, serif;
   --fs-xs: .75rem;
   --fs-sm: .875rem;
   --fs-md: 1rem;
@@ -870,3 +906,171 @@ body.cooking-done { background: var(--tone); }
   .done-screen h1 { margin-top: 26vh; font-size: 4.5rem; }
   .done-dock .cook-dock-inner { justify-content: flex-start; }
 }
+
+/* ================= Ugeplan, Tavlen (ugeplan.html, ugeplan.js) =================
+ * Fra design/ugeplan-retninger/b.css (retning B) med Newsreader fra retning A. Ugen er syv felter, to og to, med
+ * søndag i fuld bredde. Hvert felt har rettens farveflade; med billede fylder fotoet feltets top. Rester får
+ * kildedagens farve, så parret ses med det samme. Ude er et roligt hul i ugen, og en tom dag inviterer til at vælge.
+ */
+.wk { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-3); padding: var(--s-5) 0 var(--s-3); }
+.wk-head { min-width: 0; }
+.wk h1 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: var(--fs-3xl); line-height: 1; letter-spacing: -.01em; font-variant-numeric: lining-nums; }
+.wk-dates { margin: 0 0 var(--s-1); font-size: var(--fs-sm); color: var(--ink-soft); }
+.wk-nav { display: flex; align-items: center; flex: none; margin-right: -10px; }
+.wk-nav .icon-btn { text-decoration: none; }
+.wk-today { margin-right: var(--s-1); white-space: nowrap; }
+.week .state { margin-top: var(--s-3); }
+.week-error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.week-error .state { margin-top: var(--s-5); }
+
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.board.is-loading { opacity: .45; transition: opacity var(--dur) var(--ease); }
+.board > li { min-width: 0; }
+.board > li.wide { grid-column: 1 / -1; }
+
+.tile {
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 132px; padding: 0;
+  border: 0; border-radius: var(--r-md); overflow: hidden; cursor: pointer;
+  background: var(--tone, var(--surface-2)); color: var(--ink); text-align: left;
+  transition: transform var(--dur) var(--ease);
+}
+.tile:active { transform: scale(.985); }
+.tile .ph {
+  display: block; flex: 0 0 60px; width: 100%; height: 60px; min-height: 0; object-fit: cover;
+  opacity: 0; transition: opacity var(--dur) var(--ease);
+}
+.tile.photo-ready .ph { opacity: 1; }
+.tile-text { display: flex; flex-direction: column; justify-content: space-between; flex: 1; min-height: 0; gap: 2px; padding: 10px 12px 12px; }
+.tile-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile .tag { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.tile .tag .num { letter-spacing: 0; }
+.tile .nm {
+  font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.15; font-weight: 400; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tile .add { color: var(--ink-on-tone); }
+.tile .sub {
+  font-size: var(--fs-xs); line-height: 1.3; color: var(--ink-on-tone);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tile:has(.sub) .nm { -webkit-line-clamp: 2; }
+.tile:hover .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.tile:focus-visible { outline-offset: 2px; }
+
+/* Med billede: fotoet øverst og navnet mindre under det */
+.tile.has-photo .tile-text { justify-content: flex-start; padding: var(--s-2) 10px 10px; }
+.tile.has-photo .nm { font-size: .9375rem; line-height: 1.2; -webkit-line-clamp: 2; }
+.tile.has-photo:has(.sub) .nm { -webkit-line-clamp: 1; }
+
+/* Ude: et roligt hul i ugen */
+.tile.is-out { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.tile.is-out .tag { color: var(--ink-soft); }
+.tile.is-out .nm { font-style: italic; font-weight: 300; color: var(--ink-soft); }
+
+/* Tom dag: plus og "Vælg ret" i fersken */
+.tile.is-empty { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.tile.is-empty .nm {
+  display: flex; align-items: center; gap: var(--s-2);
+  font-family: var(--sans); font-size: var(--fs-md); font-weight: 600; color: var(--peach-ink);
+}
+.tile.is-empty .nm .add { font-weight: 400; color: var(--ink-soft); }
+.plus { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--peach-soft); }
+.plus svg { width: 16px; height: 16px; stroke: var(--peach-ink); stroke-width: 2; fill: none; stroke-linecap: round; }
+
+/* Søndag i fuld bredde: fotoet til venstre */
+.wide .tile { height: 104px; flex-direction: row; }
+.wide .tile .ph { flex: 0 0 46%; height: 100%; }
+.wide .tile.has-photo .tile-text { justify-content: space-between; padding: 10px 12px 12px; }
+.wide .tile.has-photo .nm { font-size: var(--fs-lg); line-height: 1.15; }
+
+@media (min-width: 760px) {
+  .app.week { max-width: 880px; }
+  .board { grid-template-columns: repeat(4, 1fr); gap: var(--s-3); }
+  .board .tile { height: 200px; }
+  .board .tile .ph { flex-basis: 116px; height: 116px; }
+  .board > li.wide { grid-column: span 2; }
+  .board .wide .tile { height: 200px; }
+  .board .wide .tile .ph { height: 100%; }
+  .tile.has-photo .nm { font-size: var(--fs-lg); line-height: 1.15; }
+}
+@media (prefers-reduced-motion: reduce) { .tile, .tile .ph, .board.is-loading { transition: none; } }
+
+/* ---------- Arket for en dag ---------- */
+.day-sheet { height: calc(100dvh - 48px); }
+.day-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
+.day-sheet .sheet-head, .day-sheet .sheet-foot { flex: none; }
+.day-sheet .sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.day-sheet[aria-busy="true"] .sheet-body { opacity: .7; }
+@media (min-width: 600px) { .day-sheet { height: min(820px, calc(100dvh - 48px)); } }
+
+.day-set { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-1) 0 var(--s-3); }
+.day-set .seg { display: inline-flex; margin-top: 0; }
+.day-set .seg button { flex: none; min-width: 76px; padding: 0 var(--s-3); }
+.day-set .stepper { margin-right: -4px; }
+.day-set .stepper button { background: var(--surface-2); }
+.day-set .stepper button:hover:not(:disabled) { background: var(--line); }
+.day-set .stepper output { min-width: 4.2em; font-size: var(--fs-sm); }
+.sheet-warning { margin: 0 0 var(--s-3); font-size: var(--fs-sm); font-weight: 600; color: var(--peach-ink); }
+.day-sheet .err-msg { margin: 0 0 var(--s-3); }
+.out-note { margin: var(--s-3) 0 0; color: var(--ink-soft); }
+
+/* Den valgte ret eller rester, på rettens flade */
+.chosen {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+  margin-bottom: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+  border-radius: var(--r-md); background: var(--tone, var(--surface-2));
+}
+.chosen-text { display: flex; flex-direction: column; min-width: 0; }
+.chosen-lbl { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-on-tone); }
+.chosen-nm { font-family: var(--serif); font-size: var(--fs-lg); line-height: 1.2; overflow-wrap: anywhere; }
+.chosen-sub { font-size: var(--fs-sm); color: var(--ink-on-tone); }
+.chosen-link {
+  align-self: flex-start; display: inline-flex; align-items: center; min-height: var(--target);
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px;
+}
+.chosen .text-btn { flex: none; }
+.chosen .text-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* "Rester fra onsdag": kun gyldige kilder (tidligere dage med en ret) */
+.leftover-opts { display: flex; flex-direction: column; gap: var(--s-2); }
+.leftover-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  width: 100%; min-height: 56px; padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--ink); text-align: left; cursor: pointer;
+}
+.leftover-opt:hover { background: var(--line); }
+.leftover-opt .lo-text { display: flex; flex-direction: column; min-width: 0; }
+.leftover-opt strong { font-weight: 600; font-size: var(--fs-sm); }
+.leftover-opt .lo-text span { font-size: var(--fs-sm); color: var(--ink-soft); overflow-wrap: anywhere; }
+.leftover-opt[aria-pressed="true"] { background: var(--tone, var(--peach-soft)); box-shadow: inset 0 0 0 2px var(--ink); }
+.leftover-opt[aria-pressed="true"] .lo-text span { color: var(--ink-on-tone); }
+
+.day-sheet .sheet-label {
+  margin: var(--s-5) 0 var(--s-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.day-sheet .search { margin-top: 0; background: var(--bg); }
+#dishes-state { margin-top: var(--s-2); font-size: var(--fs-sm); }
+#dishes-state:empty { display: none; }
+#dishes > .sheet-label:first-child { margin-top: var(--s-3); }
+#dishes .empty-box { margin-top: var(--s-3); }
+
+/* Retterne som felter: billede øverst eller navnet på fladen */
+.dish-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3) var(--s-2); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.dish-grid > li { min-width: 0; }
+.tile.pick { height: 172px; }
+.tile.pick .tile-text { justify-content: flex-end; }
+.tile.pick .ph { flex-basis: 92px; height: 92px; }
+.tile.pick.has-photo .tile-text { justify-content: flex-start; }
+.tile.pick.has-photo:has(.sub) .nm { -webkit-line-clamp: 2; }
+.tile.pick .hb {
+  position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--surface);
+}
+.tile.pick .hb svg { width: 16px; height: 16px; fill: var(--peach-ink); stroke: none; }
+.tile.pick[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--ink); }
+.tile.pick[aria-pressed="true"] .tile-text::after {
+  content: "Valgt"; position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: var(--r-pill);
+  background: var(--ink); color: var(--bg); font-size: var(--fs-xs); font-weight: 600;
+}
+@media (min-width: 600px) { .dish-grid { grid-template-columns: repeat(3, 1fr); } }

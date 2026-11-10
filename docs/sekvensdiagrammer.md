@@ -223,7 +223,7 @@ sequenceDiagram
     end
 ```
 
-## 6. Sæt en dag til rester (backend bygget i trin 7a, Tavlen kommer i trin 7b)
+## 6. Sæt en dag til rester (bygget i trin 7a og 7b)
 
 To kan planlægge samme uge på én gang. Låsen på ugen gør, at ændringerne kommer efter hinanden, og den sidste vinder pr. dag.
 
@@ -251,3 +251,5 @@ sequenceDiagram
 ```
 
 Sættes mandag senere til ude (`DELETE .../days/1`), eller får den ingen ret eller bliver selv rester, bliver onsdag tom (hjemme, intet valgt). Får mandag bare en anden ret, spiser onsdag rester af den nye ret.
+
+Tavlen (trin 7b) sender kun de felter, brugeren har ændret, siden arket blev åbnet (fx kun `{"leftoversFromDay": 1}`, når personerne er de samme), og tegner bagefter hele ugen ud fra svaret. Er svaret 400, fordi den anden lige har ændret kildedagen, vises fejlen i arket, og ugen hentes igen.

@@ -41,7 +41,7 @@ docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 
 Testene kræver ingen database.
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js` og trinene og kogetilstanden i `js/recipe-steps.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js` og ugeplanens logik i `js/week-plan.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -59,9 +59,25 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 7a)
+## Hvad der virker nu (trin 7b)
 
-Ugeplanen findes i API'et med reglerne for rester og standardantal personer. Tavlen (skærmen) kommer i trin 7b, så indtil da prøves den med `http/requests.http`.
+Ugen kan planlægges på telefonen og computeren på http://localhost:8082/ugeplan.html (Ugeplan i bundmenuen og på forsiden).
+
+- **Tavlen** viser ugen som syv felter, to og to, med søndag i fuld bredde (fire kolonner på computeren). Øverst står ugenummeret og datoerne ("9.–15. november"); året kommer med, når ugen ligger i et andet år.
+- **Hvert felt** står på rettens farveflade med navnet i Newsreader. Har retten et billede, fylder det toppen af feltet. Billederne hentes med login, når feltet er tæt på skærmen, højst tre ad gangen, og uden billede (eller hvis det ikke kan hentes) er fladen forsiden.
+- En dag med rester hedder "Rester fra mandag" med rettens navn under og har kildedagens farve, og kildedagen siger "rester tirsdag". En dag ude står som et roligt, tomt felt med "Ude", og en dag hjemme uden ret har "+ Vælg ret". Personer står kun, når dagen afviger fra husstandens standard ("Ovnbagt laks, 4 pers.").
+- **‹ og ›** skifter uge, og "Denne uge" kommer tilbage. Adressen er `ugeplan.html?uge=2026-11-09`, så genindlæsning og tilbage-knappen bliver på ugen. En dato midt i ugen eller en ugyldig dato rettes til ugens mandag. Uden `?uge` vises ugen med i dag (lokal tid).
+- **Tryk på en dag** åbner et ark med Hjemme/Ude, personer (1-20), "Rester fra …" og retterne med billeder: favoritter først, så resten, og et søgefelt. Kun gyldige kilder til rester vises (tidligere dage i ugen med en ret, ikke selv rester), med "Lasagne laves til 4 i stedet for 2". Arket åbner en dag ude som Hjemme med standardantal, klar til at vælge en ret.
+- **Et tryk på en ret eller rester gemmer med det samme** og lukker arket. Hjemme/Ude, personer og "Fjern" (retten eller resterne) gemmes med **Gem**; × , Esc og et tryk ved siden af lukker uden at gemme. Mister en kildedag sin ret, står der fx "Tirsdag spiser rester af Lasagne og bliver tom." før man gemmer. Den valgte ret har et link til opskriften.
+- **Kun de ændrede felter sendes** (`PUT` med fx kun `{"persons": 4}`, `DELETE` for Ude), og tavlen tegnes altid ud fra hele ugen i svaret. Serverens fejl vises i arket på dansk, fx når den anden lige har sat kildedagen til ude, og så hentes ugen igen.
+- **To på én gang:** ugen hentes igen, når arket åbnes, og når man vender tilbage til appen eller fanen, så den andens ændringer kommer med. Der er ingen polling på ugeplanen (det er til indkøbslisten).
+- **"Lav indkøbsliste"** er udeladt, indtil listen findes (trin 8-10), og Indkøb står stadig som "kommer snart".
+- **Newsreader** er nu appens serif overalt (ugeplanen, opskrifterne og kogetilstanden) i stedet for Georgia. Den er selvhostet som woff2 (latin og latin-ext, opretstående med optisk størrelse og kursiv) med licensen i `fonts/OFL-Newsreader.txt`.
+- Logikken (ugeregning, ugenummer, rester, feltets tekst og hvilke felter der sendes) ligger i `js/week-plan.js` og er testet (se "Tests").
+
+## Fra trin 7a
+
+Ugeplanen findes i API'et med reglerne for rester og standardantal personer. Den kan også prøves med `http/requests.http`.
 
 - **`GET /api/weeks/{weekStart}`** (fx `/api/weeks/2026-11-09`) giver altid 7 dage, mandag til søndag, med dato, `home`, `persons`, `recipe` (`id`, `name`, `servings`, `imageVersion`), `leftoversFromDay`, `leftoverDays` og `totalPersons`, plus husstandens `defaultPersons`. En uge, der ikke er planlagt, giver 7 dage ude, uden at noget gemmes.
 - **`PUT /api/weeks/{weekStart}/days/{dayOfWeek}`** sætter dagen til hjemme og **ændrer kun de felter, der sendes**, så to, der retter hver sit på samme dag, ikke sletter hinandens ændring:

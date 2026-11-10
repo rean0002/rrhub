@@ -60,6 +60,15 @@ class HealthControllerTest {
     }
 
     @Test
+    void ugeplanenKanHentesUdenLogin() throws Exception {
+        mvc.perform(get("/ugeplan.html")).andExpect(status().isOk());
+        mvc.perform(get("/js/ugeplan.js")).andExpect(status().isOk());
+        mvc.perform(get("/js/week-plan.js")).andExpect(status().isOk());
+        mvc.perform(get("/fonts/newsreader-latin.woff2")).andExpect(status().isOk());
+        mvc.perform(get("/fonts/newsreader-italic-latin.woff2")).andExpect(status().isOk());
+    }
+
+    @Test
     void formularensDataKræverLogin() throws Exception {
         mvc.perform(post("/api/recipes/parse")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/recipes")).andExpect(status().isUnauthorized());

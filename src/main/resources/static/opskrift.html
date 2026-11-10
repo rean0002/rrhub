@@ -88,16 +88,16 @@
     <div class="dock-inner">
         <!--
             "▶ Start" åbner kogetilstanden og vises kun, når opskriften har trin (opskrift.js).
-            "Sæt på ugeplanen" er udeladt indtil ugeplanen findes (trin 7b).
+            "Sæt på ugeplanen" er ikke bygget endnu: retter sættes på fra ugeplanen (ugeplan.html).
         -->
         <button type="button" class="btn-primary" id="start-cooking" hidden disabled>
             <span aria-hidden="true">▶</span> Start
         </button>
         <nav class="tabbar" aria-label="Hovedmenu">
-            <span class="tab" aria-disabled="true">
+            <a class="tab" href="/ugeplan.html">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-                Ugeplan <span class="soon">kommer snart</span>
-            </span>
+                Ugeplan
+            </a>
             <a class="tab" href="/opskrifter.html" aria-current="page">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>
                 Opskrifter

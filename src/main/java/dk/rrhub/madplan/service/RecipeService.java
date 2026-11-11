@@ -178,7 +178,8 @@ public class RecipeService {
         recipes.delete(recipe);
         recipes.flush();
         planMeals.clearLeftoversWithoutRecipe(householdId);
-        // TODO trin 8-9: genberegn indkøbslisterne for de uger, hvor retten var planlagt
+        // Indkøbslisterne genberegnes ikke her: ændringer i opskrifter slår igennem ved næste planændring eller
+        // "Opdater liste" (plan-v1, regel 1)
     }
 
     // ---------- Gem ----------

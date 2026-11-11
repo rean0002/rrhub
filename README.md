@@ -24,7 +24,7 @@ docker compose down -v
 docker compose up --build
 ```
 
-Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d eller `week_plan` og `plan_meal` i trin 7a), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
+Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d, `week_plan` og `plan_meal` i trin 7a eller `shopping_list` og `shopping_list_line` i trin 9), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
 
 ```
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/schema.sql
@@ -39,7 +39,17 @@ Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som mig
 docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 ```
 
-Testene kræver ingen database.
+Testene kræver ingen database. Undtagelsen er `ShoppingListDatabaseTest` (indkøbslisten og samtidige afkrydsninger mod en rigtig PostgreSQL), som kun kører, når `RRHUB_TEST_DATABASE_URL` er sat. Den sletter data, så brug altid en midlertidig database og aldrig den fra `docker compose`:
+
+```
+docker network create rrhub-test
+docker run -d --rm --name rrhub-test-db --network rrhub-test \
+  -e POSTGRES_DB=rrhub_test -e POSTGRES_USER=rrhub_test -e POSTGRES_PASSWORD=rrhub_test \
+  -v "$PWD/database/schema.sql":/docker-entrypoint-initdb.d/01-schema.sql:ro postgres:16
+docker run --rm --network rrhub-test -e RRHUB_TEST_DATABASE_URL=jdbc:postgresql://rrhub-test-db:5432/rrhub_test \
+  -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
+docker stop rrhub-test-db && docker network rm rrhub-test
+```
 
 JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js` og ugeplanens logik i `js/week-plan.js`) køres med Node uden afhængigheder:
 
@@ -59,9 +69,32 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 8)
+## Hvad der virker nu (trin 9)
 
-Indkøbslisten kan beregnes ud fra ugeplanen (`ShoppingListCalculator`), men den gemmes og vises først i trin 9-10, så indtil da findes den kun i unit tests. Mængden pr. ingrediens er `amount × personer / portioner` (ved "3-4" den høje værdi), og restedage skalerer kildedagens ret op. Summen pr. vare regnes i g, ml eller stk, rundes til 3 decimaler og giver pakker ud fra pakkestørrelsen. PK tæller direkte som pakker, ord som "3 fed" vises som tekst og giver mindst 1 pakke, og blandede dele vises som "500 g + 2 stk". Basisvarer (også vand) kommer ikke med, ukendte ingredienser bliver fri tekst under Kolonial, og hver linje har de retter, den kommer fra.
+Indkøbslisten gemmes nu og findes i API'et (`ShoppingListService`). Den vises først i appen i trin 10, men kan prøves med `http/requests.http`.
+
+- **Listen følger planen:** hver `PUT` og `DELETE` på en dag i ugeplanen genberegner ugens liste i samme transaktion og fletter den ind i den gemte liste pr. vare (ukendte ingredienser pr. navn uden hensyn til store og små bogstaver og mellemrum; nøglen regnes ud i Java og gemmes i `text_key`, så fx græske eller tyrkiske bogstaver ikke giver 409):
+  - Varen skal stadig bruges: mængde, pakker, tekst, afdeling og retter opdateres, og **afkrydsningen bevares**.
+  - Skal der købes flere pakker af en vare, der er krydset af (Har vi eller Købt), går den tilbage til OPEN med `needsRecheck: true` ("ændret"). Uden pakkestørrelse sammenlignes mængden, og kan intet sammenlignes ("3 fed"), tæller en ændret mængdetekst.
+  - Varen skal ikke længere bruges: linjen slettes, også hvis den var krydset af.
+  - **Manuelle linjer røres aldrig**, heller ikke når planen også skal bruge samme vare.
+- **Ændringer i opskrifter og katalog** (og slettede opskrifter) slår først igennem ved næste planændring eller **`POST /api/weeks/{weekStart}/shopping-list/regenerate`** ("Opdater liste"), som svarer med hele listen.
+- **`GET /api/weeks/{weekStart}/shopping-list?sinceRevision=n`** giver 204 uden indhold, hvis listen stadig har revision `n`, og ellers hele listen: `weekStart`, `revision` og `departments` (kun afdelinger med linjer, i husstandens rækkefølge, linjerne efter dansk alfabet). Hver linje har `id`, `source` (GENERATED eller MANUAL), `itemId`, `name`, `amountText`, `packages`, `packageLabel`, `recipeNames` ("Testgryde, Testsuppe"), `status`, `needsRecheck` og `updatedBy` (initialer). En uge uden liste giver en tom liste med revision 0, uden at noget oprettes.
+- **`packageLabel`** er varens pakkeord fra kataloget ("dåse"), kun når linjen har pakker. Uden pakkeord er den null, og appen skriver selv fx "pk".
+- **`PATCH /api/shopping-list-lines/{id}`** `{"status": "OPEN" | "HAVE" | "BOUGHT"}` svarer med linjen. Det seneste tryk vinder (ingen 409), `updatedBy` bliver den, der trykkede, og "ændret" forsvinder, fordi nogen har taget stilling til linjen.
+- **`POST /api/weeks/{weekStart}/shopping-list/lines`** `{"text", "itemId", "departmentId"}` tilføjer en linje i hånden (201 med linjen). Der skal være en tekst (højst 150 tegn) eller en vare. Uden afdeling bruges varens, ellers Kolonial. Ugen og listen oprettes, hvis de ikke findes.
+- **`DELETE /api/shopping-list-lines/{id}`** sletter en manuel linje (204). En genereret linje giver 409, fordi den kommer fra planen.
+- **Revision** tælles op med 1 i samme transaktion ved hver ændring: en genberegning, der ændrer noget, en ny linje, en afkrydsning og en sletning. "Opdater liste" uden ændringer tæller ikke op.
+- **To på én gang:** alt, der ændrer linjerne, låser først listen (og ved planændringer først ugen), så to afkrydsninger på forskellige linjer gemmes begge, og revisionen tælles aldrig forkert. Låserækkefølgen er altid uge, liste, linjer.
+- **Fejl:** en linje fra en anden husstand (eller en, der lige er slettet af en genberegning) giver 404, en uge, der ikke starter mandag, 400, og en ukendt status, en vare eller afdeling fra en anden husstand eller en tom linje 400 ved feltet.
+- En vare, der står på en indkøbsliste, kan ikke slettes i kataloget (409 "Varen bruges").
+- Et absurd antal pakker (over 9.999.999, fx en pakkestørrelse på 0,001) giver `packages: null` og kun mængdeteksten i stedet for en fejl.
+- **Enums i hele API'et** (status, enhed) skal stå præcis som navnet: `1`, `"2"` og `"HAVE "` giver 400 ved feltet i stedet for at blive læst som HAVE eller BOUGHT.
+- **Databasetest:** `ShoppingListDatabaseTest` kører mod en rigtig PostgreSQL, når `RRHUB_TEST_DATABASE_URL` er sat (se "Tests"). Den tester bl.a., at en afkrydsning overlever en planændring, og at to samtidige afkrydsninger begge gemmes.
+
+## Fra trin 8
+
+Indkøbslisten kan beregnes ud fra ugeplanen (`ShoppingListCalculator`). Mængden pr. ingrediens er `amount × personer / portioner` (ved "3-4" den høje værdi), og restedage skalerer kildedagens ret op. Summen pr. vare regnes i g, ml eller stk, rundes til 3 decimaler og giver pakker ud fra pakkestørrelsen. PK tæller direkte som pakker, ord som "3 fed" vises som tekst og giver mindst 1 pakke, og blandede dele vises som "500 g + 2 stk". Basisvarer (også vand) kommer ikke med, ukendte ingredienser bliver fri tekst under Kolonial, og hver linje har de retter, den kommer fra.
 
 ## Fra trin 7b
 
@@ -97,7 +130,7 @@ Ugeplanen findes i API'et med reglerne for rester og standardantal personer. Den
 - **Fejl** giver 400 med en dansk besked ved feltet: en uge, der ikke starter mandag (`weekStart`), en dag uden for 1-7, personer uden for 1-20, en ret fra en anden husstand (`recipeId`), både ret og rester, eller rester fra en dag, der ikke må være kilde (`leftoversFromDay`).
 - **To på én gang:** hver ændring låser ugen, så den sidste vinder pr. felt, og reglerne for rester brydes aldrig. Slettes en ret, mens den sættes på en dag, venter den ene på den anden: enten gemmes dagen først og bliver tom ved sletningen, eller også giver `PUT` 400 "Retten findes ikke.".
 - **En opskrift kan slettes**, selv om den står i en ugeplan. Dagen bliver tom, og restedage fra den bliver også tomme.
-- Indkøbslisten bliver ikke genberegnet endnu (trin 8-9).
+- Indkøbslisten genberegnes ved hver ændring fra trin 9.
 
 ## Fra trin 6g
 

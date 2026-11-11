@@ -1,12 +1,12 @@
 # Klassediagram
 
-Java-klasserne, som de ser ud efter trin 7a. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i syv, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
+Java-klasserne, som de ser ud efter trin 9. Getters, konstruktører og private hjælpemetoder er udeladt. Diagrammet er delt i ni afsnit, så det kan læses. Se [[arkitektur]] for, hvordan lagene hænger sammen, og [[domaenemodel]] for begreberne.
 
 Pakker: `dk.rrhub.core` (husstand, login, fælles web-ting) og `dk.rrhub.madplan` (modulet). Hvert modul er delt i MVC-pakker: `controller`, `service`, `repository`, `model` (entiteter og `Unit`) og `dto` (records til forespørgsler og svar, fx `ItemRequest`, `ItemDetail`, `DepartmentResponse`, `MeResponse`). Dertil `core.security` (Clerk, medlemsliste, SecurityConfig), `core.exception` (fejlsvar) og `madplan.parse` (opskriftsparseren). Diagrammerne viser klassenavne uden pakke; se pakketræet i [[arkitektur]].
 
 Frontenden (trin 6a-7b: `opskrifter.js`, `opskrift.js`, `cook-mode.js`, `opskrift-formular.js`, `recipe-ui.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js`, `amount.js`, `ugeplan.js` og `week-plan.js`) er JavaScript-moduler uden klasser og er ikke med i diagrammet. Trin 6e, 6f og 7b ændrede ingen Java-klasser (6f og 7b er kun frontend: data kommer fra `GET /api/recipes/{id}` og `/api/weeks/{weekStart}`; 7b tilføjer kun `/ugeplan.html` til de sider, `SecurityConfig` lader hente uden login). Se frontend-rækkerne i [[arkitektur]].
 
-Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `RecipeSplitRequest`, `ItemRequest` og `AliasRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Den er ikke med i diagrammerne.
+Request-DTO'erne (`RecipeRequest`, `StepRequest`, `RecipeIngredientRequest`, `RecipeParseRequest`, `RecipeSplitRequest`, `ItemRequest`, `AliasRequest` og `ShoppingListLineRequest`) renser deres tekster i den kompakte konstruktør med den pakke-private hjælpeklasse `Texts` (`singleLine`, `multiLine`, `singleLineOrNull`, `multiLineOrNull`): kontroltegn som NUL fjernes, og tekst på én linje får mellemrum i stedet for linjeskift. Enums i JSON skal stå præcis som navnet: `fail-on-numbers-for-enums` afviser tal, og `core.json.StrictEnumModule` afviser mellemrum omkring navnet ("HAVE "), begge med 400 ved feltet. `Texts.shorten` afkorter tekst, serveren selv har lavet (indkøbslistens kolonner), med "…" uden at dele en emoji. Den er ikke med i diagrammerne.
 
 ## 1. Entiteter (model)
 
@@ -676,7 +676,118 @@ classDiagram
     ShoppingListCalculator ..> CalculatedLine : giver
 ```
 
-Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er unit-testet med opdigtede retter. Kun dage med en ret tæller, skaleret til egne personer plus restedagenes. Hver linje er enten en vare (`itemId`) eller en ukendt ingrediens som fri tekst under Kolonial (`text`, samme navn uden hensyn til store og små bogstaver lægges sammen). `neededAmount` er summen i basisenhed og kun sat, når mængden er én størrelse; `amountText` viser altid det hele ("3 fed", "500 g + 2 stk"). `packages` er null uden pakkestørrelse. Trin 9 fletter linjerne ind i `shopping_list_line`.
+Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er unit-testet med opdigtede retter. Kun dage med en ret tæller, skaleret til egne personer plus restedagenes. Hver linje er enten en vare (`itemId`) eller en ukendt ingrediens som fri tekst under Kolonial (`text`, samme navn uden hensyn til store og små bogstaver lægges sammen). `neededAmount` er summen i basisenhed og kun sat, når mængden er én størrelse; `amountText` viser altid det hele ("3 fed", "500 g + 2 stk"). `packages` er null uden pakkestørrelse. Trin 9 fletter linjerne ind i `shopping_list_line` (afsnit 9).
+
+## 9. Indkøbslisten gemmes (trin 9)
+
+```mermaid
+classDiagram
+    direction LR
+
+    class ShoppingList {
+        <<Entity>>
+        -Integer id
+        -long revision
+        -OffsetDateTime generatedAt
+        +bumpRevision()
+        +markGenerated(OffsetDateTime)
+    }
+    class ShoppingListLine {
+        <<Entity>>
+        -Integer id
+        -LineSource source
+        -String text
+        -String textKey
+        -BigDecimal neededAmount
+        -Unit neededUnit
+        -Integer packages
+        -String amountText
+        -String recipeNames
+        -LineStatus status
+        -boolean needsRecheck
+        -OffsetDateTime updatedAt
+        +generated(...)$ ShoppingListLine
+        +manual(...)$ ShoppingListLine
+        +refresh(text, Department, neededAmount, neededUnit, packages, amountText, recipeNames, now) boolean
+        +changeStatus(LineStatus, AppUser, now)
+        +displayName() String
+    }
+    class LineSource {
+        <<enumeration>>
+        GENERATED
+        MANUAL
+    }
+    class LineStatus {
+        <<enumeration>>
+        OPEN
+        HAVE
+        BOUGHT
+    }
+
+    ShoppingList "0..1" --> "1" WeekPlan : weekPlan
+    ShoppingListLine "*" --> "1" ShoppingList
+    ShoppingListLine "*" --> "0..1" Item : item
+    ShoppingListLine "*" --> "0..1" Department : department
+    ShoppingListLine "*" --> "0..1" AppUser : updatedBy
+    ShoppingListLine --> LineSource
+    ShoppingListLine --> LineStatus
+
+    class ShoppingListController {
+        <<RestController>>
+        +get(weekStart, sinceRevision) ResponseEntity
+        +regenerate(weekStart) ShoppingListResponse
+        +addLine(weekStart, ShoppingListLineRequest) ShoppingListLineResponse
+        +changeStatus(id, LineStatusRequest) ShoppingListLineResponse
+        +deleteLine(id)
+    }
+    class ShoppingListService {
+        <<Service>>
+        +get(weekStart, sinceRevision) Optional~ShoppingListResponse~
+        +regenerate(weekStart) ShoppingListResponse
+        +recalculate(WeekPlan) ShoppingList
+        +addLine(weekStart, ShoppingListLineRequest) ShoppingListLineResponse
+        +changeStatus(lineId, LineStatus) ShoppingListLineResponse
+        +deleteLine(lineId)
+    }
+    class ShoppingListMerger {
+        <<ren logik>>
+        +merge(list, lines, calculated, items, departments, now)$ Result
+    }
+    class ShoppingListRepository {
+        <<JpaRepository>>
+        +findByWeekPlanId(weekPlanId)
+        +insertIfMissing(weekPlanId)
+        +findForUpdateByWeekPlanId(weekPlanId)
+        +findForUpdate(id)
+    }
+    class ShoppingListLineRepository {
+        <<JpaRepository>>
+        +findByListWithItems(listId)
+        +findListId(id, householdId)
+        +findInList(id, listId)
+    }
+
+    ShoppingListController --> ShoppingListService
+    WeekPlanService --> ShoppingListService : recalculate efter hver ændring
+    ShoppingListService --> ShoppingListCalculator
+    ShoppingListService ..> ShoppingListMerger
+    ShoppingListService --> ShoppingListRepository
+    ShoppingListService --> ShoppingListLineRepository
+    ShoppingListService --> PlanMealRepository : findForShoppingList
+    ShoppingListService --> CurrentHousehold
+    ShoppingListMerger ..> CalculatedLine : læser
+    ShoppingListMerger ..> ShoppingListLine : opretter, opdaterer, sletter
+```
+
+**Fletning** (`ShoppingListMerger`, ren logik uden database): nøglen er varens id, eller `TextKey.of(navn)` for ukendte ingredienser (NFKC, mellemrum samlet og foldet via store til små bogstaver). Samme nøgle bruger `ShoppingListCalculator` til at lægge ens navne sammen, og den gemmes i `shopping_list_line.text_key`, som det delvise unikke indeks står på. Databasen laver altså aldrig selv små bogstaver, så Java og PostgreSQL kan ikke være uenige (fx "ΟΔΟΣ" og "οδοσ", som ellers gav 409). En genereret linje, der stadig skal bruges, opdateres med `refresh` og beholder sin status; stiger behovet på en linje med HAVE eller BOUGHT (flere pakker, ellers mere i samme enhed, ellers en ændret mængdetekst), bliver den OPEN med `needsRecheck` og uden `updatedBy`. En genereret linje, der ikke længere skal bruges, slettes. Manuelle linjer springes over. Tekst (150), mængdetekst (100) og retter (300, hele navne og ", …") afkortes, så de passer i kolonnerne, og en mængde for stor til `NUMERIC(10,3)` gemmes kun som tekst.
+
+**Pakker:** `ShoppingListCalculator` giver `packages` null, hvis antallet er over 9.999.999 (en tastefejl som en pakkestørrelse på 0,001), så en absurd mængde aldrig giver 500. Mængdeteksten bærer så linjen.
+
+**Revision og låse:** `recalculate` har `Propagation.MANDATORY`, fordi den antager, at ugen allerede er låst i kalderens transaktion. alt, der ændrer linjerne, henter listen med `findForUpdate...` (`SELECT ... FOR UPDATE`) og tæller `revision` op med `bumpRevision` i samme transaktion. Genberegning låser ugen først (WeekPlanService eller `regenerate`), og `addLine` gør det samme, fordi den kan oprette ugen og listen. `changeStatus` og `deleteLine` finder først listens id uden lås (`findListId`, filtreret på husstanden, ellers 404), låser listen og henter først derefter linjen (`findInList`), så en linje, som en genberegning lige har slettet, giver 404. En genberegning uden ændringer tæller ikke op.
+
+**Dovne rækker:** `GET` opretter intet; en uge uden liste har revision 0. Listen oprettes (`insertIfMissing`) første gang en genberegning giver linjer, eller når en linje tilføjes i hånden.
+
+**Svaret** (`ShoppingListResponse`) grupperer linjerne efter husstandens afdelinger (kun afdelinger med linjer), sorteret efter navn med dansk `Collator`. Linjer uden afdeling står under Kolonial (eller "Andet" sidst, hvis den ikke findes). `packageLabel` er varens pakkeord, kun når linjen har pakker, og `updatedBy` er initialerne på den, der sidst krydsede af.
 
 ## Fejlhåndtering (core.exception)
 
@@ -685,11 +796,11 @@ Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er 
 | Undtagelse | HTTP |
 |---|---|
 | `InvalidInputException` (ét felt eller flere, fx `ingredients[3].itemId`), valideringsfejl, ulæselig JSON, forkert type i URL, multipart uden feltet `image` eller ulæselig multipart | 400 |
-| `NotFoundException` | 404 |
+| `NotFoundException` (også en linje fra en anden husstand) | 404 |
 | `TooLargeException` (billede over 1 MB), `MaxUploadSizeExceededException` (Springs uploadgrænse) | 413 |
 | `UnsupportedFormatException` (ikke en JPEG, som serveren kan læse, eller for kompleks), `HttpMediaTypeNotSupportedException` (fx ikke multipart) | 415 |
 | `ServiceBusyException` (for mange billeder omkodes på én gang), med `Retry-After: 5` | 503 |
-| `ConflictException` (fx dublet-navn), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet), `PessimisticLockingFailureException` (databasen opgav en lås, fx en deadlock; logges som WARN med SQLState) | 409 |
+| `ConflictException` (fx dublet-navn eller sletning af en genereret indkøbslinje), `DataIntegrityViolationException`, `ObjectOptimisticLockingFailureException` (samtidig ændring, sikkerhedsnet), `PessimisticLockingFailureException` (databasen opgav en lås, fx en deadlock; logges som WARN med SQLState) | 409 |
 
 Alle svar fra `ApiExceptionHandler` har eksplicit `Content-Type: application/json`, så en fejl også kan skrives, når klienten har sendt `Accept: image/jpeg` (ellers ville fx en 404 på billedet blive til en 500).
 

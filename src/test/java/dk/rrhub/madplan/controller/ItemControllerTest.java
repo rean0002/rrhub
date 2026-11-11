@@ -191,6 +191,18 @@ class ItemControllerTest {
     }
 
     @Test
+    void enhedSomTalEllerMedMellemrumGiver400() throws Exception {
+        // Alle enums i API'et skal stå præcis som navnet (StrictEnumModule og fail-on-numbers-for-enums)
+        for (String unit : List.of("0", "\"1\"", "\"G \"", "\" G\"")) {
+            mvc.perform(post("/api/items").with(member()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Pasta\",\"departmentId\":5,\"unit\":" + unit + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields.unit").value("Ugyldig værdi."));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void ugyldigJsonGiver400() throws Exception {
         mvc.perform(post("/api/items").with(member()).contentType(MediaType.APPLICATION_JSON).content("{nej"))
                 .andExpect(status().isBadRequest())

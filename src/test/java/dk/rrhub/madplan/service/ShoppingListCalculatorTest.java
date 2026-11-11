@@ -134,6 +134,44 @@ class ShoppingListCalculatorTest {
     }
 
     @Test
+    void absurdMangePakkerGiverIngenPakkerOgIngenFejl() {
+        // En tastefejl: 0,001 g pr. pakke og 9.999.999 kg til 20 personer af en ret til 1 ville give 2e17 pakker
+        Item mel = item("Mel", kolonial, Unit.G, "0.001");
+        Recipe gryde = recipe("Testgryde", 1);
+        ingredient(gryde, mel, "9999999.999", Unit.KG);
+        day(1, 20, gryde);
+        CalculatedLine line = only();
+        assertNull(line.packages());
+        assertTrue(line.amountText().endsWith(" kg"));
+    }
+
+    @Test
+    void ligeUnderGrænsenGiverPakker() {
+        Item mel = item("Mel", kolonial, Unit.G, "1");
+        Recipe gryde = recipe("Testgryde", 1);
+        ingredient(gryde, mel, String.valueOf(ShoppingListCalculator.MAX_PACKAGES), Unit.G);
+        day(1, 1, gryde);
+        assertEquals(ShoppingListCalculator.MAX_PACKAGES, only().packages());
+
+        meals.clear();
+        Recipe stor = recipe("Teststor", 1);
+        ingredient(stor, mel, String.valueOf(ShoppingListCalculator.MAX_PACKAGES + 1L), Unit.G);
+        day(1, 1, stor);
+        assertNull(only().packages());
+    }
+
+    @Test
+    void ukendteNavneMedSammeNøgleLæggesSammenOgsåNårJavaOgPostgresErUenige() {
+        Recipe ret = recipe("Testgræsk", 2);
+        unknown(ret, "ΟΔΟΣ", "1", Unit.STK);
+        unknown(ret, "οδοσ", "1", Unit.STK);
+        day(1, 2, ret);
+        CalculatedLine line = only();
+        assertEquals("ΟΔΟΣ", line.text());
+        assertEquals("2 stk", line.amountText());
+    }
+
+    @Test
     void halvtSåMangePersonerGiverDecimalerMedKomma() {
         Item agurk = item("Agurk", groent, Unit.STK, null);
         Recipe salat = recipe("Testsalat", 4);

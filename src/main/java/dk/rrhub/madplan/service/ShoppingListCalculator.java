@@ -5,6 +5,7 @@ import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.PlanMeal;
 import dk.rrhub.madplan.model.Recipe;
 import dk.rrhub.madplan.model.RecipeIngredient;
+import dk.rrhub.madplan.model.TextKey;
 import dk.rrhub.madplan.model.Unit;
 import dk.rrhub.madplan.model.Unit.Dimension;
 import org.springframework.stereotype.Service;
@@ -37,12 +38,15 @@ import java.util.Set;
  *   <li><b>PK</b> lægges direkte til pakker. Det, der ikke kan omregnes til varens enhed (ord som "fed", en anden
  *       dimension eller en ingrediens uden mængde), står i teksten og giver mindst 1 pakke.</li>
  *   <li><b>Basisvarer</b> (også vand) kommer aldrig på listen.</li>
- *   <li><b>Ukendte ingredienser</b> (uden vare) bliver fri tekst under Kolonial. Samme navn (uden hensyn til store og
- *       små bogstaver og mellemrum i enderne) lægges sammen.</li>
+ *   <li><b>Ukendte ingredienser</b> (uden vare) bliver fri tekst under Kolonial. Samme navn efter {@link TextKey}
+ *       (uden hensyn til store og små bogstaver og mellemrum) lægges sammen.</li>
  * </ul>
  */
 @Service
 public class ShoppingListCalculator {
+
+    /** Flere pakker end det er en tastefejl; linjen får så ingen pakker (packages null), kun mængdeteksten. */
+    static final int MAX_PACKAGES = 9_999_999;
 
     private static final List<Dimension> MEASURED = List.of(Dimension.MASS, Dimension.VOLUME, Dimension.COUNT);
     private static final Map<Dimension, Unit> BASE = Map.of(
@@ -100,7 +104,7 @@ public class ShoppingListCalculator {
     }
 
     private static String unknownKey(RecipeIngredient ingredient) {
-        return unknownName(ingredient).toLowerCase(Locale.ROOT);
+        return TextKey.of(unknownName(ingredient));
     }
 
     static BigDecimal round(BigDecimal value) {
@@ -219,22 +223,29 @@ public class ShoppingListCalculator {
                     List.copyOf(recipeNames));
         }
 
-        /** Null uden pakkestørrelse; ellers pakker fra summen i varens enhed plus PK, og mindst 1 for resten. */
+        /**
+         * Null uden pakkestørrelse; ellers pakker fra summen i varens enhed plus PK, og mindst 1 for resten. Null
+         * også, hvis antallet er over {@link #MAX_PACKAGES} (en tastefejl som en pakkestørrelse på 0,001 kg): så
+         * bærer mængdeteksten linjen, ligesom når en mængde ikke passer i databasen (ShoppingListMerger).
+         */
         private Integer packages(BigDecimal packageSum) {
             if (item == null || item.getPackageSize() == null) {
                 return null;
             }
             Dimension itemDimension = item.getUnit().dimension();
-            int packages = 0;
+            BigDecimal packages = BigDecimal.ZERO;
             BigDecimal sum = sums.get(itemDimension);
             if (sum != null) {
                 BigDecimal packageInBase = item.getPackageSize().multiply(item.getUnit().factor());
-                packages += round(sum).divide(packageInBase, 0, RoundingMode.CEILING).intValueExact();
+                packages = packages.add(round(sum).divide(packageInBase, 0, RoundingMode.CEILING));
             }
-            packages += round(packageSum).setScale(0, RoundingMode.CEILING).intValueExact();
+            packages = packages.add(round(packageSum).setScale(0, RoundingMode.CEILING));
+            if (packages.compareTo(BigDecimal.valueOf(MAX_PACKAGES)) > 0) {
+                return null;
+            }
             boolean notConverted = withoutAmount || !wordParts.isEmpty()
                     || sums.keySet().stream().anyMatch(d -> d != itemDimension);
-            return notConverted ? Math.max(packages, 1) : packages;
+            return notConverted ? Math.max(packages.intValueExact(), 1) : packages.intValueExact();
         }
 
         private static String unitText(Unit unit) {

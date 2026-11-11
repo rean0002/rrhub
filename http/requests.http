@@ -259,3 +259,36 @@ Authorization: Bearer {{token}}
 ### Mandag ude -> 200 med hele ugen. Onsdag (rester fra mandag) bliver tom: hjemme, intet valgt
 DELETE http://localhost:8082/api/weeks/2026-11-09/days/1
 Authorization: Bearer {{token}}
+
+### ---------- Indkøbsliste (trin 9) ----------
+
+### Ugens liste grupperet pr. afdeling. Hver PUT/DELETE på en dag genberegner den. Uge uden liste: tom, revision 0.
+GET http://localhost:8082/api/weeks/2026-11-09/shopping-list
+Authorization: Bearer {{token}}
+
+### Polling: samme revision som sidst -> 204 uden indhold, ellers hele listen
+GET http://localhost:8082/api/weeks/2026-11-09/shopping-list?sinceRevision=0
+Authorization: Bearer {{token}}
+
+### "Opdater liste": tag ændrede opskrifter og varer med. Uden ændringer tælles revision ikke op.
+POST http://localhost:8082/api/weeks/2026-11-09/shopping-list/regenerate
+Authorization: Bearer {{token}}
+
+### Tilføj en linje i hånden -> 201 med linjen. Tekst eller itemId; uden departmentId bruges varens, ellers Kolonial.
+# Ingen tekst og ingen vare, en vare eller afdeling fra en anden husstand, eller over 150 tegn -> 400.
+POST http://localhost:8082/api/weeks/2026-11-09/shopping-list/lines
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"text": "Køkkenrulle"}
+
+### Kryds af: OPEN, HAVE eller BOUGHT -> 200 med linjen. Seneste tryk vinder. Fremmed linje -> 404.
+PATCH http://localhost:8082/api/shopping-list-lines/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status": "BOUGHT"}
+
+### Slet en manuel linje -> 204. En genereret linje (fra ugeplanen) -> 409.
+DELETE http://localhost:8082/api/shopping-list-lines/1
+Authorization: Bearer {{token}}

@@ -169,6 +169,54 @@ CREATE INDEX IF NOT EXISTS plan_meal_recipe_idx ON plan_meal (recipe_id);
 CREATE INDEX IF NOT EXISTS plan_meal_leftovers_from_idx ON plan_meal (leftovers_from_id);
 
 -- ---------------------------------------------------------------------
+-- shopping_list: ugens indkøbsliste (trin 9). Én pr. uge, oprettes første gang listen får en linje.
+-- revision tælles op i samme transaktion ved hver ændring af listens linjer; klienten poller med
+-- ?sinceRevision=n og får 204, når den er uændret. Rækken låses (FOR UPDATE) af alle, der ændrer linjerne.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS shopping_list (
+    id           SERIAL      PRIMARY KEY,
+    week_plan_id INTEGER     NOT NULL UNIQUE REFERENCES week_plan(id) ON DELETE CASCADE,
+    revision     BIGINT      NOT NULL DEFAULT 0,
+    generated_at TIMESTAMPTZ NULL
+);
+
+-- ---------------------------------------------------------------------
+-- shopping_list_line: en linje på listen. GENERATED kommer fra ugeplanen og flettes ved hver planændring
+-- (pr. vare, eller pr. text_key for ukendte ingredienser uden vare). MANUAL er tilføjet i hånden og røres aldrig
+-- af genberegningen. item_id RESTRICT: en vare på en liste kan ikke slettes (ItemService giver 409).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS shopping_list_line (
+    id               SERIAL        PRIMARY KEY,
+    shopping_list_id INTEGER       NOT NULL REFERENCES shopping_list(id) ON DELETE CASCADE,
+    source           VARCHAR(10)   NOT NULL CHECK (source IN ('GENERATED', 'MANUAL')),
+    item_id          INTEGER       NULL REFERENCES item(id),
+    text             VARCHAR(150)  NULL,
+    text_key         TEXT          NULL,           -- nøglen for ukendte navne, regnet ud i Java (TextKey.java)
+    department_id    INTEGER       NULL REFERENCES department(id),
+    needed_amount    NUMERIC(10,3) NULL,
+    needed_unit      VARCHAR(5)    NULL
+                     CHECK (needed_unit IN ('G', 'KG', 'ML', 'DL', 'L', 'SPSK', 'TSK', 'STK', 'PK')),
+    packages         INTEGER       NULL,
+    amount_text      VARCHAR(100)  NULL,           -- fx "500 g + 2 stk" eller "3 fed"
+    recipe_names     VARCHAR(300)  NULL,           -- fx "Testgryde, Testsuppe"
+    status           VARCHAR(10)   NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'HAVE', 'BOUGHT')),
+    needs_recheck    BOOLEAN       NOT NULL DEFAULT false,
+    updated_at       TIMESTAMPTZ   NULL,
+    updated_by       INTEGER       NULL REFERENCES app_user(id) ON DELETE SET NULL,
+    CHECK (item_id IS NOT NULL OR text IS NOT NULL),
+    -- text_key findes præcis på genererede linjer uden vare
+    CHECK ((source = 'GENERATED' AND item_id IS NULL) = (text_key IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS shopping_list_line_list_idx ON shopping_list_line (shopping_list_id);
+CREATE INDEX IF NOT EXISTS shopping_list_line_item_idx ON shopping_list_line (item_id);
+-- Højst én genereret linje pr. vare og pr. ukendt navn på hver liste. Navnets nøgle (text_key) regnes ud i Java og
+-- ikke med lower(), fordi Java og PostgreSQL ikke altid er enige om små bogstaver (fx "ΟΔΟΣ" og "οδοσ").
+CREATE UNIQUE INDEX IF NOT EXISTS shopping_list_line_item_uq ON shopping_list_line (shopping_list_id, item_id)
+    WHERE source = 'GENERATED' AND item_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS shopping_list_line_text_uq ON shopping_list_line (shopping_list_id, text_key)
+    WHERE source = 'GENERATED' AND item_id IS NULL;
+
+-- ---------------------------------------------------------------------
 -- Startdata: én husstand og de 7 Netto-afdelinger
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)

@@ -18,6 +18,17 @@ public interface PlanMealRepository extends JpaRepository<PlanMeal, Integer> {
     List<PlanMeal> findWithRecipes(Integer weekPlanId);
 
     /**
+     * Ugens dage med retter, ingredienser, varer og varernes afdelinger i én forespørgsel. Til beregning af
+     * indkøbslisten (ShoppingListCalculator), uden en forespørgsel pr. ret eller vare.
+     */
+    @Query("""
+            select distinct m from PlanMeal m
+            left join fetch m.recipe r left join fetch r.ingredients i
+            left join fetch i.item it left join fetch it.department
+            where m.weekPlan.id = :weekPlanId""")
+    List<PlanMeal> findForShoppingList(Integer weekPlanId);
+
+    /**
      * Ugens dage med rækkerne låst (SELECT ... FOR UPDATE). Ugen er allerede låst; låsen på dagene gør, at en
      * opskrift, der slettes samtidig, venter (dens ON DELETE SET NULL ændrer kildedagen), så en restedag aldrig
      * gemmes mod en kilde, der lige har mistet sin ret. Uden join fetch, fordi FOR UPDATE ikke må stå på den

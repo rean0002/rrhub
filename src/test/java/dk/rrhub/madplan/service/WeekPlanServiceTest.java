@@ -51,7 +51,8 @@ class WeekPlanServiceTest {
     private final PlanMealRepository meals = mock(PlanMealRepository.class);
     private final RecipeRepository recipes = mock(RecipeRepository.class);
     private final CurrentHousehold current = mock(CurrentHousehold.class);
-    private final WeekPlanService service = new WeekPlanService(weeks, meals, recipes, current);
+    private final ShoppingListService shoppingLists = mock(ShoppingListService.class);
+    private final WeekPlanService service = new WeekPlanService(weeks, meals, recipes, current, shoppingLists);
 
     /** Ugens rækker i plan_meal, som databasen ville have dem. */
     private final List<PlanMeal> stored = new ArrayList<>();
@@ -214,12 +215,14 @@ class WeekPlanServiceTest {
     void låserRettenFørUgenOgUgenFørDagene() {
         service.setDay(MONDAY, 1, recipe(2, 7));
         // Samme rækkefølge som RecipeService.delete (ret, derefter dage), så de to aldrig giver deadlock
-        InOrder order = inOrder(recipes, weeks, meals);
+        InOrder order = inOrder(recipes, weeks, meals, shoppingLists);
         order.verify(recipes).findForShare(7, HOUSEHOLD);
         order.verify(weeks).insertIfMissing(HOUSEHOLD, MONDAY);
         order.verify(weeks).findForUpdate(HOUSEHOLD, MONDAY);
         order.verify(meals).findForUpdate(10);
         order.verify(meals).flush();
+        // Indkøbslisten genberegnes i samme transaktion, efter ugen og dagene (låserækkefølge uge, dage, liste)
+        order.verify(shoppingLists).recalculate(week);
         // Svaret hentes med retterne i én forespørgsel, først efter at ændringen er skrevet
         order.verify(meals).findWithRecipes(10);
         verify(recipes, never()).findByIdAndHouseholdId(anyInt(), anyInt());
@@ -539,6 +542,7 @@ class WeekPlanServiceTest {
         storedDay(1, 2, gryde, null);
         WeekResponse response = service.removeDay(MONDAY, 5);
         verify(meals, never()).delete(any());
+        verify(shoppingLists, never()).recalculate(any());
         assertTrue(day(response, 1).home());
         assertFalse(day(response, 5).home());
     }
@@ -551,6 +555,23 @@ class WeekPlanServiceTest {
         assertTrue(response.days().stream().noneMatch(PlanDayResponse::home));
         verify(weeks, never()).insertIfMissing(anyInt(), any());
         verify(meals, never()).findForUpdate(anyInt());
+        verify(shoppingLists, never()).recalculate(any());
+    }
+
+    @Test
+    void udeGenberegnerIndkøbslisten() {
+        storedDay(1, 2, gryde, null);
+        service.removeDay(MONDAY, 1);
+        InOrder order = inOrder(meals, shoppingLists);
+        order.verify(meals).delete(any());
+        order.verify(meals).flush();
+        order.verify(shoppingLists).recalculate(week);
+    }
+
+    @Test
+    void ugyldigDagGenberegnerIkkeListen() {
+        assertThrows(InvalidInputException.class, () -> service.setDay(MONDAY, 3, recipe(null, 99)));
+        verify(shoppingLists, never()).recalculate(any());
     }
 
     // ---------- Model ----------

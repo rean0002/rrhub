@@ -15,6 +15,9 @@ public interface DepartmentRepository extends JpaRepository<Department, Integer>
 
     Optional<Department> findByIdAndHouseholdId(Integer id, Integer householdId);
 
+    /** Fx Kolonial, hvor ukendte ingredienser og manuelle linjer uden afdeling lægges. */
+    Optional<Department> findByHouseholdIdAndName(Integer householdId, String name);
+
     /** Låser husstandens afdelinger, så to samtidige ændringer af rækkefølgen ikke blandes sammen. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Department d where d.household.id = :householdId")

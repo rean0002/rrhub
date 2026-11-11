@@ -1,6 +1,6 @@
 # Sekvensdiagrammer
 
-Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3, 5 og 6 (backend) er bygget. Nr. 4 er planlagt. Se [[arkitektur]] og [[klassediagram]].
+Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3, 5, 6 og 7 er bygget. Nr. 4 er bygget i backend (trin 9), og telefonens del kommer i trin 10. Se [[arkitektur]] og [[klassediagram]].
 
 ## 1. Log ind og hent "Hej A" (bygget, trin 2)
 
@@ -129,9 +129,9 @@ sequenceDiagram
     F->>F: Uden navn: fokus på navnefeltet. Intro-linjer kan foldes ud
 ```
 
-## 4. Kryds af i butikken (planlagt, trin 9-10)
+## 4. Kryds af i butikken (backend bygget i trin 9, telefonen kommer i trin 10)
 
-Ved afkrydsning af samme vare vinder det seneste tryk, og listen hentes igen hvert 4. sekund.
+Ved afkrydsning af samme vare vinder det seneste tryk, og listen hentes igen hvert 4. sekund. Krydser A og B forskellige varer af på samme tid, venter den ene på listens lås, og begge gemmes.
 
 ```mermaid
 sequenceDiagram
@@ -144,8 +144,11 @@ sequenceDiagram
 
     A->>TA: Trykker "Købt" på Løg
     TA->>API: PATCH /api/shopping-list-lines/12 {status: BOUGHT}
-    API->>DB: Opdatér linje, updated_by = A, revision + 1 (én transaktion)
-    API-->>TA: 200
+    API->>DB: Find listens id for linje 12 i A's husstand (ellers 404)
+    API->>DB: SELECT shopping_list ... FOR UPDATE (venter, hvis B eller en genberegning ændrer listen)
+    API->>DB: Hent linje 12 (slettet imens: 404), status BOUGHT, updated_by = A, needs_recheck = false
+    API->>DB: revision + 1 (samme transaktion)
+    API-->>TA: 200 med linjen
     loop Hvert 4. sekund (pause når fanen er skjult)
         TB->>API: GET .../shopping-list?sinceRevision=41
         alt Intet nyt
@@ -244,7 +247,7 @@ sequenceDiagram
     S->>DB: SELECT plan_meal ... FOR UPDATE (ugens dage)
     S->>S: Mandag skal være hjemme, have en ret og ikke selv være rester (ellers 400)
     S->>DB: INSERT/UPDATE plan_meal (onsdag: leftovers_from_id = mandag). Felter, der ikke er sendt, beholdes
-    S->>S: TODO trin 8-9: genberegn indkøbslisten
+    S->>S: Genberegn indkøbslisten i samme transaktion (se nr. 7)
     S->>DB: SELECT plan_meal join fetch recipe (svaret i én forespørgsel)
     S-->>C: WeekResponse (7 dage)
     C-->>T: 200, mandag har leftoverDays [3] og totalPersons = mandagens + onsdagens personer
@@ -253,3 +256,35 @@ sequenceDiagram
 Sættes mandag senere til ude (`DELETE .../days/1`), eller får den ingen ret eller bliver selv rester, bliver onsdag tom (hjemme, intet valgt). Får mandag bare en anden ret, spiser onsdag rester af den nye ret.
 
 Tavlen (trin 7b) sender kun de felter, brugeren har ændret, siden arket blev åbnet (fx kun `{"leftoversFromDay": 1}`, når personerne er de samme), og tegner bagefter hele ugen ud fra svaret. Er svaret 400, fordi den anden lige har ændret kildedagen, vises fejlen i arket, og ugen hentes igen.
+
+## 7. Planen ændres efter afkrydsning (bygget, trin 9)
+
+B har krydset dåsetomater af som "Har vi". A lægger en ret mere ind i ugen, som også skal bruge tomater.
+
+```mermaid
+sequenceDiagram
+    participant T as Tavlen (A)
+    participant W as WeekPlanService
+    participant L as ShoppingListService
+    participant Calc as ShoppingListCalculator
+    participant M as ShoppingListMerger
+    participant DB as PostgreSQL
+
+    T->>W: PUT /api/weeks/2026-11-09/days/2 {recipeId: 8}
+    W->>DB: Ret FOR SHARE, uge FOR UPDATE, dage FOR UPDATE, gem dagen
+    W->>L: recalculate(uge) i samme transaktion
+    L->>DB: Ugens dage med retter, ingredienser, varer og afdelinger (én forespørgsel)
+    L->>Calc: calculate(dage, Kolonial)
+    Calc-->>L: Linjer pr. vare: tomater 800 g = 2 dåser
+    L->>DB: INSERT shopping_list ... ON CONFLICT DO NOTHING, derefter SELECT ... FOR UPDATE
+    L->>DB: Listens linjer
+    L->>M: merge(liste, linjer, beregning)
+    M->>M: Tomater: 1 til 2 dåser på en HAVE-linje, så OPEN og needs_recheck
+    M->>M: Varer, planen ikke længere bruger: slettes. Manuelle linjer: røres ikke
+    M-->>L: Nye, ændrede og slettede linjer
+    L->>DB: INSERT/UPDATE/DELETE shopping_list_line, revision + 1, hvis noget er ændret
+    W-->>T: 200 med ugen
+    Note over DB: Næste polling fra B med den gamle revision får hele listen: tomater er tilbage med "ændret"
+```
+
+Var tomaterne stadig 1 dåse (fx 300 g i stedet for 400 g), var linjen blevet ved med at stå som "Har vi" med den nye mængde. "Opdater liste" (`POST .../shopping-list/regenerate`) låser ugen og gør derefter det samme fra `recalculate`, og bruges, når en opskrift eller vare er ændret, fordi de ikke selv genberegner listerne.

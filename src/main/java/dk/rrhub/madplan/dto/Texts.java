@@ -49,6 +49,21 @@ public final class Texts {
         return cleaned.substring(0, end);
     }
 
+    /**
+     * Afkorter en tekst, vi selv har lavet (fx indkøbslistens mængdetekst), så den passer i en kolonne på {@code max}
+     * tegn. Er den for lang, slutter den med "…", og et tegnpar (emoji) deles aldrig. Null forbliver null.
+     */
+    public static String shorten(String s, int max) {
+        if (s == null || s.length() <= max) {
+            return s;
+        }
+        int end = max - 1;
+        if (Character.isHighSurrogate(s.charAt(end - 1))) {
+            end--;
+        }
+        return s.substring(0, end).stripTrailing() + "…";
+    }
+
     /** Som {@link #singleLine}, men en tom tekst bliver null. */
     static String singleLineOrNull(String s) {
         String cleaned = singleLine(s);

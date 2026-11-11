@@ -107,7 +107,10 @@ shopping_list    id SERIAL PK, week_plan_id FK UNIQUE ON DELETE CASCADE,
 
 shopping_list_line id SERIAL PK, shopping_list_id FK ON DELETE CASCADE,
                  source VARCHAR(10) CHECK IN ('GENERATED','MANUAL'),
-                 item_id FK NULL, text VARCHAR(150) NULL, department_id FK NULL,
+                 item_id FK NULL, text VARCHAR(150) NULL,
+                 text_key TEXT NULL,              -- nøglen for ukendte navne, regnet ud i Java (TextKey), kun på
+                                                  -- genererede linjer uden vare
+                 department_id FK NULL,
                  needed_amount NUMERIC(10,3) NULL, needed_unit VARCHAR(5) NULL, packages INTEGER NULL,
                  amount_text VARCHAR(100) NULL,   -- fx "500 g + 2 stk" eller "3 fed"
                  recipe_names VARCHAR(300) NULL,  -- fx "Lasagne, Linsedal" (hvilke retter varen kommer fra)
@@ -116,8 +119,9 @@ shopping_list_line id SERIAL PK, shopping_list_id FK ON DELETE CASCADE,
                  updated_at TIMESTAMPTZ, updated_by FK app_user NULL,
                  CHECK (item_id IS NOT NULL OR text IS NOT NULL),
                  UNIQUE INDEX (shopping_list_id, item_id) WHERE source='GENERATED' AND item_id IS NOT NULL,
-                 UNIQUE INDEX (shopping_list_id, lower(text)) WHERE source='GENERATED' AND item_id IS NULL
-                 -- genererede linjer uden vare = ukendte ingredienser, lagt under Kolonial
+                 UNIQUE INDEX (shopping_list_id, text_key) WHERE source='GENERATED' AND item_id IS NULL
+                 -- genererede linjer uden vare = ukendte ingredienser, lagt under Kolonial. text_key i stedet
+                 -- for lower(text), fordi Java og PostgreSQL ikke altid er enige om små bogstaver (fx "ΟΔΟΣ")
 ```
 
 **Enheder** (CHECK i databasen og Java-enum med dimension og faktor):
@@ -342,7 +346,7 @@ Alle kræver Clerk-token og husstandsmedlemskab, undtagen `/api/clerk-config`.
 | 7a  | Ugeplan, backend med restereglerne og standardantal personer                                                                                                                                                                                                         | developer → qa-tester                 | ✅ Færdig 9. nov.: Tests for gyldige og ugyldige rester består                                                                                                         |
 | 7b  | Ugeplan, frontend i Tavlens stil (serif skiftes til Newsreader): ugeskift, ark med hjemme/ude, personer, rester og ret-vælger med billeder                                                                                                                           | developer                             | ✅ Færdig 10. nov.: En uge med en restedag og en ude-dag gemmes og vises korrekt, med og uden billeder                                                                  |
 | 8   | Listeberegning: skalering, rester, intervaller (den høje værdi), konvertering, summering, pakker, `unit_label`, basisvarer, ukendte varer og "fra hvilke retter"                                                                                                     | developer → qa-tester                 | ✅ Færdig 11. nov.: Unit tests dækker alle regler ovenfor, også "3-4 andelår" giver 4, "3 fed hvidløg" giver "3 fed" og 1 pakke, og vand kommer ikke på listen          |
-| 9   | Liste-persistens: sammenfletning, revision, PATCH og manuelle linjer                                                                                                                                                                                                 | developer → qa-tester → code-reviewer | En afkrydsning overlever en planændring, og to samtidige PATCH på forskellige linjer gemmes begge                                                   |
+| 9   | Liste-persistens: sammenfletning, revision, PATCH og manuelle linjer                                                                                                                                                                                                 | developer → qa-tester → code-reviewer | ✅ Færdig 11. nov.: En afkrydsning overlever en planændring, og to samtidige PATCH på forskellige linjer gemmes begge                                                   |
 | 10  | Liste, frontend: afdelinger, rund knap med "I butikken / Derhjemme", "Klaret" med "Flyt tilbage", manuelle linjer og polling                                                                                                                                         | developer → qa-tester                 | To browsere krydser af samtidig, og begge ser alt inden for få sekunder                                                                             |
 | 10b | Timer i kogetilstanden: find tider i trinteksten (parser med tests), tryk starter en nedtælling, flere timere ad gangen, vises i bjælken, vibration og lyd, når tiden er gået                                                                                        | developer → qa-tester                 | En tid i et trin kan startes med ét tryk, tæller rigtigt ned, også efter trinskift, og giver besked, når den er færdig                              |
 | 11a | Deploy: VPS (kun SSH-nøgler, firewall 22/80/443), prod-compose, Caddy og Clerk-produktion                                                                                                                                                                            | developer → code-reviewer             | Appen kører på HTTPS på en telefon                                                                                                                  |

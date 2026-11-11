@@ -38,6 +38,9 @@ import java.util.Map;
  * Mister kildedagen sin ret (bliver tom eller selv rester), eller sættes den til ude, bliver restedagene tomme
  * (hjemme, intet valgt). Skifter kildedagen blot ret eller personer, følger restedagene med.
  *
+ * <p><b>Indkøbslisten</b> genberegnes efter hver ændring i samme transaktion (ShoppingListService.recalculate), så
+ * en afkrydsning bevares, når planen ændres.
+ *
  * <p><b>PUT ændrer kun de sendte felter</b> (se {@link PlanDayRequest}), så to, der retter hver sit felt på samme dag,
  * ikke sletter hinandens ændring.
  */
@@ -50,13 +53,15 @@ public class WeekPlanService {
     private final PlanMealRepository meals;
     private final RecipeRepository recipes;
     private final CurrentHousehold currentHousehold;
+    private final ShoppingListService shoppingLists;
 
     public WeekPlanService(WeekPlanRepository weeks, PlanMealRepository meals, RecipeRepository recipes,
-                           CurrentHousehold currentHousehold) {
+                           CurrentHousehold currentHousehold, ShoppingListService shoppingLists) {
         this.weeks = weeks;
         this.meals = meals;
         this.recipes = recipes;
         this.currentHousehold = currentHousehold;
+        this.shoppingLists = shoppingLists;
     }
 
     /**
@@ -209,11 +214,11 @@ public class WeekPlanService {
     }
 
     /**
-     * Kaldes efter hver ændring af ugens dage.
-     * TODO trin 8-9: genberegn ugens indkøbsliste her (plan-v1, "Begge genberegner listen"), i samme transaktion.
+     * Kaldes efter hver ændring af ugens dage: genberegner ugens indkøbsliste i samme transaktion (trin 9). Ugen og
+     * dagene er allerede låst, så låserækkefølgen er ret, uge, dage, liste, linjer.
      */
     private void planChanged(WeekPlan week) {
-        // Indkøbslisten findes endnu ikke
+        shoppingLists.recalculate(week);
     }
 
     // ---------- Svar ----------

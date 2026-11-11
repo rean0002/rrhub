@@ -54,10 +54,10 @@ flowchart TB
 | Ren frontend-logik | ES-moduler uden DOM, der kan testes med Node | `js/amount.js` (skalering og visning af mængder), `js/recipe-text.js` (titelreglen "\| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper, trinkoblinger rettet i hånden, forespørgslen til gem og serverens feltstier), de rene hjælpere i `js/recipe-image.js` (størrelse højst 1200 px, kvalitet under 900 KB, billedets adresse med `?v=`, Retry-After og begrænsning på samtidige kald), `js/recipe-steps.js` (trinteksten med fede, skalerede mængder og ingredienserne pr. trin til både opskriften og kogetilstanden, kogetilstandens navigation, knappernes tekst, adressen ↔ trin, swipe-grænsen og skærmlæserens tekst), `js/week-plan.js` (ugeregning i UTC på hele datoer: mandagen, ISO-ugenummer, ugens datoer og ugeskift hen over nytår og sommertid; gyldige kilder til rester; feltets tekst som "rester tirsdag"; og hvilke felter der er ændret, så `PUT` kun sender dem) |
 | Controller (`controller`) | URL'er, validering af input, laver entiteter om til svar | `ItemController` |
 | DTO (`dto`) | Records til forespørgsler og svar, med valideringsannotationer og `of(...)`. Tekst renses for kontroltegn (fx NUL) i forespørgslerne med `Texts`, før den valideres | `ItemRequest`, `ItemDetail`, `Texts` |
-| Service (`service`) | Regler som "et ord peger på én vare" og reglerne for rester, husstandsfilter og låse ved samtidige ændringer | `ItemService`, `WeekPlanService` |
+| Service (`service`) | Regler som "et ord peger på én vare" og reglerne for rester, husstandsfilter og låse ved samtidige ændringer | `ItemService`, `WeekPlanService`, `ShoppingListService` |
 | Repository (`repository`) | Forespørgsler, altid med `householdId` | `ItemRepository` |
 | Entity (`model`) | Tabellerne som Java-objekter | `Item`, `ItemAlias` |
-| Ren logik (`parse`, `model`) | Kode uden Spring, der er nem at teste | `IngredientParser`, `Unit` |
+| Ren logik (`parse`, `model`, `service`) | Kode uden database, der er nem at teste | `IngredientParser`, `Unit`, `ShoppingListCalculator`, `ShoppingListMerger` |
 
 ## Pakker
 
@@ -70,20 +70,24 @@ dk.rrhub
 │   ├── repository       AppUserRepository, HouseholdRepository, DepartmentRepository
 │   ├── model            Household, AppUser, Department
 │   ├── dto              MeResponse, DepartmentResponse, OrderRequest
+│   ├── json             StrictEnumModule (enums kun som deres præcise navn)
 │   ├── security         ClerkConfig, SecurityConfig, HouseholdMembers, HouseholdMemberConverter
 │   └── exception        ApiExceptionHandler, ApiError, NotFoundException, ConflictException, InvalidInputException,
 │                        TooLargeException, UnsupportedFormatException, ServiceBusyException
-└── madplan              varer, alternative navne, enheder, opskrifter og deres billeder, ugeplanen
-    ├── controller       ItemController, RecipeController, RecipeImageController, WeekPlanController
+└── madplan              varer, alternative navne, enheder, opskrifter og deres billeder, ugeplanen, indkøbslisten
+    ├── controller       ItemController, RecipeController, RecipeImageController, WeekPlanController,
+    │                    ShoppingListController
     ├── service          ItemService, RecipeService, RecipeImageService, RecipeImageStore, JpegSanitizer,
-    │                    WeekPlanService, ShoppingListCalculator
+    │                    WeekPlanService, ShoppingListCalculator, ShoppingListMerger, ShoppingListService
     ├── repository       ItemRepository, ItemAliasRepository, RecipeRepository, RecipeImageRepository,
-    │                    WeekPlanRepository, PlanMealRepository
+    │                    WeekPlanRepository, PlanMealRepository, ShoppingListRepository, ShoppingListLineRepository
     ├── model            Item, ItemAlias, Unit, Recipe, RecipeStep, RecipeIngredient, RecipeImage,
-    │                    WeekPlan, PlanMeal, MealType, CalculatedLine
+    │                    WeekPlan, PlanMeal, MealType, CalculatedLine, ShoppingList, ShoppingListLine,
+    │                    LineSource, LineStatus
     ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse,
     │                    RecipeRequest, RecipeSummary, RecipeDetail, ImageVersionResponse,
-    │                    PlanDayRequest, WeekResponse, PlanDayResponse, PlanRecipeResponse, WeekPath m.fl.
+    │                    PlanDayRequest, WeekResponse, PlanDayResponse, PlanRecipeResponse, WeekPath,
+    │                    ShoppingListResponse, ShoppingListLineResponse, ShoppingListLineRequest, LineStatusRequest m.fl.
     └── parse            opskriftsparseren (ren Java): IngredientParser, StepParser, StepLinker,
                          RecipeTextSplitter, IngredientMentions, FahrenheitConverter, ItemMatcher, CatalogItemMatcher,
                          IngredientParseService, RecipeParseService og deres records
@@ -97,10 +101,11 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 
 - **Login:** Clerk står for login. Serveren tjekker tokenets signatur (JWKS), udsteder, udløb og hvilken side det kommer fra (azp).
 - **Adgang:** kun Clerk-brugere på listen `HOUSEHOLD_MEMBERS` i `.env` får rollen MEMBER. Alle `/api/**` undtagen `/api/health` og `/api/clerk-config` kræver den. Uden token svarer serveren 401, og med token uden medlemskab 403.
-- **Husstand:** alle opslag filtreres på husstanden, så et fremmed id giver 404. En ret fra en anden husstand i en ugeplan giver 400 (`recipeId`). En uge (`/api/weeks/{weekStart}`) slås altid op i den indloggedes husstand, så en anden husstands uge kan ikke nås.
+- **Husstand:** alle opslag filtreres på husstanden, så et fremmed id giver 404. En ret fra en anden husstand i en ugeplan giver 400 (`recipeId`). En uge (`/api/weeks/{weekStart}`) og dens indkøbsliste slås altid op i den indloggedes husstand, så en anden husstands uge kan ikke nås. En linje (`/api/shopping-list-lines/{id}`) findes via listen, ugen og husstanden, så en fremmed linje giver 404.
 - **Clerk-appen** står på Invite-only, så ingen selv kan oprette en konto.
 - **Hemmeligheder** findes kun i `.env`, som ikke er i git. Repoet er offentligt, så der står ingen rigtige navne eller id'er i koden.
 - **Billed-upload** (trin 6d): serveren ser kun på indholdet, aldrig filnavn eller Content-Type. Højst 1 MB (413, Spring stopper større uploads), JPEG-signatur, en lineær gennemgang af markørerne (højst 32 scans, ét billede og 4 farvekanaler, så en "CPU-bombe" afvises) og ImageIO-afkodning (ellers 415), og størrelsen læses fra headeren, før billedet afkodes (over 1600 px giver 400, så en dekompressionsbombe aldrig pakkes ud). Højst 2 billeder omkodes på én gang, ellers 503 efter 5 sekunder, og omkodningen holder ingen databaseforbindelse. Billedet gemmes som en ny JPEG, så EXIF, GPS og skjulte data forsvinder. Svaret er altid `image/jpeg` med `nosniff`, og det kræver login som resten af API'et. Browseren (trin 6e) skalerer billedet til højst 1200 px og 900 KB, før det sendes, så en almindelig upload aldrig rammer grænserne; serveren tjekker alligevel det hele igen. Billedet hentes med `fetch` og token og vises som et blob-URL, så det aldrig ligger på en offentlig adresse, og der er ingen service worker, der kan cache det.
+- **Samtidige ændringer:** ugeplanen låser ugen, og indkøbslisten låser listens række (`SELECT ... FOR UPDATE`), før linjerne ændres. Låserækkefølgen er altid ret (FOR SHARE), uge, dage, liste, linjer, så to samtidige kald venter på hinanden i stedet for at give deadlock eller miste en ændring.
 - **Planlagt:** Content-Security-Policy ved deploy (trin 11a), og service workeren cacher aldrig API-svar (trin 12).
 
 ## Teknologier
@@ -112,5 +117,5 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 | Frontend | HTML, CSS og JavaScript uden framework eller byggetrin (ES-moduler med `<script type="module">`), senere en PWA |
 | Login | Clerk |
 | Drift | Docker Compose, senere en VPS med Caddy og krypteret backup |
-| JSON | Jackson. Decimaltal i heltalsfelter afvises (`spring.jackson.deserialization.accept-float-as-int=false`) |
-| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. JavaScript-logik (`amount.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js`, `week-plan.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |
+| JSON | Jackson. Decimaltal i heltalsfelter afvises (`spring.jackson.deserialization.accept-float-as-int=false`). Enums skal stå præcis som navnet: tal afvises (`fail-on-numbers-for-enums=true`), og mellemrum omkring navnet afvises af `core.json.StrictEnumModule` |
+| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. `ShoppingListDatabaseTest` (`@SpringBootTest` mod en rigtig PostgreSQL) kører kun, når `RRHUB_TEST_DATABASE_URL` peger på en midlertidig database (se README). JavaScript-logik (`amount.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js`, `week-plan.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |

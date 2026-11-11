@@ -10,7 +10,7 @@
 </head>
 <body>
 <!-- Tavlen (trin 7b): ugen som syv felter, to og to, efter design/ugeplan-retninger/b.html. Adressen er ?uge=2026-11-09 -->
-<main class="app week">
+<main class="app week with-action">
     <header class="wk">
         <div class="wk-head">
             <p class="wk-dates num" id="wk-dates"></p>
@@ -44,7 +44,8 @@
 
 <footer class="dock">
     <div class="dock-inner">
-        <!-- "Lav indkøbsliste" (UC5) kommer med indkøbslisten i trin 8-10 -->
+        <!-- "Lav indkøbsliste" (UC5): listen følger planen af sig selv, så knappen åbner ugens liste (ugeplan.js sætter ?uge) -->
+        <a class="btn-primary" id="to-list" href="/indkoebsliste.html">Lav indkøbsliste</a>
         <nav class="tabbar" aria-label="Hovedmenu">
             <a class="tab" href="/ugeplan.html" aria-current="page">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
@@ -54,10 +55,10 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>
                 Opskrifter
             </a>
-            <span class="tab" aria-disabled="true">
+            <a class="tab" href="/indkoebsliste.html">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
-                Indkøb <span class="soon">kommer snart</span>
-            </span>
+                Indkøb
+            </a>
         </nav>
     </div>
 </footer>

@@ -54,6 +54,28 @@ class TextsTest {
     }
 
     @Test
+    void usynligeTegnFjernes() {
+        assertEquals("Køkkenrulle", Texts.singleLine("Køkken\u200Brulle"));
+        assertEquals("Køkkenrulle", Texts.singleLine("\uFEFFKøkken\u2060rulle\u00AD"));
+        assertEquals("Opvask", Texts.singleLine("\u202EOp\u200Ev\u200Fask\u2066\u2069\u180E"));
+        assertEquals("Tip 1\nTip 2", Texts.multiLine("Tip\u200B 1\n\uFEFFTip 2"));
+        assertNull(Texts.singleLineOrNull("\u200B \uFEFF\u2060"));
+        assertEquals("Køkkenrulle", new ShoppingListLineRequest("\u200BKøkken\u200Brulle\u200B", null, null).text());
+    }
+
+    @Test
+    void emojiMedZwjOgVariantvælgereBliver() {
+        String technologist = "\uD83D\uDC69\u200D\uD83D\uDCBB"; // 👩‍💻: kvinde + ZWJ + computer
+        String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"; // 👨‍👩‍👧
+        String heart = "\u2764\uFE0F"; // ❤️ med variantvælger 16
+        String scotland = "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F"; // flag med tag-tegn
+        assertEquals("Kok " + technologist, Texts.singleLine("Kok " + technologist));
+        assertEquals(family + heart + scotland, Texts.singleLine(family + heart + scotland));
+        assertEquals("a\u200Cb", Texts.singleLine("a\u200Cb")); // ZWNJ bruges i nogle sprog
+        assertEquals("Kok " + technologist, Texts.singleLine("Kok\u200B " + technologist + "\u200B"));
+    }
+
+    @Test
     void danskeBogstaverOgEmojiRøresIkke() {
         assertEquals("Æbleskiver 🍎 ½ dl – »fløde«", Texts.singleLine("Æbleskiver 🍎 ½ dl – »fløde«"));
     }

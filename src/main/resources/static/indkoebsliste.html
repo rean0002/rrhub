@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Indkøb – RRhub</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <script src="/js/clerk.js" defer></script>
+    <script src="/js/indkoebsliste.js" type="module"></script>
+</head>
+<body>
+<!-- Indkøbslisten (trin 10) efter design/v1b/indkoebsliste.html. Adressen er ?uge=2026-11-09, uden ?uge ugen med i dag -->
+<main class="app list with-action">
+    <header class="wk">
+        <div class="wk-head">
+            <p class="wk-dates num" id="wk-dates"></p>
+            <h1 id="wk-title">Indkøb</h1>
+        </div>
+        <nav class="wk-nav" aria-label="Skift uge">
+            <a class="text-btn wk-today" id="this-week" href="/indkoebsliste.html" hidden>Denne uge</a>
+            <a class="icon-btn" id="prev-week" href="/indkoebsliste.html" aria-label="Forrige uge">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </a>
+            <a class="icon-btn" id="next-week" href="/indkoebsliste.html" aria-label="Næste uge">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </a>
+        </nav>
+    </header>
+
+    <p id="loading" class="state" role="status">Henter listen …</p>
+    <!-- Ingen adgang eller login kunne ikke bekræftes -->
+    <p id="page-error" class="state error" role="alert" hidden></p>
+
+    <div id="content" hidden>
+        <div class="seg mode" role="group" aria-label="Hvor er I?">
+            <button type="button" id="mode-shop" aria-pressed="true">I butikken</button>
+            <button type="button" id="mode-home" aria-pressed="false">Derhjemme</button>
+        </div>
+        <div class="list-meta">
+            <p class="mode-hint" id="mode-hint">Tryk på cirklen, når varen er i kurven.</p>
+            <p class="sync"><span class="dot" aria-hidden="true"></span><span id="sync-text">Opdateret nu</span></p>
+        </div>
+
+        <p class="banner" id="offline" role="alert" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.4M19 13a10 10 0 0 0-2.2-1.6M2 9.5a15 15 0 0 1 4.5-2.8M22 9.5A15 15 0 0 0 11 5.1"/><circle cx="12" cy="19.5" r=".8"/></svg>
+            <span>Ingen forbindelse – flueben kan ikke gemmes lige nu</span>
+        </p>
+        <p id="action-error" class="state error" role="alert" hidden></p>
+
+        <h2 class="sr-only" id="list-h" tabindex="-1">Varerne</h2>
+        <div id="list" aria-labelledby="list-h"></div>
+
+        <div class="list-tools">
+            <button type="button" class="text-btn" id="regenerate">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+                <span id="regenerate-text">Opdater liste</span>
+            </button>
+            <p class="help">Henter ændringer i opskrifter og varer. Det, I har krydset af, bliver stående.</p>
+        </div>
+        <p class="sr-only" id="list-live" aria-live="polite"></p>
+    </div>
+</main>
+
+<footer class="dock">
+    <div class="dock-inner">
+        <form class="add-line" id="add-form" novalidate hidden>
+            <div class="add-row">
+                <label for="new-text" class="sr-only">Tilføj vare</label>
+                <input class="input" id="new-text" placeholder="Tilføj vare, fx køkkenrulle" autocomplete="off"
+                       maxlength="150" enterkeyhint="done">
+                <button type="submit" id="add-btn" aria-label="Tilføj">
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+                </button>
+            </div>
+            <div class="add-dept" id="add-dept" hidden>
+                <label for="new-dept">Afdeling</label>
+                <select class="input" id="new-dept">
+                    <option value="">Ikke valgt (Kolonial)</option>
+                </select>
+            </div>
+            <p class="err-msg" id="add-error" role="alert" hidden></p>
+        </form>
+        <nav class="tabbar" aria-label="Hovedmenu">
+            <a class="tab" href="/ugeplan.html" id="tab-plan">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+                Ugeplan
+            </a>
+            <a class="tab" href="/opskrifter.html">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>
+                Opskrifter
+            </a>
+            <a class="tab" href="/indkoebsliste.html" aria-current="page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+                Indkøb
+            </a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

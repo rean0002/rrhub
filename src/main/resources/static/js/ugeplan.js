@@ -20,6 +20,7 @@ import {
     leftoverSources, leftoversFromLabel, leftoverHint, draftOf, dayChange, clampPersons, leftoverWarning,
     pickerGroups, saveErrorMessage, MIN_PERSONS, MAX_PERSONS,
 } from "./week-plan.js";
+import { listUrl } from "./shopping-list.js";
 
 /** Ny hentning ved fokus højst så ofte (to fokus-hændelser lige efter hinanden giver kun ét kald). */
 const REFRESH_MIN_MS = 2000;
@@ -133,6 +134,7 @@ function renderHeader() {
     const isThisWeek = state.weekStart === mondayOf(state.today);
     $("this-week").hidden = isThisWeek;
     $("this-week").href = weekUrl(mondayOf(state.today));
+    $("to-list").href = listUrl(state.weekStart, state.today);
 }
 
 function renderBoard() {

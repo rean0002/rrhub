@@ -69,6 +69,14 @@ class HealthControllerTest {
     }
 
     @Test
+    void indkøbslistenKanHentesUdenLoginMenIkkeDensData() throws Exception {
+        mvc.perform(get("/indkoebsliste.html")).andExpect(status().isOk());
+        mvc.perform(get("/js/indkoebsliste.js")).andExpect(status().isOk());
+        mvc.perform(get("/js/shopping-list.js")).andExpect(status().isOk());
+        mvc.perform(get("/api/weeks/2026-11-09/shopping-list")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void formularensDataKræverLogin() throws Exception {
         mvc.perform(post("/api/recipes/parse")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/recipes")).andExpect(status().isUnauthorized());

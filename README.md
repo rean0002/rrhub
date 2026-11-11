@@ -51,7 +51,7 @@ docker run --rm --network rrhub-test -e RRHUB_TEST_DATABASE_URL=jdbc:postgresql:
 docker stop rrhub-test-db && docker network rm rrhub-test
 ```
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js` og ugeplanens logik i `js/week-plan.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js` og indkøbslistens logik i `js/shopping-list.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -69,9 +69,27 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 9)
+## Hvad der virker nu (trin 10)
 
-Indkøbslisten gemmes nu og findes i API'et (`ShoppingListService`). Den vises først i appen i trin 10, men kan prøves med `http/requests.http`.
+Indkøbslisten kan bruges på telefonen og computeren på http://localhost:8082/indkoebsliste.html (Indkøb i bundmenuen og "Lav indkøbsliste" på Tavlen). Den følger `design/v1b/indkoebsliste.html`.
+
+- **Ugen:** "Uge 46 · 9.–15. november" øverst, ‹ og › skifter uge, og "Denne uge" kommer tilbage. Adressen er `indkoebsliste.html?uge=2026-11-09` som på Tavlen, og uden `?uge` vises ugen med i dag. "Lav indkøbsliste" på Tavlen og Ugeplan i bundmenuen går til samme uge.
+- **Afdelinger** i butikkens rækkefølge (Frugt & grønt, Brød, …), og hver vare har navn, mængde og pakker ("800 g · 2 bakker", "3 fed", "1 pk.") og retterne, den kommer fra. En ukendt ingrediens siger "Fri tekst, ikke koblet til en vare", og en vare, planen nu skal bruge mere af, siger "Ændret – ugeplanen skal bruge mere nu".
+- **Én rund knap pr. vare.** Vælgeren **I butikken / Derhjemme** bestemmer, om den betyder Købt eller Har vi, og huskes på telefonen. Derhjemme står der "Har vi" i knappen.
+- **Klaret** står i bunden med "Købt af B" eller "Har vi · markeret af A" og **Flyt tilbage**. Er alt klaret, står der "Alt er klaret".
+- **Trykket vises med det samme** og gemmes bagefter. Cirklen fyldes, og varen bliver stående knap et halvt sekund, før den flytter til Klaret (eller tilbage), så den næste vare ikke glider ind under fingeren. Et dobbelttryk krydser derfor kun én vare af. Fejler det, rulles det tilbage med en rolig besked (fx "Varen er ikke længere på listen."). Trykker man flere gange hurtigt på samme vare, sendes kun det seneste, når det forrige er gemt, og en hentning, der var på vej, ruller aldrig et tryk tilbage.
+- **To på én gang:** listen hentes hvert 4. sekund med `?sinceRevision`, så den andens flueben kommer frem inden for få sekunder. Uændret liste giver 204 uden data. Pollingen holder pause, når fanen eller appen er skjult, og henter med det samme, når den vises igen.
+- **Uden net** står der "Ingen forbindelse – flueben kan ikke gemmes lige nu", og knapperne og feltet er slået fra. Det gælder også, når serveren ikke svarer inden for 10 sekunder: et kald, der hænger, afbrydes, og en afkrydsning, der ikke fik svar, vises ikke som gemt. Listen prøver selv igen hvert 4. sekund og virker igen, så snart serveren svarer.
+- **Tilføj vare** i bunden: skriv fx "køkkenrulle" og tryk +. Når der står noget i feltet, kan man vælge en afdeling (ellers Kolonial). Manuelle varer har et × til at slette dem.
+- **Opdater liste** nederst henter ændringer i opskrifter og varer (afkrydsninger bliver stående).
+- **Tom uge:** "Listen er tom" med et link til ugeplanen.
+- Indkøb er nu et link i bundmenuen på alle sider (før "kommer snart").
+- **Usynlige tegn** som nulbredde-mellemrum (U+200B), BOM og retningstegn fjernes nu fra al tekst, der sendes til API'et (`Texts`), så "Køkken\u200Brulle" bliver til "Køkkenrulle". ZWJ og variantvælgere bliver, så emoji som 👩‍💻 og ❤️ er hele.
+- Logikken (afdelinger og Klaret, Købt/Har vi ud fra vælgeren, tekster, og hvordan tryk på vej holdes oven på polling) ligger i `js/shopping-list.js` og er testet (se "Tests"). Ugens datoer deles med Tavlen fra `js/week-plan.js`.
+
+## Fra trin 9
+
+Indkøbslisten gemmes og findes i API'et (`ShoppingListService`). Den kan også prøves med `http/requests.http`.
 
 - **Listen følger planen:** hver `PUT` og `DELETE` på en dag i ugeplanen genberegner ugens liste i samme transaktion og fletter den ind i den gemte liste pr. vare (ukendte ingredienser pr. navn uden hensyn til store og små bogstaver og mellemrum; nøglen regnes ud i Java og gemmes i `text_key`, så fx græske eller tyrkiske bogstaver ikke giver 409):
   - Varen skal stadig bruges: mængde, pakker, tekst, afdeling og retter opdateres, og **afkrydsningen bevares**.
@@ -108,7 +126,7 @@ Ugen kan planlægges på telefonen og computeren på http://localhost:8082/ugepl
 - **Et tryk på en ret eller rester gemmer med det samme** og lukker arket. Hjemme/Ude, personer og "Fjern" (retten eller resterne) gemmes med **Gem**; × , Esc og et tryk ved siden af lukker uden at gemme. Mister en kildedag sin ret, står der fx "Tirsdag spiser rester af Lasagne og bliver tom." før man gemmer. Den valgte ret har et link til opskriften.
 - **Kun de ændrede felter sendes** (`PUT` med fx kun `{"persons": 4}`, `DELETE` for Ude), og tavlen tegnes altid ud fra hele ugen i svaret. Serverens fejl vises i arket på dansk, fx når den anden lige har sat kildedagen til ude, og så hentes ugen igen.
 - **To på én gang:** ugen hentes igen, når arket åbnes, og når man vender tilbage til appen eller fanen, så den andens ændringer kommer med. Der er ingen polling på ugeplanen (det er til indkøbslisten).
-- **"Lav indkøbsliste"** er udeladt, indtil listen findes (trin 8-10), og Indkøb står stadig som "kommer snart".
+- **"Lav indkøbsliste"** kom med i trin 10 (se ovenfor).
 - **Newsreader** er nu appens serif overalt (ugeplanen, opskrifterne og kogetilstanden) i stedet for Georgia. Den er selvhostet som woff2 (latin og latin-ext, opretstående med optisk størrelse og kursiv) med licensen i `fonts/OFL-Newsreader.txt`.
 - Logikken (ugeregning, ugenummer, rester, feltets tekst og hvilke felter der sendes) ligger i `js/week-plan.js` og er testet (se "Tests").
 

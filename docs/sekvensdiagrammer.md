@@ -1,6 +1,6 @@
 # Sekvensdiagrammer
 
-Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-3, 5, 6 og 7 er bygget. Nr. 4 er bygget i backend (trin 9), og telefonens del kommer i trin 10. Se [[arkitektur]] og [[klassediagram]].
+Hvad der sker, trin for trin, i de vigtigste flows. Nr. 1-7 er bygget (nr. 4: backend i trin 9, telefonen i trin 10). Se [[arkitektur]] og [[klassediagram]].
 
 ## 1. Log ind og hent "Hej A" (bygget, trin 2)
 
@@ -129,9 +129,9 @@ sequenceDiagram
     F->>F: Uden navn: fokus på navnefeltet. Intro-linjer kan foldes ud
 ```
 
-## 4. Kryds af i butikken (backend bygget i trin 9, telefonen kommer i trin 10)
+## 4. Kryds af i butikken (bygget, trin 9 og 10)
 
-Ved afkrydsning af samme vare vinder det seneste tryk, og listen hentes igen hvert 4. sekund. Krydser A og B forskellige varer af på samme tid, venter den ene på listens lås, og begge gemmes.
+Ved afkrydsning af samme vare vinder det seneste tryk, og listen hentes igen hvert 4. sekund. Telefonen viser trykket med det samme og holder det oven på hentninger, til en hentning, der startede efter svaret på `PATCH`, har bekræftet det (`createTapTracker` i `js/shopping-list.js`). Krydser A og B forskellige varer af på samme tid, venter den ene på listens lås, og begge gemmes.
 
 ```mermaid
 sequenceDiagram
@@ -143,6 +143,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     A->>TA: Trykker "Købt" på Løg
+    TA-->>A: Løg flyttes straks til "Klaret" (fejler kaldet, rulles det tilbage)
     TA->>API: PATCH /api/shopping-list-lines/12 {status: BOUGHT}
     API->>DB: Find listens id for linje 12 i A's husstand (ellers 404)
     API->>DB: SELECT shopping_list ... FOR UPDATE (venter, hvis B eller en genberegning ændrer listen)

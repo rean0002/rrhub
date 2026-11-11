@@ -20,6 +20,9 @@ import java.math.BigDecimal;
  * @param itemId        varen i kataloget, eller null for en ukendt vare
  * @param itemName      katalognavnet ("Sojasauce" når der stod aliasset "soya"), eller null
  * @param isStaple      om varen er en basisvare (fx vand); false for ukendte varer
+ * @param matchedAliasId aliasset, varen blev fundet via ("soya" for Sojasauce), eller null ved varens eget navn
+ *                       eller en ukendt vare. Formularen bruger det, når en kobling rettes, så aliasset kan fjernes
+ * @param matchedAlias   aliassets tekst, som den står i kataloget, eller null
  */
 public record ParsedIngredient(
         String rawText,
@@ -34,5 +37,15 @@ public record ParsedIngredient(
         String convertedFrom,
         Integer itemId,
         String itemName,
-        boolean isStaple) {
+        boolean isStaple,
+        Integer matchedAliasId,
+        String matchedAlias) {
+
+    /** Uden alias: et match på varens eget navn eller en ukendt vare. */
+    public ParsedIngredient(String rawText, String splitFrom, String group, BigDecimal amountMin, BigDecimal amount,
+                            Unit unit, String unitLabel, String name, String note, String convertedFrom,
+                            Integer itemId, String itemName, boolean isStaple) {
+        this(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note, convertedFrom, itemId,
+                itemName, isStaple, null, null);
+    }
 }

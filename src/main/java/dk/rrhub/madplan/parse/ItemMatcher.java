@@ -24,7 +24,19 @@ public interface ItemMatcher {
 
     /**
      * @param wordCount hvor mange af de første ord, der matchede (mindst 1)
+     * @param aliasId   aliasset, der matchede, eller null når det var varens eget navn
+     * @param alias     aliassets tekst, som den står i kataloget, eller null
      */
-    record ItemMatch(int itemId, String itemName, boolean staple, int wordCount) {
+    record ItemMatch(int itemId, String itemName, boolean staple, int wordCount, Integer aliasId, String alias) {
+
+        /** Et match på varens eget navn. */
+        public ItemMatch(int itemId, String itemName, boolean staple, int wordCount) {
+            this(itemId, itemName, staple, wordCount, null, null);
+        }
+
+        /** Samme match med {@code wordCount} ord (fx et tillægsord foran, "stort løg"). */
+        public ItemMatch withWordCount(int count) {
+            return new ItemMatch(itemId, itemName, staple, count, aliasId, alias);
+        }
     }
 }

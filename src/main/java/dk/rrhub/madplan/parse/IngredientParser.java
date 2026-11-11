@@ -199,7 +199,8 @@ public final class IngredientParser {
     private static ParsedIngredient withExtraNote(ParsedIngredient p, String extra) {
         String note = p.note() == null ? extra : p.note() + ", " + extra;
         return new ParsedIngredient(p.rawText(), p.splitFrom(), p.group(), p.amountMin(), p.amount(), p.unit(),
-                p.unitLabel(), p.name(), note, p.convertedFrom(), p.itemId(), p.itemName(), p.isStaple());
+                p.unitLabel(), p.name(), note, p.convertedFrom(), p.itemId(), p.itemName(), p.isStaple(),
+                p.matchedAliasId(), p.matchedAlias());
     }
 
     /** Kan kaldes før kataloget hentes, så for stort input afvises uden et databaseopslag. */
@@ -654,7 +655,9 @@ public final class IngredientParser {
                 unitLabel, named.name, named.note, convertedFrom,
                 match.map(ItemMatcher.ItemMatch::itemId).orElse(null),
                 match.map(ItemMatcher.ItemMatch::itemName).orElse(null),
-                match.map(ItemMatcher.ItemMatch::staple).orElse(false));
+                match.map(ItemMatcher.ItemMatch::staple).orElse(false),
+                match.map(ItemMatcher.ItemMatch::aliasId).orElse(null),
+                match.map(ItemMatcher.ItemMatch::alias).orElse(null));
         return new Part(ingredient, vague && match.isEmpty());
     }
 
@@ -1008,7 +1011,7 @@ public final class IngredientParser {
         if (match.isEmpty() && words.size() > 1 && ADJECTIVES.contains(words.get(0).toLowerCase(Locale.ROOT))) {
             // "stort løg" kobles til Løg; navnet beholder tillægsordet
             match = matcher.longestPrefixMatch(words.subList(1, words.size()))
-                    .map(m -> new ItemMatcher.ItemMatch(m.itemId(), m.itemName(), m.staple(), m.wordCount() + 1));
+                    .map(m -> m.withWordCount(m.wordCount() + 1));
         }
         String restNote = null;
         if (match.isPresent()) {

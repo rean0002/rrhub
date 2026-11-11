@@ -87,6 +87,13 @@ Indkøbslisten kan bruges på telefonen og computeren på http://localhost:8082/
 - **Usynlige tegn** som nulbredde-mellemrum (U+200B), BOM og retningstegn fjernes nu fra al tekst, der sendes til API'et (`Texts`), så "Køkken\u200Brulle" bliver til "Køkkenrulle". ZWJ og variantvælgere bliver, så emoji som 👩‍💻 og ❤️ er hele.
 - Logikken (afdelinger og Klaret, Købt/Har vi ud fra vælgeren, tekster, og hvordan tryk på vej holdes oven på polling) ligger i `js/shopping-list.js` og er testet (se "Tests"). Ugens datoer deles med Tavlen fra `js/week-plan.js`.
 
+### Rettelser i opskriftsformularen
+
+- **Slet opskrift** står nederst, når en gemt opskrift rettes. Den spørger først ("Det kan ikke fortrydes. Står retten på en ugeplan, bliver de dage tomme.") og går til opskrifterne bagefter, også hvis den allerede var slettet (404).
+- **Skift** på en koblet ingrediens i "Sådan læser vi den" åbner vare-arket: vælg en anden vare, eller **Ikke en vare i kataloget** (linjen bliver ukendt). Er linjen fundet via et alias ("fløde" for Piskefløde), kan aliasset rettes med det samme med kontakten **Ret også »fløde« i kataloget** (slået til): det flyttes til den nye vare (det gamle slettes først) eller fjernes. Slået fra, eller når linjen er fundet på varens eget navn, gælder det kun denne opskrift.
+- **Gemte varekoblinger vinder ved genåbning**, som trinkoblingerne: en skiftet vare og en fjernet kobling holder efter gem. Findes navnet i kataloget, viser en ukendt linje **Kobl til …**, så den kan kobles igen med ét tryk. Det gælder også en linje, der var ukendt, da opskriften blev gemt, og hvor varen er oprettet siden.
+- `POST /api/recipes/parse` sender nu `matchedAliasId` og `matchedAlias` pr. ingrediens (null ved varens eget navn eller en ukendt vare).
+
 ## Fra trin 9
 
 Indkøbslisten gemmes og findes i API'et (`ShoppingListService`). Den kan også prøves med `http/requests.http`.

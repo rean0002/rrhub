@@ -5,7 +5,9 @@
  * Flow: navn (titelreglen "| 4 personer" udfylder portioner), portioner, kilde og tre tekstfelter →
  * "Vis tolkning" (eller når et tekstfelt mister fokus) kalder POST /api/recipes/parse → forhåndsvisningen viser
  * grupper, mængder, varer, ukendte varer og trinenes ingredienser. Ukendte varer kan kobles til en vare
- * ("Vælg vare" gemmer navnet som alias) eller oprettes som ny vare. Ingredienserne på et trin kan rettes: × fjerner
+ * ("Vælg vare" gemmer navnet som alias) eller oprettes som ny vare. En koblet vare kan skiftes eller fjernes med
+ * "Skift": er den fundet via et alias, kan aliasset flyttes eller fjernes med det samme (ellers gælder det kun denne
+ * opskrift). Koblingerne rettet her og de gemte koblinger vinder over parserens (state.links, se applyLinks). Ingredienserne på et trin kan rettes: × fjerner
  * en, og "+ Tilføj" åbner en vælger under trinnet (en ingrediens fra et andet trin flyttes). Rettelserne huskes ved
  * en ny tolkning og ved redigering af en gemt opskrift, så længe linjen og trinnets tekst er de samme
  * (state.stepOverrides, se recipe-text.js). "Gem opskrift" sender præcis det, der vises,
@@ -21,6 +23,8 @@
  * de har indhold), og tolkningen kører som altid. Uden navn får navnefeltet fokus og en kort besked. De linjer, der
  * er sprunget over som intro, kan foldes ud, så man kan se, at intet vigtigt er tabt.
  *
+ * "Slet opskrift" står nederst på en gemt opskrift og går til listen bagefter.
+ *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
  */
 import { formatAmount } from "./amount.js";
@@ -30,6 +34,7 @@ import {
     MIN_SERVINGS, MAX_SERVINGS, splitTitle, sameName, recipeToFields, applyLinks, previewGroups, whyText,
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
     applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys,
+    savedLinks, linkTo, linkAlias, suggestedItem,
     fieldsHaveText, splitToFields, splitResultText, skippedSummary,
 } from "./recipe-text.js";
 
@@ -43,13 +48,16 @@ const state = {
     parsed: null,        // {ingredients, steps, notes} fra parse, med koblinger fra denne formular
     parsedKey: null,     // tekstfelterne, som de var ved seneste tolkning
     parsing: null,       // {key, promise} mens der tolkes
-    links: new Map(),    // navn (små bogstaver) -> {itemId, itemName, isStaple}
+    links: new Map(),    // navn (små bogstaver) -> kobling rettet her eller gemt (recipe-text.js: applyLinks)
     stepOverrides: new Map(), // trinkoblinger rettet i hånden (recipe-text.js: applyStepOverrides)
     savedRecipe: null,   // den gemte opskrift, indtil den første tolkning har sammenlignet koblingerne
     openPicker: null,    // index på trinnet, hvis "+ Tilføj"-vælger er åben
     rowErrors: { ingredients: {}, steps: {} },
     departments: null,
-    target: null,        // den ukendte ingrediens i et ark
+    target: null,        // ingrediensen i et ark
+    pick: null,          // "Vælg vare"/"Skift vare": {current, alias} (se openPick)
+    savedName: null,     // navnet på den gemte opskrift (til "Slet opskrift")
+    deleting: false,
     dirty: false,
     pasteDirty: false,   // tekst i "Indsæt hele teksten", der ikke er delt op endnu
     splitting: false,    // POST /api/recipes/split kører, og felterne er låst
@@ -266,6 +274,8 @@ function becomeEdit(recipe) {
     document.title = `Rediger ${recipe.name} – RRhub`;
     $("cancel").href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
     $("form-page").classList.add(toneClass(recipe.id));
+    state.savedName = recipe.name;
+    $("delete-zone").hidden = false;
 }
 
 // ---------- Fejl ved felterne ----------
@@ -517,26 +527,52 @@ function ingredientRow({ ingredient, index }) {
     const name = el("span", hasName ? "nm" : "nm missing", hasName ? ingredient.name : ingredient.rawText);
     const why = whyText(ingredient);
     if (why) name.append(el("span", "why", why));
+    const suggestion = hasName ? suggestedItem(ingredient) : null;
     if (!hasName) {
         name.append(el("span", "why warn", "Mangler et navn. Skriv fx »1 cup mel« i stedet for »1 cup«."));
+    } else if (suggestion) {
+        name.append(el("span", "why warn", "Ikke koblet til en vare i denne opskrift. Den kommer på listen som fri tekst."));
     } else if (ingredient.itemId == null) {
         name.append(el("span", "why warn", "Ukendt vare. Den kommer på listen som fri tekst, indtil du kobler den."));
     }
     main.append(name);
     li.append(main);
 
-    if (hasName && ingredient.itemId == null) {
+    if (hasName && ingredient.itemId != null) {
+        // En koblet linje kan kobles til en anden vare eller fjernes fra kataloget (kun i denne opskrift, eller med aliasset)
+        main.classList.add("has-act");
+        const change = el("button", "text-btn relink", "Skift");
+        change.type = "button";
+        change.dataset.relink = String(index);
+        change.setAttribute("aria-label", `Skift vare for ${ingredient.name}, nu ${ingredient.itemName ?? "koblet"}`);
+        change.addEventListener("click", () => openPick(ingredient, change));
+        main.append(change);
+    } else if (hasName) {
         const acts = el("div", "acts");
+        if (suggestion) {
+            const back = el("button", "btn-sec", `Kobl til ${suggestion.itemName}`);
+            back.type = "button";
+            back.dataset.unknown = String(index);
+            back.addEventListener("click", () => linkIngredient(ingredient.name, {
+                itemId: suggestion.itemId, itemName: suggestion.itemName, isStaple: suggestion.isStaple,
+                aliasId: suggestion.matchedAliasId, alias: suggestion.matchedAlias,
+            }, `»${ingredient.name}« er koblet til ${suggestion.itemName} igen.`));
+            acts.append(back);
+        }
         const pick = el("button", "btn-sec", "Vælg vare");
         pick.type = "button";
-        pick.dataset.unknown = String(index);
+        if (!suggestion) pick.dataset.unknown = String(index);
         pick.setAttribute("aria-label", `Vælg vare til ${ingredient.name}`);
         pick.addEventListener("click", () => openPick(ingredient, pick));
-        const create = el("button", "btn-sec", "Opret vare");
-        create.type = "button";
-        create.setAttribute("aria-label", `Opret ${ingredient.name} som vare`);
-        create.addEventListener("click", () => openCreate(ingredient, create));
-        acts.append(pick, create);
+        acts.append(pick);
+        if (!suggestion) {
+            // Med et forslag findes navnet allerede i kataloget, så en ny vare med samme navn ville blive afvist
+            const create = el("button", "btn-sec", "Opret vare");
+            create.type = "button";
+            create.setAttribute("aria-label", `Opret ${ingredient.name} som vare`);
+            create.addEventListener("click", () => openCreate(ingredient, create));
+            acts.append(create);
+        }
         li.append(acts);
     }
     const errors = state.rowErrors.ingredients[index];
@@ -696,13 +732,23 @@ function moveIngredient(index, to, from) {
     (next ?? $(`pv-add-${step}`))?.focus();
 }
 
-/** Efter en kobling: fokus på den næste ukendte vare, ellers på forhåndsvisningen. */
-function linkIngredient(name, item, message) {
-    state.links.set(name.trim().toLocaleLowerCase("da"), {
-        itemId: item.id, itemName: item.name, isStaple: !!item.isStaple,
-    });
-    state.parsed.ingredients = applyLinks(state.parsed.ingredients, state.links);
+/**
+ * Sætter en kobling for navnet (`link` fra linkTo, eller {itemId: null} for "Ikke en vare i kataloget") og viser
+ * den. Er kataloget ændret (et alias fjernet eller flyttet), tolkes teksten igen, så andre linjer følger med.
+ * Bagefter: fokus på den næste ukendte vare, ellers på forhåndsvisningen.
+ */
+async function linkIngredient(name, link, message, { catalogChanged = false } = {}) {
+    state.links.set(name.trim().toLocaleLowerCase("da"), link);
     state.dirty = true;
+    if (catalogChanged) {
+        state.parsedKey = null; // samme tekst, men et nyt katalog
+        try {
+            await ensureParsed();
+        } catch (err) {
+            if (!(err instanceof ShownError)) throw err;
+        }
+    }
+    state.parsed.ingredients = applyLinks(state.parsed.ingredients, state.links);
     renderPreview();
     const pvState = $("pv-state");
     pvState.classList.remove("error");
@@ -723,10 +769,49 @@ function closeSheets() {
     }
 }
 
+/**
+ * "Vælg vare" på en ukendt linje eller "Skift" på en koblet linje. Er navnet et alias i kataloget (linjen er fundet
+ * via aliasset, eller kunne være det før koblingen blev fjernet), kan aliasset flyttes eller fjernes med det samme,
+ * ellers ville næste tolkning koble som før. Uden alias gælder et skift kun denne opskrift.
+ */
 function openPick(ingredient, button) {
+    if (state.saving || state.deleting) return;
+    const relink = ingredient.itemId != null;
+    const suggestion = suggestedItem(ingredient);
+    let alias = linkAlias(ingredient);
+    if (!alias && suggestion?.matchedAliasId != null) {
+        alias = { id: suggestion.matchedAliasId, alias: suggestion.matchedAlias ?? ingredient.name, itemId: suggestion.itemId };
+    }
+    const aliasItemName = alias ? (relink ? ingredient.itemName : suggestion.itemName) : null;
     state.target = ingredient;
+    state.pick = {
+        current: relink ? { itemId: ingredient.itemId, itemName: ingredient.itemName } : null,
+        local: relink || suggestion != null, // navnet findes i kataloget: et nyt alias ville blive afvist
+        alias: alias ? { ...alias, itemName: aliasItemName } : null,
+    };
     returnFocus = button;
-    $("pick-hint").textContent = `Vælg den vare, »${ingredient.name}« skal kobles til. Navnet gemmes, så den kobles af sig selv næste gang.`;
+    $("pick-title").textContent = relink ? "Skift vare" : "Vælg vare";
+    let hint;
+    if (relink) {
+        hint = `»${ingredient.name}« er koblet til ${ingredient.itemName}. Vælg en anden vare, eller at den ikke er en vare i kataloget.`;
+        if (!alias) hint += " Det gælder kun denne opskrift.";
+    } else if (suggestion) {
+        hint = `Vælg den vare, »${ingredient.name}« skal kobles til i denne opskrift.`;
+    } else {
+        hint = `Vælg den vare, »${ingredient.name}« skal kobles til. Navnet gemmes, så den kobles af sig selv næste gang.`;
+    }
+    $("pick-hint").textContent = hint;
+    $("pick-alias-row").hidden = !alias;
+    if (alias) {
+        $("pick-alias-label").textContent = `Ret også »${alias.alias}« i kataloget`;
+        $("pick-alias-hint").textContent = `»${alias.alias}« er gemt som et andet navn for ${aliasItemName}, så den `
+            + "kobles af sig selv. Slået til flyttes navnet til den vare, du vælger"
+            + (relink ? ", eller fjernes, hvis den ikke er en vare i kataloget." : ".")
+            + " Slået fra gælder det kun denne opskrift.";
+        $("pick-alias").checked = true;
+    }
+    $("pick-unlink").hidden = !relink;
+    $("pick-create").hidden = state.pick.local;
     $("pick-error").hidden = true;
     $("pick-search").value = ingredient.name;
     $("pick-list").replaceChildren();
@@ -771,6 +856,10 @@ async function searchItems() {
         const name = el("span", "nm", item.name);
         if (item.isStaple) name.append(el("span", "badge", "basisvare"));
         text.append(name);
+        if (state.pick?.current?.itemId === item.id) {
+            text.append(el("span", "sub", "Koblet nu"));
+            button.setAttribute("aria-current", "true");
+        }
         button.append(text);
         button.addEventListener("click", () => pickItem(item, button));
         li.append(button);
@@ -778,37 +867,136 @@ async function searchItems() {
     }));
 }
 
+/** Fejl i arket "Vælg vare". */
+function pickError(message) {
+    const error = $("pick-error");
+    error.textContent = message;
+    error.hidden = false;
+}
+
+/** Låser arkets knapper, mens kataloget ændres. Returnerer en funktion, der låser op. */
+function lockPick() {
+    const buttons = [...document.querySelectorAll("#pick-list button, #pick-unlink, #pick-create")];
+    buttons.forEach((b) => { b.disabled = true; });
+    $("pick-alias").disabled = true;
+    return () => {
+        buttons.forEach((b) => { b.disabled = false; });
+        $("pick-alias").disabled = false;
+    };
+}
+
+/** POST /api/items/{id}/aliases. Giver aliasset ({id, alias}) eller kaster en Error med serverens besked. */
+async function addAlias(itemId, alias) {
+    const response = await api(`/api/items/${itemId}/aliases`, { method: "POST", body: { alias } });
+    if (response.ok) return response.json();
+    // 409: navnet bruges allerede (som vare eller alias). Serverens besked siger hvor.
+    const body = await errorBody(response);
+    throw new Error(response.status === 404 ? "Varen findes ikke længere." : (body.fields?.alias ?? body.message));
+}
+
+/** DELETE /api/items/{id}/aliases/{aliasId}. 404 tæller som slettet (en anden har fjernet det imens). */
+async function removeAlias(alias) {
+    const response = await api(`/api/items/${alias.itemId}/aliases/${alias.id}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 404) throw new Error((await errorBody(response)).message);
+}
+
+/**
+ * Flytter aliasset til `item`: det gamle slettes først (et navn må kun pege på én vare), og fejler det nye,
+ * prøves det gamle sat på igen. Giver det nye alias, eller null når varen selv hedder sådan.
+ */
+async function moveAlias(alias, item) {
+    await removeAlias(alias);
+    if (sameName(item.name, alias.alias)) return null;
+    try {
+        return await addAlias(item.id, alias.alias);
+    } catch (err) {
+        if (err instanceof PageError) throw err;
+        let restored = false;
+        try {
+            await addAlias(alias.itemId, alias.alias);
+            restored = true;
+        } catch (restoreErr) {
+            if (restoreErr instanceof PageError) throw restoreErr;
+        }
+        throw new Error(restored ? err.message
+            : `${err.message} »${alias.alias}« er heller ikke længere gemt på ${alias.itemName}.`);
+    }
+}
+
 async function pickItem(item, button) {
     const ingredient = state.target;
-    if (!ingredient || button.disabled) return;
-    const error = $("pick-error");
-    error.hidden = true;
-    const buttons = [...document.querySelectorAll("#pick-list button")];
-    buttons.forEach((b) => { b.disabled = true; });
+    const pick = state.pick;
+    if (!ingredient || !pick || button.disabled) return;
+    $("pick-error").hidden = true;
+    if (pick.current?.itemId === item.id) {
+        closeSheets();
+        return;
+    }
+    const alias = pick.alias;
+    const fixCatalog = alias != null && $("pick-alias").checked;
+    const unlock = lockPick();
     try {
-        if (!sameName(item.name, ingredient.name)) {
-            const response = await api(`/api/items/${item.id}/aliases`, { method: "POST", body: { alias: ingredient.name } });
-            if (!response.ok) {
-                // 409: navnet bruges allerede (som vare eller alias). Serverens besked siger hvor.
-                const body = await errorBody(response);
-                error.textContent = response.status === 404 ? "Varen findes ikke længere." : (body.fields.alias ?? body.message);
-                error.hidden = false;
-                if (response.status === 404) searchItems();
-                return;
-            }
+        let link;
+        let message;
+        let catalogChanged = false;
+        if (alias && alias.itemId === item.id) {
+            // Tilbage til den vare, aliasset peger på: kataloget er allerede rigtigt
+            link = linkTo(item, alias);
+            message = `»${ingredient.name}« er koblet til ${item.name}.`;
+        } else if (fixCatalog) {
+            const moved = await moveAlias(alias, item);
+            link = linkTo(item, moved);
+            catalogChanged = true;
+            message = `»${ingredient.name}« er koblet til ${item.name}, og »${alias.alias}« kobles nu til ${item.name} i nye opskrifter.`;
+        } else if (pick.local) {
+            link = linkTo(item);
+            message = `»${ingredient.name}« er koblet til ${item.name} i denne opskrift.`;
+        } else {
+            const created = sameName(item.name, ingredient.name) ? null : await addAlias(item.id, ingredient.name);
+            link = linkTo(item, created);
+            message = `»${ingredient.name}« er koblet til ${item.name}.`;
         }
         returnFocus = null;
         closeSheets();
-        linkIngredient(ingredient.name, item, `»${ingredient.name}« er koblet til ${item.name}.`);
+        await linkIngredient(ingredient.name, link, message, { catalogChanged });
     } catch (err) {
         if (err instanceof PageError) {
             closeSheets();
             return;
         }
-        error.textContent = err.message;
-        error.hidden = false;
+        pickError(err.message);
+        if (err.message === "Varen findes ikke længere.") searchItems();
     } finally {
-        buttons.forEach((b) => { b.disabled = false; });
+        unlock();
+    }
+}
+
+/** "Ikke en vare i kataloget": linjen bliver ukendt i denne opskrift, og aliasset fjernes, hvis det er valgt. */
+async function unlinkTarget() {
+    const ingredient = state.target;
+    const pick = state.pick;
+    const button = $("pick-unlink");
+    if (!ingredient || !pick?.current || button.disabled) return;
+    $("pick-error").hidden = true;
+    const alias = pick.alias;
+    const fixCatalog = alias != null && $("pick-alias").checked;
+    const unlock = lockPick();
+    try {
+        if (fixCatalog) await removeAlias(alias);
+        returnFocus = null;
+        closeSheets();
+        const message = fixCatalog
+            ? `»${ingredient.name}« er ikke længere koblet til ${pick.current.itemName}, og »${alias.alias}« er fjernet fra varen.`
+            : `»${ingredient.name}« er ikke længere koblet til ${pick.current.itemName} i denne opskrift.`;
+        await linkIngredient(ingredient.name, { itemId: null }, message, { catalogChanged: fixCatalog });
+    } catch (err) {
+        if (err instanceof PageError) {
+            closeSheets();
+            return;
+        }
+        pickError(err.message);
+    } finally {
+        unlock();
     }
 }
 
@@ -935,13 +1123,16 @@ async function createItem(event) {
         }
         const item = await response.json();
         let message = `${item.name} er oprettet og koblet til »${ingredient.name}«.`;
+        let createdAlias = null;
         if (!sameName(item.name, ingredient.name)) {
             // Så "citrongræs" også kobles af sig selv næste gang, selv om varen hedder noget andet
             // Varen findes nu, så den kobles, også hvis aliasset fejler (serverfejl eller netværk)
             let problem = null;
             try {
                 const alias = await api(`/api/items/${item.id}/aliases`, { method: "POST", body: { alias: ingredient.name } });
-                if (!alias.ok) {
+                if (alias.ok) {
+                    createdAlias = await alias.json();
+                } else {
                     const error = await errorBody(alias);
                     problem = error.fields.alias ?? error.message;
                 }
@@ -956,7 +1147,7 @@ async function createItem(event) {
         }
         returnFocus = null;
         closeSheets();
-        linkIngredient(ingredient.name, item, message);
+        await linkIngredient(ingredient.name, linkTo(item, createdAlias), message);
     } catch (err) {
         if (err instanceof PageError) {
             closeSheets();
@@ -1118,7 +1309,7 @@ function setSaving(saving) {
 }
 
 async function save() {
-    if (state.saving) return; // Ét tryk ad gangen, ellers kan et dobbelttryk oprette to ens opskrifter
+    if (state.saving || state.deleting) return; // Ét tryk ad gangen, ellers kan et dobbelttryk oprette to ens opskrifter
     if (state.image.busy) {
         showFormError("Vent, til billedet er gemt.");
         return;
@@ -1203,6 +1394,57 @@ async function save() {
     }
 }
 
+// ---------- Slet ----------
+
+function deleteError(message) {
+    const box = $("delete-error");
+    box.textContent = message ?? "";
+    box.hidden = !message;
+}
+
+/**
+ * "Slet opskrift" (kun på en gemt opskrift): DELETE /api/recipes/{id} efter en bekræftelse og derefter til listen.
+ * Dage i ugeplanen med retten bliver tomme (plan_meal.recipe_id SET NULL). API'et siger ikke, om retten står på en
+ * plan, så bekræftelsen nævner det altid. 404 betyder, at den allerede er slettet: så går vi også til listen.
+ */
+async function deleteRecipe() {
+    const button = $("delete-recipe");
+    if (state.recipeId == null || state.deleting || state.saving || button.disabled) return;
+    if (state.image.busy) {
+        deleteError("Vent, til billedet er gemt.");
+        return;
+    }
+    deleteError("");
+    const name = state.savedName || "opskriften";
+    if (!confirm(`Slet »${name}«? Det kan ikke fortrydes. Står retten på en ugeplan, bliver de dage tomme.`)) return;
+    state.deleting = true;
+    button.disabled = true;
+    button.textContent = "Sletter …";
+    $("save").disabled = true;
+    let response;
+    try {
+        response = await api(`/api/recipes/${encodeURIComponent(state.recipeId)}`, { method: "DELETE" });
+    } catch (err) {
+        if (!(err instanceof PageError)) deleteError(err.message);
+        resetDelete();
+        return;
+    }
+    if (response.ok || response.status === 404) {
+        location.href = "/opskrifter.html"; // beforeunload spørger ikke, mens state.deleting er sat
+        return;
+    }
+    deleteError((await errorBody(response)).message || GENERIC_ERROR);
+    resetDelete();
+}
+
+function resetDelete() {
+    state.deleting = false;
+    const button = $("delete-recipe");
+    button.disabled = false;
+    button.textContent = "Slet opskrift";
+    $("save").disabled = state.saving || state.splitting;
+}
+
 // ---------- Start ----------
 
 function fill(fields) {
@@ -1275,7 +1517,9 @@ function bindEvents() {
         const button = returnFocus;
         if (ingredient) openCreate(ingredient, button);
     });
+    $("pick-unlink").addEventListener("click", unlinkTarget);
     $("create-form").addEventListener("submit", createItem);
+    $("delete-recipe").addEventListener("click", deleteRecipe);
     for (const button of document.querySelectorAll("[data-close]")) {
         button.addEventListener("click", closeSheets);
     }
@@ -1289,6 +1533,7 @@ function bindEvents() {
     window.addEventListener("beforeunload", (event) => {
         // Ugemt tekst, et billede, der ikke er sendt endnu, eller et billede, der gemmes lige nu
         // (også mens "Gem opskrift" sender billedet efter POST)
+        if (state.deleting) return; // opskriften er slettet (eller ved at blive det): intet at gemme
         if ((state.dirty && !state.saving) || state.pasteDirty || state.image.pending || state.image.busy) {
             event.preventDefault();
             event.returnValue = ""; // ældre browsere viser kun dialogen med returnValue
@@ -1314,18 +1559,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         state.recipeId = recipe.id;
         state.savedRecipe = recipe;
-        // Gemte koblinger holder, også hvis en vare blev koblet uden at navnet blev gemt som alias
-        for (const i of recipe.ingredients ?? []) {
-            if (i.itemId != null && i.name) {
-                state.links.set(i.name.trim().toLocaleLowerCase("da"),
-                    { itemId: i.itemId, itemName: i.itemName, isStaple: i.isStaple });
-            }
-        }
+        state.savedName = recipe.name;
+        // Gemte koblinger vinder over parserens: en vare koblet uden alias, en skiftet vare og en fjernet kobling
+        state.links = savedLinks(recipe);
         fill(recipeToFields(recipe));
         $("form-h").textContent = "Rediger opskrift";
         document.title = `Rediger ${recipe.name} – RRhub`;
         $("cancel").href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
         $("form-page").classList.add(toneClass(recipe.id));
+        $("delete-zone").hidden = false;
     }
 
     renderServings();

@@ -43,7 +43,7 @@ class IngredientParseServiceTest {
         Household household = new Household("Testhusstand");
         Department department = new Department(household, "Kolonial", (short) 5);
         Item soy = item(household, department, 10, "Sojasauce", false);
-        soy.addAlias("soya");
+        ReflectionTestUtils.setField(soy.addAlias("soya"), "id", 90);
         Item water = item(household, department, 11, "Vand", true);
         when(current.householdId()).thenReturn(HOUSEHOLD);
         when(items.findAllWithAliases(HOUSEHOLD)).thenReturn(List.of(soy, water));
@@ -53,6 +53,9 @@ class IngredientParseServiceTest {
         assertEquals(3, result.size());
         assertEquals(10, result.get(0).itemId());
         assertEquals("Sojasauce", result.get(0).itemName());
+        assertEquals(90, result.get(0).matchedAliasId()); // fundet via aliasset
+        assertEquals("soya", result.get(0).matchedAlias());
+        assertNull(result.get(1).matchedAliasId()); // varens eget navn
         assertEquals(11, result.get(1).itemId());
         assertTrue(result.get(1).isStaple());
         assertEquals("til at dække", result.get(1).note());

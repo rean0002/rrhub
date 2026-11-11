@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Matchning mod kataloget i hukommelsen. Alle varer er opdigtede. */
@@ -38,6 +39,20 @@ class CatalogItemMatcherTest {
         ItemMatcher.ItemMatch m = match("Soya").orElseThrow();
         assertEquals(4, m.itemId());
         assertEquals("Sojasauce", m.itemName());
+    }
+
+    @Test
+    void aliasMatchFortællerHvilketAlias() {
+        CatalogItemMatcher withIds = new CatalogItemMatcher(List.of(
+                new CatalogItemMatcher.Entry("Sojasauce", 4, "Sojasauce", false),
+                new CatalogItemMatcher.Entry(" Soya ", 4, "Sojasauce", false, 40)));
+        ItemMatcher.ItemMatch byAlias = withIds.longestPrefixMatch(List.of("SOYA", "lys")).orElseThrow();
+        assertEquals(40, byAlias.aliasId());
+        assertEquals("Soya", byAlias.alias());
+
+        ItemMatcher.ItemMatch byName = withIds.longestPrefixMatch(List.of("sojasauce")).orElseThrow();
+        assertNull(byName.aliasId());
+        assertNull(byName.alias());
     }
 
     @Test

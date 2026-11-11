@@ -156,7 +156,7 @@ class RecipeControllerTest {
     @Test
     void parseSenderNavnetTilbageOgServingsNull() throws Exception {
         LinkedIngredient vand = new LinkedIngredient("Vand til at dække", null, "Gryde", null, null, null, null,
-                "Vand", "til at dække", null, 1, "Vand", true, 0);
+                "Vand", "til at dække", null, 1, "Vand", true, 0, 30, "vand");
         LinkedIngredient cup = new LinkedIngredient("1 cup mel", null, null, null, new BigDecimal("237"), Unit.ML,
                 null, "mel", null, "1 cup", null, null, false, null);
         when(service.parse("ingredienser", "trin")).thenReturn(new RecipeParseResult(List.of(vand, cup),
@@ -172,6 +172,9 @@ class RecipeControllerTest {
                 .andExpect(jsonPath("$.ingredients[0].group").value("Gryde"))
                 .andExpect(jsonPath("$.ingredients[0].stepIndex").value(0))
                 .andExpect(jsonPath("$.ingredients[0].splitFrom").value((Object) null))
+                .andExpect(jsonPath("$.ingredients[0].matchedAliasId").value(30))
+                .andExpect(jsonPath("$.ingredients[0].matchedAlias").value("vand"))
+                .andExpect(jsonPath("$.ingredients[1].matchedAliasId").value((Object) null))
                 .andExpect(jsonPath("$.ingredients[1].convertedFrom").value("1 cup"))
                 .andExpect(jsonPath("$.ingredients[1].amount").value(237))
                 .andExpect(jsonPath("$.ingredients[1].stepIndex").value((Object) null))

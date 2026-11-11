@@ -74,7 +74,7 @@ public class IngredientParseService {
         for (Item item : catalog) {
             for (ItemAlias alias : item.getAliases()) {
                 entries.add(new CatalogItemMatcher.Entry(alias.getAlias(), item.getId(), item.getName(),
-                        item.isStaple()));
+                        item.isStaple(), alias.getId()));
             }
         }
         return new CatalogItemMatcher(entries);

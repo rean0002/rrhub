@@ -171,6 +171,15 @@
             </div>
         </section>
     </div>
+
+    <!-- Kun på en gemt opskrift, langt fra "Gem opskrift". Bekræftes først (opskrift-formular.js: deleteRecipe). -->
+    <div class="delete-zone" id="delete-zone" hidden>
+        <button type="button" class="text-btn danger" id="delete-recipe">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5"/></svg>
+            Slet opskrift
+        </button>
+        <p class="err-msg" id="delete-error" role="alert" hidden></p>
+    </div>
 </main>
 
 <footer class="dock" id="dock" hidden>
@@ -193,7 +202,8 @@
     </div>
 </footer>
 
-<!-- Ark: vælg en vare i kataloget til en ukendt ingrediens (gemmer navnet som alias) -->
+<!-- Ark: vælg en vare i kataloget til en ukendt ingrediens (gemmer navnet som alias), eller skift/fjern varen på en
+     koblet linje ("Skift"). Kontakten vises, når navnet er et alias i kataloget, så det kan flyttes eller fjernes. -->
 <dialog id="pick-sheet" class="sheet" aria-labelledby="pick-title">
     <div class="sheet-head">
         <h2 id="pick-title">Vælg vare</h2>
@@ -203,6 +213,14 @@
     </div>
     <div class="sheet-body">
         <p class="hint" id="pick-hint"></p>
+        <div class="switch-row pick-alias-row" id="pick-alias-row" hidden>
+            <label for="pick-alias"><span id="pick-alias-label"></span>
+                <span class="hint" id="pick-alias-hint"></span>
+            </label>
+            <span class="switch-wrap">
+                <input type="checkbox" class="switch" id="pick-alias" role="switch" aria-describedby="pick-alias-hint" checked>
+            </span>
+        </div>
         <div class="search">
             <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
             <label for="pick-search" class="sr-only">Søg i varer</label>
@@ -212,6 +230,7 @@
         <p class="state" id="pick-state" role="status" aria-live="polite"></p>
         <ul class="rows" id="pick-list" aria-label="Varer"></ul>
         <button type="button" class="btn-sec wide" id="pick-create">Opret som ny vare i stedet</button>
+        <button type="button" class="btn-sec wide" id="pick-unlink" hidden>Ikke en vare i kataloget</button>
     </div>
 </dialog>
 

@@ -759,4 +759,20 @@ class IngredientParserTest {
             assertNull(seed.parse("1 stort æble").get(0).itemId());
         }
     }
+
+    @Test
+    void aliasMatchFølgerMedOgOverleverTillægsordOgNote() {
+        IngredientParser withAliases = new IngredientParser(new CatalogItemMatcher(List.of(
+                new CatalogItemMatcher.Entry("Løg", 1, "Løg", false),
+                new CatalogItemMatcher.Entry("Piskefløde", 2, "Piskefløde", false),
+                new CatalogItemMatcher.Entry("fløde", 2, "Piskefløde", false, 20))));
+        List<ParsedIngredient> result = withAliases.parse("2 dl frisk fløde + lidt ekstra\n1 stort løg\n1 dl piskefløde");
+
+        assertEquals(20, result.get(0).matchedAliasId());
+        assertEquals("fløde", result.get(0).matchedAlias());
+        assertEquals("lidt ekstra", result.get(0).note()); // withExtraNote beholder aliasset
+        assertNull(result.get(1).matchedAliasId());
+        assertNull(result.get(2).matchedAliasId());
+        assertEquals(2, result.get(2).itemId());
+    }
 }

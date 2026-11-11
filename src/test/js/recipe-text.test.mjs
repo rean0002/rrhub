@@ -6,6 +6,7 @@ import {
     countSummary, mergeNotes, buildRecipeRequest, namelessIndexes, validSourceUrl, mapFieldErrors,
     unlinkItems, itemErrorIndexes, ingredientKeys, stepKeys, applyStepOverrides, setStepLink, overridesFromSaved,
     stepPickerOptions, fieldsHaveText, splitToFields, splitResultText, skippedSummary,
+    savedLinks, linkTo, linkAlias, suggestedItem,
 } from "../../main/resources/static/js/recipe-text.js";
 
 const ing = (name, extra = {}) => ({
@@ -83,15 +84,78 @@ test("en tom opskrift giver tomme felter", () => {
 
 // ---------- Forhåndsvisningen ----------
 
-test("koblinger fra formularen sættes kun på ukendte varer med samme navn", () => {
+test("koblinger fra formularen gælder alle linjer med samme navn og vinder over parseren", () => {
     const links = new Map([["citrongræs", { itemId: 9, itemName: "Citrongræs", isStaple: false }]]);
-    const known = ing("Citrongræs", { itemId: 3, itemName: "Andet" });
-    const result = applyLinks([ing("citrongræs"), ing("CITRONGRÆS "), ing("lime"), known], links);
+    const parsedOther = ing("Citrongræs", { itemId: 3, itemName: "Andet", matchedAliasId: 30, matchedAlias: "citrongræs" });
+    const result = applyLinks([ing("citrongræs"), ing("CITRONGRÆS "), ing("lime"), parsedOther], links);
     assert.equal(result[0].itemId, 9);
     assert.equal(result[0].itemName, "Citrongræs");
     assert.equal(result[1].itemId, 9);
     assert.equal(result[2].itemId, null);
-    assert.equal(result[3], known);
+    assert.equal(result[3].itemId, 9);
+    assert.equal(result[3].matchedAliasId, null); // aliasset peger på den anden vare
+    assert.equal(result[3].parserItem.itemId, 3);
+});
+
+test("parseren og koblingen er enige: linjen er uændret og beholder parserens alias", () => {
+    const parsed = ing("fløde", { itemId: 14, itemName: "Piskefløde", matchedAliasId: 20, matchedAlias: "fløde" });
+    const links = new Map([["fløde", { itemId: 14, itemName: "Piskefløde", isStaple: false }]]);
+    assert.equal(applyLinks([parsed], links)[0], parsed);
+});
+
+test("»Ikke en vare i kataloget« gør linjen ukendt og husker parserens vare som forslag", () => {
+    const parsed = ing("fløde", { itemId: 14, itemName: "Piskefløde", matchedAliasId: 20, matchedAlias: "fløde" });
+    const links = new Map([["fløde", { itemId: null }]]);
+    const [line] = applyLinks([parsed], links);
+    assert.equal(line.itemId, null);
+    assert.equal(line.itemName, null);
+    assert.equal(line.matchedAliasId, null);
+    assert.equal(unknownCount([line]), 1);
+    assert.deepEqual(suggestedItem(line), {
+        itemId: 14, itemName: "Piskefløde", isStaple: false, matchedAliasId: 20, matchedAlias: "fløde",
+    });
+    // Igen på samme liste (fx efter et klik): forslaget er der stadig
+    assert.equal(suggestedItem(applyLinks([line], links)[0]).itemId, 14);
+    // En ukendt linje uden parsermatch har intet forslag
+    assert.equal(suggestedItem(applyLinks([ing("fløde")], links)[0]), null);
+});
+
+test("skift vare to gange: forslaget er stadig parserens vare, og tilbage til den giver dens alias", () => {
+    const parsed = ing("fløde", { itemId: 14, itemName: "Piskefløde", matchedAliasId: 20, matchedAlias: "fløde" });
+    const links = new Map([["fløde", linkTo({ id: 15, name: "Madlavningsfløde", isStaple: false })]]);
+    let [line] = applyLinks([parsed], links);
+    assert.equal(line.itemId, 15);
+    assert.equal(linkAlias(line), null); // kun i denne opskrift
+    links.set("fløde", { itemId: null });
+    [line] = applyLinks([line], links);
+    assert.equal(suggestedItem(line).itemId, 14);
+    links.set("fløde", linkTo({ id: 14, name: "Piskefløde", isStaple: false }));
+    [line] = applyLinks([line], links);
+    assert.deepEqual(linkAlias(line), { id: 20, alias: "fløde", itemId: 14 });
+});
+
+test("en kobling med et nyt alias kan flyttes igen, før teksten tolkes igen", () => {
+    const links = new Map([["citrongræs", linkTo({ id: 9, name: "Citrongræs blade", isStaple: true }, { id: 77, alias: "citrongræs" })]]);
+    const [line] = applyLinks([ing("citrongræs")], links);
+    assert.equal(line.isStaple, true);
+    assert.deepEqual(linkAlias(line), { id: 77, alias: "citrongræs", itemId: 9 });
+    assert.equal(linkAlias(ing("smør", { itemId: 2, itemName: "Smør" })), null); // varens eget navn
+});
+
+test("gemte koblinger: koblede linjer og linjer uden vare, så en fjernet kobling holder ved genåbning", () => {
+    const links = savedLinks({
+        ingredients: [
+            { name: "Fløde", itemId: 14, itemName: "Piskefløde", isStaple: false },
+            { name: "smør", itemId: null },
+            { name: "", itemId: null },
+        ],
+    });
+    assert.deepEqual([...links.keys()], ["fløde", "smør"]);
+    assert.equal(links.get("smør").itemId, null);
+    const result = applyLinks([ing("smør", { itemId: 2, itemName: "Smør" }), ing("fløde", { itemId: 16, itemName: "Anden fløde" })], links);
+    assert.equal(result[0].itemId, null);
+    assert.equal(suggestedItem(result[0]).itemName, "Smør");
+    assert.equal(result[1].itemId, 14);
 });
 
 test("forhåndsvisningen grupperer og holder »+«-dele samlet med deres index", () => {
@@ -291,6 +355,9 @@ test("en vare, serveren afviser, fjernes fra linjerne og koblingerne", () => {
     assert.deepEqual([...links.keys()], ["lime"]);
     // En ny tolkning kobler den ikke igen
     assert.equal(applyLinks([ing("citrongræs")], links)[0].itemId, null);
+    // Et forslag om den afviste vare forsvinder også
+    const suggested = { ...ing("citrongræs"), parserItem: { itemId: 9, itemName: "Citrongræs" } };
+    assert.equal(suggestedItem(unlinkItems([suggested, list[0]], new Map(), [1])[0]), null);
 });
 
 // ---------- Trinkoblinger rettet i hånden (trin 6c) ----------

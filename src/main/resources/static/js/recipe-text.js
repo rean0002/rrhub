@@ -80,18 +80,77 @@ export function recipeToFields(recipe) {
 
 // ---------- Forhåndsvisningen ----------
 
+// Koblinger rettet i formularen: Map fra navn (små bogstaver) til
+//   {itemId, itemName, isStaple, aliasId?, alias?}  (koblet til en vare; aliasId, når navnet er gemt som alias)
+//   {itemId: null}                                   ("Ikke en vare i kataloget")
+// En kobling vinder over parserens, så den holder ved en ny tolkning, før serveren kender et nyt alias, og når
+// en gemt opskrift åbnes igen (savedLinks). parserItem husker parserens eget match, så en fjernet kobling kan
+// sættes på igen med ét tryk ("Kobl til …").
+
+const matchOf = (i) => ({
+    itemId: i.itemId, itemName: i.itemName ?? null, isStaple: !!i.isStaple,
+    matchedAliasId: i.matchedAliasId ?? null, matchedAlias: i.matchedAlias ?? null,
+});
+
 /**
- * Sætter varer på ukendte ingredienser, der er koblet i denne formular ("Vælg vare" eller "Opret vare"), så
- * koblingen holder, selv om en ny tolkning sker, før serveren kender det nye navn.
+ * Lægger formularens koblinger oven på parserens. Linjer uden kobling i `links` er uændrede. Kan køres flere
+ * gange på samme liste: parserens match står i parserItem fra første gang.
  *
- * @param links Map fra navn (små bogstaver) til {itemId, itemName, isStaple}
+ * @param links Map fra navn (små bogstaver) til en kobling (se ovenfor)
  */
 export function applyLinks(ingredients, links) {
     return ingredients.map((i) => {
-        if (i.itemId != null) return i;
         const link = links.get(nameKey(i.name));
-        return link ? { ...i, itemId: link.itemId, itemName: link.itemName, isStaple: !!link.isStaple } : i;
+        if (!link || i.itemId === (link.itemId ?? null)) return i; // ingen rettelse, eller parseren er enig
+        const parserItem = i.parserItem !== undefined ? i.parserItem : (i.itemId != null ? matchOf(i) : null);
+        if (link.itemId == null) {
+            return {
+                ...i, itemId: null, itemName: null, isStaple: false, matchedAliasId: null, matchedAlias: null,
+                parserItem,
+            };
+        }
+        const sameAsParser = parserItem?.itemId === link.itemId;
+        return {
+            ...i, itemId: link.itemId, itemName: link.itemName, isStaple: !!link.isStaple,
+            matchedAliasId: sameAsParser ? parserItem.matchedAliasId : (link.aliasId ?? null),
+            matchedAlias: sameAsParser ? parserItem.matchedAlias : (link.alias ?? null),
+            parserItem,
+        };
     });
+}
+
+/**
+ * Koblingerne i en gemt opskrift (GET /api/recipes/{id}), som de var, da den blev gemt: koblede linjer og linjer
+ * uden vare. Gemte koblinger vinder ved genåbning, også over parseren, så en fjernet eller skiftet kobling holder.
+ */
+export function savedLinks(recipe) {
+    const links = new Map();
+    for (const i of recipe.ingredients ?? []) {
+        if (!(i.name ?? "").trim()) continue;
+        links.set(nameKey(i.name), i.itemId != null
+            ? { itemId: i.itemId, itemName: i.itemName ?? null, isStaple: !!i.isStaple }
+            : { itemId: null });
+    }
+    return links;
+}
+
+/** Koblingen til `item` ({id, name, isStaple}), evt. med aliasset ({id, alias}) fra POST /api/items/{id}/aliases. */
+export function linkTo(item, alias = null) {
+    return {
+        itemId: item.id, itemName: item.name, isStaple: !!item.isStaple,
+        aliasId: alias?.id ?? null, alias: alias?.alias ?? null,
+    };
+}
+
+/** Aliasset, en koblet linje er fundet via ({id, alias, itemId}), eller null ved varens eget navn. */
+export function linkAlias(ingredient) {
+    if (ingredient.itemId == null || ingredient.matchedAliasId == null) return null;
+    return { id: ingredient.matchedAliasId, alias: ingredient.matchedAlias ?? ingredient.name, itemId: ingredient.itemId };
+}
+
+/** Parserens vare for en linje, hvis kobling er fjernet i formularen ("Kobl til …"), ellers null. */
+export function suggestedItem(ingredient) {
+    return ingredient.itemId == null && ingredient.parserItem?.itemId != null ? ingredient.parserItem : null;
 }
 
 /**
@@ -104,8 +163,8 @@ export function unlinkItems(ingredients, links, indexes) {
     for (const [key, link] of links) {
         if (itemIds.has(link.itemId)) links.delete(key);
     }
-    return ingredients.map((i) => (itemIds.has(i.itemId)
-        ? { ...i, itemId: null, itemName: null, isStaple: false }
+    return ingredients.map((i) => (itemIds.has(i.itemId) || itemIds.has(i.parserItem?.itemId)
+        ? { ...i, itemId: null, itemName: null, isStaple: false, matchedAliasId: null, matchedAlias: null, parserItem: null }
         : i));
 }
 

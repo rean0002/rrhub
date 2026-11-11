@@ -666,6 +666,13 @@ a.btn-primary { text-decoration: none; }
 .pv .why.warn { color: var(--peach-ink); font-weight: 600; }
 .pv .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); padding-left: calc(5.25rem + var(--s-3)); }
 .pv .acts .btn-sec { min-height: var(--target); }
+/* "Skift" på en koblet linje: en lille tekstknap i rækkens højre side (stadig 44 px høj) */
+.pv .main.has-act { grid-template-columns: 5.25rem 1fr auto; }
+.pv .relink { align-self: center; margin-right: calc(var(--s-2) * -1); color: var(--peach-ink); }
+.pick-alias-row { margin-top: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-2); }
+/* "Slet opskrift" nederst på en gemt opskrift, adskilt fra resten */
+.delete-zone { margin-top: var(--s-7); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.delete-zone .text-btn { margin-left: calc(var(--s-2) * -1); }
 .pv .err-msg, .pv-step .err-msg { margin-top: var(--s-2); }
 .has-error { box-shadow: inset 3px 0 0 var(--error); padding-left: var(--s-3); }
 .has-error:focus { outline: none; }
@@ -677,6 +684,7 @@ a.btn-primary { text-decoration: none; }
 .split .pv-list { margin: var(--s-2) 0 0 6px; padding-left: var(--s-3); border-left: 2px solid var(--line-strong); }
 .split .pv { border-bottom: 0; padding: 4px 0; }
 .split .pv .main { grid-template-columns: calc(5.25rem - 20px) 1fr; }
+.split .pv .main.has-act { grid-template-columns: calc(5.25rem - 20px) 1fr auto; }
 .split .pv .acts { padding-left: calc(5.25rem - 20px + var(--s-3)); }
 
 /* Trin med koblede ingredienser: chips med × og "+ Tilføj", der åbner en vælger under trinnet */

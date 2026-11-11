@@ -19,8 +19,17 @@ import java.util.Optional;
  */
 public final class CatalogItemMatcher implements ItemMatcher {
 
-    /** Et navn eller alias og den vare, det peger på. */
-    public record Entry(String text, int itemId, String itemName, boolean staple) {
+    /**
+     * Et navn eller alias og den vare, det peger på.
+     *
+     * @param aliasId aliassets id, eller null når teksten er varens eget navn
+     */
+    public record Entry(String text, int itemId, String itemName, boolean staple, Integer aliasId) {
+
+        /** Varens eget navn. */
+        public Entry(String text, int itemId, String itemName, boolean staple) {
+            this(text, itemId, itemName, staple, null);
+        }
     }
 
     private final Map<String, Entry> byKey = new HashMap<>();
@@ -45,7 +54,8 @@ public final class CatalogItemMatcher implements ItemMatcher {
         for (int count = Math.min(words.size(), maxWords); count >= 1; count--) {
             Entry entry = byKey.get(normalize(String.join(" ", words.subList(0, count))));
             if (entry != null) {
-                return Optional.of(new ItemMatch(entry.itemId(), entry.itemName(), entry.staple(), count));
+                return Optional.of(new ItemMatch(entry.itemId(), entry.itemName(), entry.staple(), count,
+                        entry.aliasId(), entry.aliasId() == null ? null : entry.text().strip()));
             }
         }
         return Optional.empty();

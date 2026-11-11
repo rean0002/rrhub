@@ -1,0 +1,244 @@
+package dk.rrhub.madplan.service;
+
+import dk.rrhub.madplan.model.CalculatedLine;
+import dk.rrhub.madplan.model.Item;
+import dk.rrhub.madplan.model.PlanMeal;
+import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeIngredient;
+import dk.rrhub.madplan.model.Unit;
+import dk.rrhub.madplan.model.Unit.Dimension;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Beregner ugens indkøbsliste ud fra dagene (trin 8, "Regler for indkøbslisten" 2-3 i docs/plan-v1.md).
+ * Ren beregning uden database: trin 9 henter dagene med retter, ingredienser og varer og fletter resultatet ind i
+ * shopping_list_line.
+ *
+ * <ul>
+ *   <li><b>Dage:</b> kun dage med en ret tæller. Retten skaleres til egne personer plus personerne på de dage, der
+ *       spiser rester af den. Restedage, tomme dage og dage, hvis ret er slettet, giver ingenting.</li>
+ *   <li><b>Mængde pr. linje:</b> {@code amount × personer / servings}. Ved interval er {@code amount} den høje
+ *       værdi.</li>
+ *   <li><b>Sum pr. vare</b> i basisenhed (g, ml, stk) med {@link Unit}s faktorer, rundet til 3 decimaler. Har varen
+ *       en pakkestørrelse i samme dimension, er pakker {@code ceil(sum / pakkestørrelse)}.</li>
+ *   <li><b>PK</b> lægges direkte til pakker. Det, der ikke kan omregnes til varens enhed (ord som "fed", en anden
+ *       dimension eller en ingrediens uden mængde), står i teksten og giver mindst 1 pakke.</li>
+ *   <li><b>Basisvarer</b> (også vand) kommer aldrig på listen.</li>
+ *   <li><b>Ukendte ingredienser</b> (uden vare) bliver fri tekst under Kolonial. Samme navn (uden hensyn til store og
+ *       små bogstaver og mellemrum i enderne) lægges sammen.</li>
+ * </ul>
+ */
+@Service
+public class ShoppingListCalculator {
+
+    private static final List<Dimension> MEASURED = List.of(Dimension.MASS, Dimension.VOLUME, Dimension.COUNT);
+    private static final Map<Dimension, Unit> BASE = Map.of(
+            Dimension.MASS, Unit.G, Dimension.VOLUME, Unit.ML, Dimension.COUNT, Unit.STK);
+
+    /**
+     * @param weekMeals           ugens dage (plan_meal), i vilkårlig rækkefølge
+     * @param unknownDepartmentId afdelingen til ukendte ingredienser (Kolonial)
+     * @return linjerne i den rækkefølge, varerne først optræder (dag for dag, ingrediens for ingrediens)
+     */
+    public List<CalculatedLine> calculate(List<PlanMeal> weekMeals, Integer unknownDepartmentId) {
+        List<PlanMeal> days = new ArrayList<>(weekMeals);
+        days.sort(Comparator.comparingInt(PlanMeal::getDayOfWeek));
+
+        Map<Key, LineSum> lines = new LinkedHashMap<>();
+        for (PlanMeal meal : days) {
+            Recipe recipe = meal.getRecipe();
+            if (recipe == null || meal.isLeftovers()) {
+                continue;
+            }
+            BigDecimal persons = BigDecimal.valueOf(totalPersons(meal, days));
+            BigDecimal servings = BigDecimal.valueOf(recipe.getServings());
+            for (RecipeIngredient ingredient : recipe.getIngredients()) {
+                Item item = ingredient.getItem();
+                if (item != null && item.isStaple()) {
+                    continue;
+                }
+                LineSum line = item != null
+                        ? lines.computeIfAbsent(new Key(item.getId(), null),
+                                k -> new LineSum(item, null, item.getDepartment().getId()))
+                        : lines.computeIfAbsent(new Key(null, unknownKey(ingredient)),
+                                k -> new LineSum(null, unknownName(ingredient), unknownDepartmentId));
+                line.add(ingredient, persons, servings);
+                line.recipeNames.add(recipe.getName());
+            }
+        }
+        return lines.values().stream().map(LineSum::toLine).toList();
+    }
+
+    /** Dagens egne personer plus personerne på de dage, der spiser rester af den. */
+    static int totalPersons(PlanMeal source, List<PlanMeal> weekMeals) {
+        int total = source.getPersons();
+        for (PlanMeal other : weekMeals) {
+            if (other != source && other.isLeftoversFrom(source)) {
+                total += other.getPersons();
+            }
+        }
+        return total;
+    }
+
+    private static String unknownName(RecipeIngredient ingredient) {
+        // Mellemrum inde i navnet samles til ét, så "fiske  sauce" og "fiske sauce" bliver én linje
+        String name = ingredient.getName() == null ? "" : ingredient.getName().strip().replaceAll("\\s+", " ");
+        return name.isEmpty() ? ingredient.getRawText().strip().replaceAll("\\s+", " ") : name;
+    }
+
+    private static String unknownKey(RecipeIngredient ingredient) {
+        return unknownName(ingredient).toLowerCase(Locale.ROOT);
+    }
+
+    static BigDecimal round(BigDecimal value) {
+        return value.setScale(3, RoundingMode.HALF_UP);
+    }
+
+    /** "0,75", "500", "1,5": dansk decimaltegn og ingen overflødige nuller. */
+    static String format(BigDecimal value) {
+        BigDecimal stripped = value.stripTrailingZeros();
+        if (stripped.scale() < 0) {
+            stripped = stripped.setScale(0);
+        }
+        return stripped.toPlainString().replace('.', ',');
+    }
+
+    /** En vare (itemId) eller en ukendt ingrediens (navnet med små bogstaver). */
+    private record Key(Integer itemId, String text) {
+    }
+
+    /** En mængde med et ord, der ikke kan omregnes: "3 fed" eller "2 dåse". Ordet vises, som det først blev skrevet. */
+    private static final class WordPart {
+        private final String word;
+        private BigDecimal sum = BigDecimal.ZERO;
+
+        private WordPart(String word) {
+            this.word = word;
+        }
+    }
+
+    /** Summen for én linje, mens ugens ingredienser lægges sammen. */
+    private static final class LineSum {
+        private final Item item;
+        private final String text;
+        private final Integer departmentId;
+        // Summer i basisenhed pr. dimension (g, ml, stk)
+        private final Map<Dimension, BigDecimal> sums = new EnumMap<>(Dimension.class);
+        // Enheden, summen vises i: den skrevne, hvis alle dele har samme enhed ("2 dl"), ellers basisenheden
+        private final Map<Dimension, Unit> shownUnits = new EnumMap<>(Dimension.class);
+        // PK-mængder pr. pakkeord ("dåse", "bundt"; uden ord "pk")
+        private final Map<String, WordPart> packageParts = new LinkedHashMap<>();
+        // Mængder med et ord som "fed" eller "skiver" uden enhed
+        private final Map<String, WordPart> wordParts = new LinkedHashMap<>();
+        // Mindst én ingrediens uden mængde ("salt", "kogte ris")
+        private boolean withoutAmount;
+        private final Set<String> recipeNames = new LinkedHashSet<>();
+
+        private LineSum(Item item, String text, Integer departmentId) {
+            this.item = item;
+            this.text = text;
+            this.departmentId = departmentId;
+        }
+
+        private void add(RecipeIngredient ingredient, BigDecimal persons, BigDecimal servings) {
+            if (ingredient.getAmount() == null) {
+                withoutAmount = true;
+                return;
+            }
+            BigDecimal scaled = ingredient.getAmount().multiply(persons).divide(servings, MathContext.DECIMAL64);
+            Unit unit = ingredient.getUnit();
+            String word = ingredient.getUnitLabel() == null ? null : ingredient.getUnitLabel().strip();
+            if (word != null && word.isEmpty()) {
+                word = null;
+            }
+            if (unit == Unit.PK) {
+                addWord(packageParts, word == null ? "pk" : word, scaled);
+            } else if (unit == null && word != null) {
+                addWord(wordParts, word, scaled);
+            } else {
+                // En mængde uden enhed og uden ord er et antal (som parseren giver STK)
+                Unit measured = unit == null ? Unit.STK : unit;
+                Dimension dimension = measured.dimension();
+                sums.merge(dimension, scaled.multiply(measured.factor()), BigDecimal::add);
+                shownUnits.merge(dimension, measured, (a, b) -> a == b ? a : BASE.get(dimension));
+            }
+        }
+
+        private static void addWord(Map<String, WordPart> parts, String word, BigDecimal amount) {
+            WordPart part = parts.computeIfAbsent(word.toLowerCase(Locale.ROOT), k -> new WordPart(word));
+            part.sum = part.sum.add(amount);
+        }
+
+        private CalculatedLine toLine() {
+            List<String> texts = new ArrayList<>();
+            BigDecimal neededAmount = null;
+            Unit neededUnit = null;
+            for (Dimension dimension : MEASURED) {
+                BigDecimal sum = sums.get(dimension);
+                if (sum != null) {
+                    Unit base = BASE.get(dimension);
+                    Unit shown = shownUnits.get(dimension);
+                    texts.add(format(round(base.convert(round(sum), shown))) + " " + unitText(shown));
+                    neededAmount = round(sum);
+                    neededUnit = base;
+                }
+            }
+            BigDecimal packageSum = BigDecimal.ZERO;
+            for (WordPart part : packageParts.values()) {
+                texts.add(format(round(part.sum)) + " " + part.word);
+                packageSum = packageSum.add(part.sum);
+            }
+            if (!packageParts.isEmpty()) {
+                neededAmount = round(packageSum);
+                neededUnit = Unit.PK;
+            }
+            for (WordPart part : wordParts.values()) {
+                texts.add(format(round(part.sum)) + " " + part.word);
+            }
+            // Mængden er kun én størrelse, når der er præcis én slags (én dimension eller kun pakker) og intet ord
+            int kinds = sums.size() + (packageParts.isEmpty() ? 0 : 1) + wordParts.size();
+            if (kinds != 1 || !wordParts.isEmpty()) {
+                neededAmount = null;
+                neededUnit = null;
+            }
+            return new CalculatedLine(item == null ? null : item.getId(), text, departmentId, neededAmount,
+                    neededUnit, packages(packageSum), texts.isEmpty() ? null : String.join(" + ", texts),
+                    List.copyOf(recipeNames));
+        }
+
+        /** Null uden pakkestørrelse; ellers pakker fra summen i varens enhed plus PK, og mindst 1 for resten. */
+        private Integer packages(BigDecimal packageSum) {
+            if (item == null || item.getPackageSize() == null) {
+                return null;
+            }
+            Dimension itemDimension = item.getUnit().dimension();
+            int packages = 0;
+            BigDecimal sum = sums.get(itemDimension);
+            if (sum != null) {
+                BigDecimal packageInBase = item.getPackageSize().multiply(item.getUnit().factor());
+                packages += round(sum).divide(packageInBase, 0, RoundingMode.CEILING).intValueExact();
+            }
+            packages += round(packageSum).setScale(0, RoundingMode.CEILING).intValueExact();
+            boolean notConverted = withoutAmount || !wordParts.isEmpty()
+                    || sums.keySet().stream().anyMatch(d -> d != itemDimension);
+            return notConverted ? Math.max(packages, 1) : packages;
+        }
+
+        private static String unitText(Unit unit) {
+            return unit.name().toLowerCase(Locale.ROOT);
+        }
+    }
+}

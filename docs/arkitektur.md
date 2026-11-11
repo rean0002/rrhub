@@ -76,11 +76,11 @@ dk.rrhub
 └── madplan              varer, alternative navne, enheder, opskrifter og deres billeder, ugeplanen
     ├── controller       ItemController, RecipeController, RecipeImageController, WeekPlanController
     ├── service          ItemService, RecipeService, RecipeImageService, RecipeImageStore, JpegSanitizer,
-    │                    WeekPlanService
+    │                    WeekPlanService, ShoppingListCalculator
     ├── repository       ItemRepository, ItemAliasRepository, RecipeRepository, RecipeImageRepository,
     │                    WeekPlanRepository, PlanMealRepository
     ├── model            Item, ItemAlias, Unit, Recipe, RecipeStep, RecipeIngredient, RecipeImage,
-    │                    WeekPlan, PlanMeal, MealType
+    │                    WeekPlan, PlanMeal, MealType, CalculatedLine
     ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse,
     │                    RecipeRequest, RecipeSummary, RecipeDetail, ImageVersionResponse,
     │                    PlanDayRequest, WeekResponse, PlanDayResponse, PlanRecipeResponse, WeekPath m.fl.

@@ -59,7 +59,11 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 7b)
+## Hvad der virker nu (trin 8)
+
+Indkøbslisten kan beregnes ud fra ugeplanen (`ShoppingListCalculator`), men den gemmes og vises først i trin 9-10, så indtil da findes den kun i unit tests. Mængden pr. ingrediens er `amount × personer / portioner` (ved "3-4" den høje værdi), og restedage skalerer kildedagens ret op. Summen pr. vare regnes i g, ml eller stk, rundes til 3 decimaler og giver pakker ud fra pakkestørrelsen. PK tæller direkte som pakker, ord som "3 fed" vises som tekst og giver mindst 1 pakke, og blandede dele vises som "500 g + 2 stk". Basisvarer (også vand) kommer ikke med, ukendte ingredienser bliver fri tekst under Kolonial, og hver linje har de retter, den kommer fra.
+
+## Fra trin 7b
 
 Ugen kan planlægges på telefonen og computeren på http://localhost:8082/ugeplan.html (Ugeplan i bundmenuen og på forsiden).
 

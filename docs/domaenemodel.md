@@ -95,7 +95,7 @@ classDiagram
 | Opskrift, Trin | ✅ Bygget (trin 5-6f): API, liste, visning, formular, trinkoblinger, billede og kogetilstand |
 | Billede | ✅ Bygget (trin 6d-6e) |
 | Ugeplan, Måltid, rester | Bygget (trin 7a og 7b): API med reglerne for rester og standardantal personer, og Tavlen |
-| Indkøbsliste, Indkøbslinje | Planlagt (trin 8-10) |
+| Indkøbsliste, Indkøbslinje | Beregningen bygget (trin 8). Gemning og skærm kommer i trin 9-10 |
 
 ## Forretningsregler
 

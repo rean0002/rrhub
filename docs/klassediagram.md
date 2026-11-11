@@ -649,6 +649,35 @@ Låse: `PUT` med en ret låser først retten med `findForShare` (`FOR SHARE`), d
 
 Svaret (`WeekResponse` med 7 `PlanDayResponse`) bygges i servicen og har for hver dag datoen, personer, retten (`PlanRecipeResponse`: id, navn, portioner, `imageVersion`), `leftoversFromDay`, `leftoverDays` og `totalPersons` (egne personer plus restedagenes, kun på dage med en ret).
 
+## 8. Listeberegning (trin 8)
+
+```mermaid
+classDiagram
+    direction LR
+
+    class ShoppingListCalculator {
+        <<Service>>
+        +calculate(List~PlanMeal~ weekMeals, Integer unknownDepartmentId) List~CalculatedLine~
+    }
+    class CalculatedLine {
+        <<record>>
+        +Integer itemId
+        +String text
+        +Integer departmentId
+        +BigDecimal neededAmount
+        +Unit neededUnit
+        +Integer packages
+        +String amountText
+        +List~String~ recipeNames
+    }
+
+    ShoppingListCalculator ..> PlanMeal : læser dagene
+    ShoppingListCalculator ..> Unit : omregner til g, ml, stk
+    ShoppingListCalculator ..> CalculatedLine : giver
+```
+
+Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er unit-testet med opdigtede retter. Kun dage med en ret tæller, skaleret til egne personer plus restedagenes. Hver linje er enten en vare (`itemId`) eller en ukendt ingrediens som fri tekst under Kolonial (`text`, samme navn uden hensyn til store og små bogstaver lægges sammen). `neededAmount` er summen i basisenhed og kun sat, når mængden er én størrelse; `amountText` viser altid det hele ("3 fed", "500 g + 2 stk"). `packages` er null uden pakkestørrelse. Trin 9 fletter linjerne ind i `shopping_list_line`.
+
 ## Fejlhåndtering (core.exception)
 
 `ApiExceptionHandler` laver undtagelser om til ensartede svar `{message, fields}` på dansk:

@@ -21,4 +21,4 @@ Når et trin i byggeplanen er færdigt, opdateres i samme commit:
 - [[klassediagram]] og [[er-diagram]], hvis der er nye klasser eller tabeller
 - statuskolonnen i [[use-cases]] og [[domaenemodel]]
 
-*Senest opdateret 10. november 2026, efter trin 7b.*
+*Senest opdateret 11. november 2026, efter trin 8.*

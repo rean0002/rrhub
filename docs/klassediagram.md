@@ -396,6 +396,7 @@ classDiagram
         +clearContent()
         +addStep(text) RecipeStep
         +addIngredient(Data, Item, RecipeStep) RecipeIngredient
+        +addIngredient(Data, Item, RecipeStep, Recipe) RecipeIngredient
         +unknownCount() int
         +imageReplaced(now) OffsetDateTime
         +imageRemoved()
@@ -419,6 +420,8 @@ classDiagram
         -Unit unit
         -String unitLabel
         -String note
+        +getComponentRecipeId() Integer
+        +isComponent() boolean
     }
 
     Recipe "*" --> "1" Household
@@ -426,6 +429,7 @@ classDiagram
     Recipe "1" *-- "*" RecipeIngredient : ingredients
     RecipeIngredient "*" --> "0..1" Item : item
     RecipeIngredient "*" --> "0..1" RecipeStep : step
+    RecipeIngredient "*" --> "0..1" Recipe : componentRecipe
     RecipeIngredient --> Unit
 
     class RecipeController {
@@ -458,6 +462,12 @@ classDiagram
         +findWithIngredients(id, householdId)
         +search(householdId, pattern, favorite)
         +countUnknownByRecipe(householdId)
+        +findAllForShare(ids, householdId)
+        +findIdsWithComponents(ids)
+        +findParentNames(componentRecipeId)
+        +findAllWithIngredients(ids, householdId)
+        +findAllWithSteps(ids, householdId)
+        +findIdsAndNames(householdId)
     }
     class RecipeRequestValidator {
         <<ConstraintValidator>>
@@ -480,6 +490,8 @@ classDiagram
 Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen sender sit `stepIndex` pr. ingrediens som før. Den husker selv rettelserne på tværs af tolkninger og ved redigering ud fra ingrediensens gruppe + `rawText` og trinnets tekst (`applyStepOverrides` og `overridesFromSaved` i `recipe-text.js`).
 
 Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndex`) med felt-stier som `ingredients[3].stepIndex`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
+
+**Del-opskrifter (trin 6h).** En ingrediens med `componentRecipe` er en anden af husstandens opskrifter ("1 portion guacamole"): `amount` er antal gange, `unitLabel` er "portion", og der er ingen vare, enhed eller interval. `RecipeRequestValidator` tjekker de regler og, at samme del-opskrift kun står én gang. `RecipeService` låser del-opskrifterne med `findAllForShare` (`FOR SHARE`, sorteret efter id) efter rettens egen `findForUpdate`, og tjekker derefter, at de findes i husstanden, ikke er retten selv, ikke selv har del-opskrifter (`findIdsWithComponents`), og at retten ikke selv bruges som del-opskrift (`findParentNames`). Alle fejl står ved `ingredients[i].componentRecipeId`. Kun ét niveau, og to samtidige PUT kan ikke tilsammen give to: den ene venter på den andens lås og ser bagefter dens resultat. `delete` giver 409 med rettenes navne, hvis opskriften bruges som del-opskrift (`RESTRICT` i databasen er sikkerhedsnettet). `GET` giver `components` (én pr. del-opskrift med ingredienser, trin med `mentions` og noter), bygget med samme hjælper som rettens egne ingredienser og trin. Del-opskrifterne hentes med to ekstra forespørgsler i alt (`findAllWithIngredients` og `findAllWithSteps`), fordi to lister ikke kan join-fetches sammen (`MultipleBagFetchException`). `IngredientParseService` slår opskrifternes navne op (`findIdsAndNames`, kun når en linje har "portion") og sætter `componentRecipeId` og `componentRecipeName` på `ParsedIngredient` og `LinkedIngredient`; en del-opskrift tæller ikke som ukendt.
 
 Ved `GET` regner servicen de fede ord ud med `IngredientMentions.find` for de ingredienser, der er koblet til hvert trin. Varens navn og aliasser (`Target.otherNames`) og katalogets kendte navne kommer fra ét katalogopslag (`IngredientParseService.catalogNames`), så de fede ord følger samme regel som koblingen. Svarene (`RecipeDetail`, `RecipeSummary`) bygges i servicen, inden transaktionen slutter.
 

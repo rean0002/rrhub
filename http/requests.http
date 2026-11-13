@@ -149,6 +149,45 @@ Content-Type: application/json
    {"rawText": "200 g pasta", "amount": 200, "unit": "G", "name": "pasta", "stepIndex": 1}
  ]}
 
+### ---------- Del-opskrifter (trin 6h) ----------
+# Kør migrationen database/migrations/2026-11-13-del-opskrift.sql først (README). Id 3 er Testgryden ovenfor, og
+# id'erne for de nye opskrifter står i svarene (her antages Testguacamole = 4 og Testtacos = 5).
+
+### Del-opskriften: en almindelig opskrift
+POST http://localhost:8082/api/recipes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Testguacamole", "servings": 4, "steps": [{"text": "Mos avocadoerne med lime og salt."}],
+ "ingredients": [
+   {"rawText": "3 avocadoer", "amount": 3, "unit": "STK", "name": "avocadoer", "stepIndex": 0},
+   {"rawText": "1 lime", "amount": 1, "unit": "STK", "name": "lime", "stepIndex": 0}
+ ]}
+
+### Forhåndsvisning: "1 portion testguacamole" giver componentRecipeId og componentRecipeName (ikke en ukendt vare)
+POST http://localhost:8082/api/recipes/parse
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"ingredientsText": "1 portion testguacamole\n400 g hakket oksekød", "stepsText": "1. Server med testguacamolen."}
+
+### Ret med del-opskrift: amount er antal gange (1, 0.5, 2). Ingen vare, enhed eller interval på linjen.
+# Fremmed opskrift, retten selv, samme del-opskrift to gange eller to niveauer -> 400 ved
+# ingredients[i].componentRecipeId. GET /api/recipes/5 har så "components" med guacamolens ingredienser og trin.
+POST http://localhost:8082/api/recipes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Testtacos", "servings": 2, "steps": [{"text": "Server med testguacamolen."}],
+ "ingredients": [
+   {"rawText": "1 portion testguacamole", "amount": 1, "unitLabel": "portion", "name": "testguacamole",
+    "componentRecipeId": 4, "stepIndex": 0}
+ ]}
+
+### Slet en del-opskrift, der bruges -> 409 "Testguacamole bruges i Testtacos. Fjern den derfra først."
+DELETE http://localhost:8082/api/recipes/4
+Authorization: Bearer {{token}}
+
 ### Favorit til og fra
 PATCH http://localhost:8082/api/recipes/3/favorite
 Authorization: Bearer {{token}}

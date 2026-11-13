@@ -22,6 +22,7 @@ import dk.rrhub.madplan.model.Unit;
 import dk.rrhub.madplan.model.WeekPlan;
 import dk.rrhub.madplan.repository.ItemRepository;
 import dk.rrhub.madplan.repository.PlanMealRepository;
+import dk.rrhub.madplan.repository.RecipeRepository;
 import dk.rrhub.madplan.repository.ShoppingListLineRepository;
 import dk.rrhub.madplan.repository.ShoppingListRepository;
 import dk.rrhub.madplan.repository.WeekPlanRepository;
@@ -46,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -71,8 +73,9 @@ class ShoppingListServiceTest {
     private final DepartmentRepository departments = mock(DepartmentRepository.class);
     private final ShoppingListCalculator calculator = mock(ShoppingListCalculator.class);
     private final CurrentHousehold current = mock(CurrentHousehold.class);
+    private final RecipeRepository recipes = mock(RecipeRepository.class);
     private final ShoppingListService service = new ShoppingListService(weeks, meals, lists, lines, items,
-            departments, calculator, current);
+            departments, calculator, current, recipes);
 
     private Household household;
     private AppUser user;
@@ -179,7 +182,7 @@ class ShoppingListServiceTest {
 
     @Test
     void enPlanUdenVarerOpretterIkkeEnListe() {
-        when(calculator.calculate(anyList(), eq(5))).thenReturn(List.of());
+        when(calculator.calculate(anyList(), anyMap(), eq(5))).thenReturn(List.of());
         when(lists.findForUpdateByWeekPlanId(10)).thenReturn(Optional.empty());
         assertNull(service.recalculate(week));
         verify(lists, never()).insertIfMissing(anyInt());
@@ -189,11 +192,11 @@ class ShoppingListServiceTest {
     @Test
     void genberegningLåserListenFørLinjerneOgTællerRevisionOp() {
         listExists();
-        when(calculator.calculate(anyList(), eq(5))).thenReturn(List.of(tomatLinje(1)));
+        when(calculator.calculate(anyList(), anyMap(), eq(5))).thenReturn(List.of(tomatLinje(1)));
         assertSame(list, service.recalculate(week));
         InOrder order = inOrder(meals, calculator, lists, lines);
         order.verify(meals).findForShoppingList(10);
-        order.verify(calculator).calculate(anyList(), eq(5));
+        order.verify(calculator).calculate(anyList(), anyMap(), eq(5));
         order.verify(lists).insertIfMissing(10);
         order.verify(lists).findForUpdateByWeekPlanId(10);
         order.verify(lines).findByListWithItems(20);
@@ -207,7 +210,7 @@ class ShoppingListServiceTest {
         ShoppingListLine stored = ShoppingListLine.generated(list, tomater, null, kolonial, OffsetDateTime.now());
         stored.refresh(null, kolonial, new BigDecimal("400"), Unit.G, 1, "400 g", "Testgryde", OffsetDateTime.now());
         listExists(withId(stored, 40));
-        when(calculator.calculate(anyList(), eq(5))).thenReturn(List.of(tomatLinje(1)));
+        when(calculator.calculate(anyList(), anyMap(), eq(5))).thenReturn(List.of(tomatLinje(1)));
         service.recalculate(week);
         assertEquals(0, list.getRevision());
     }
@@ -216,7 +219,7 @@ class ShoppingListServiceTest {
     void opdaterListeLåserUgenFørListen() {
         weekExists();
         listExists();
-        when(calculator.calculate(anyList(), eq(5))).thenReturn(List.of(tomatLinje(2)));
+        when(calculator.calculate(anyList(), anyMap(), eq(5))).thenReturn(List.of(tomatLinje(2)));
         ShoppingListResponse response = service.regenerate(MONDAY);
         InOrder order = inOrder(weeks, lists);
         order.verify(weeks).findForUpdate(HOUSEHOLD, MONDAY);

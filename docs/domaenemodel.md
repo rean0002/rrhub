@@ -76,6 +76,7 @@ classDiagram
     Opskrift "1" *-- "*" Ingrediens : bruger
     Ingrediens "*" --> "0..1" Vare : er
     Ingrediens "*" --> "0..1" Trin : bruges i
+    Ingrediens "*" --> "0..1" Opskrift : del-opskrift
     Ugeplan "1" *-- "0..7" Maaltid : dage hjemme
     Maaltid "*" --> "0..1" Opskrift : laver
     Maaltid "0..1" --> "0..1" Maaltid : rester fra
@@ -94,6 +95,7 @@ classDiagram
 | Ingrediens og trin som tekst → tolkning | Bygget (trin 4a-4b) |
 | Opskrift, Trin | ✅ Bygget (trin 5-6f): API, liste, visning, formular, trinkoblinger, billede og kogetilstand |
 | Billede | ✅ Bygget (trin 6d-6e) |
+| Del-opskrift | Backend bygget (trin 6h): kobling, validering, `components` i API'et, 409 ved sletning og indkøbslisten. Visningen kommer i trin 6i |
 | Ugeplan, Måltid, rester | Bygget (trin 7a og 7b): API med reglerne for rester og standardantal personer, og Tavlen |
 | Indkøbsliste, Indkøbslinje | ✅ Bygget (trin 8-10): beregning, fletning, afkrydsning, manuelle linjer og skærmen med polling |
 
@@ -106,6 +108,7 @@ classDiagram
 - **Rester:** et måltid kan være "rester fra" en tidligere dag i samme uge, som selv har en ret og ikke er rester. Det giver ingen varer, og kildedagens ret laves til flere personer (egne + restedagenes). Mister kildedagen sin ret, eller er man ude den dag, bliver restedagen tom. Rester fra søndag til mandag i ugen efter er ikke med i v1.
 - **Hjemme eller ude:** en dag er hjemme, når den har et måltid, og ellers ude. En ny dag får husstandens standardantal personer.
 - **Slettede opskrifter:** en ret kan slettes, selv om den står i en ugeplan. Dagen bliver tom.
+- **Del-opskrifter:** en ingrediens kan være en anden opskrift ("1 portion guacamole"), så den kun skal skrives én gang. "1 portion" er hele del-opskriften lavet én gang til rettens portioner: mængde × gange × personer / rettens portioner. Kun ét niveau. En del-opskrift, der bruges, kan ikke slettes, og på indkøbslisten står kun rettens navn.
 - **Kun aftensmad i v1.** Et måltid har en type, så frokost kan komme senere.
 - **Indkøbslisten** laves ud fra ugeplanen. Ens varer lægges sammen, og der rundes op til hele pakker. Ved afkrydsning vinder det seneste tryk.
 
@@ -123,6 +126,7 @@ classDiagram
 | Pakkeord / ord | Ord som "dåse" eller "fed", der vises, men ikke kan omregnes. |
 | Ingrediens | En linje i en opskrift: mængde, enhed, navn og note. |
 | Gruppe | Overskrift over ingredienser, fx "Agurkesalat". |
+| Del-opskrift | En opskrift, der bruges som ingrediens i en anden, fx "1 portion guacamole". |
 | Trin | Ét skridt i fremgangsmåden, som viser sine egne ingredienser. |
 | Parser / tolkning | Den del af appen, der laver tekst som "2 dl fløde" om til mængde, enhed og vare. |
 | Rester | En dag, der spiser af en tidligere dags ret. |

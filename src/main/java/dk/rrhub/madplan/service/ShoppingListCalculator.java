@@ -40,6 +40,11 @@ import java.util.Set;
  *   <li><b>Basisvarer</b> (også vand) kommer aldrig på listen.</li>
  *   <li><b>Ukendte ingredienser</b> (uden vare) bliver fri tekst under Kolonial. Samme navn efter {@link TextKey}
  *       (uden hensyn til store og små bogstaver og mellemrum) lægges sammen.</li>
+ *   <li><b>Del-opskrifter</b> (trin 6h, "1 portion guacamole") foldes ud til del-opskriftens ingredienser. "1 portion"
+ *       er hele del-opskriften lavet én gang til rettens portioner, så hver af dens ingredienser giver
+ *       {@code amount × gange × personer / rettens servings}; del-opskriftens egne servings bruges ikke. Ellers gælder
+ *       alle reglerne ovenfor (basisvarer, ukendte, pakker, intervaller), og "fra hvilke retter" viser kun retten.
+ *       Findes del-opskriften ikke blandt dem, der er givet med, står linjen som en ukendt ingrediens.</li>
  * </ul>
  */
 @Service
@@ -58,6 +63,17 @@ public class ShoppingListCalculator {
      * @return linjerne i den rækkefølge, varerne først optræder (dag for dag, ingrediens for ingrediens)
      */
     public List<CalculatedLine> calculate(List<PlanMeal> weekMeals, Integer unknownDepartmentId) {
+        return calculate(weekMeals, Map.of(), unknownDepartmentId);
+    }
+
+    /**
+     * @param weekMeals           ugens dage (plan_meal), i vilkårlig rækkefølge
+     * @param components          del-opskrifterne, som retterne bruger, pr. id, med ingredienser og varer hentet
+     * @param unknownDepartmentId afdelingen til ukendte ingredienser (Kolonial)
+     * @return linjerne i den rækkefølge, varerne først optræder (dag for dag, ingrediens for ingrediens)
+     */
+    public List<CalculatedLine> calculate(List<PlanMeal> weekMeals, Map<Integer, Recipe> components,
+                                          Integer unknownDepartmentId) {
         List<PlanMeal> days = new ArrayList<>(weekMeals);
         days.sort(Comparator.comparingInt(PlanMeal::getDayOfWeek));
 
@@ -70,20 +86,36 @@ public class ShoppingListCalculator {
             BigDecimal persons = BigDecimal.valueOf(totalPersons(meal, days));
             BigDecimal servings = BigDecimal.valueOf(recipe.getServings());
             for (RecipeIngredient ingredient : recipe.getIngredients()) {
-                Item item = ingredient.getItem();
-                if (item != null && item.isStaple()) {
+                Recipe component = ingredient.isComponent() && ingredient.getAmount() != null
+                        ? components.get(ingredient.getComponentRecipeId()) : null;
+                if (component == null) {
+                    add(lines, ingredient, persons, servings, recipe.getName(), unknownDepartmentId);
                     continue;
                 }
-                LineSum line = item != null
-                        ? lines.computeIfAbsent(new Key(item.getId(), null),
-                                k -> new LineSum(item, null, item.getDepartment().getId()))
-                        : lines.computeIfAbsent(new Key(null, unknownKey(ingredient)),
-                                k -> new LineSum(null, unknownName(ingredient), unknownDepartmentId));
-                line.add(ingredient, persons, servings);
-                line.recipeNames.add(recipe.getName());
+                // Gange med antal portioner af del-opskriften; delt med rettens egne servings
+                BigDecimal componentPersons = persons.multiply(ingredient.getAmount());
+                for (RecipeIngredient part : component.getIngredients()) {
+                    add(lines, part, componentPersons, servings, recipe.getName(), unknownDepartmentId);
+                }
             }
         }
         return lines.values().stream().map(LineSum::toLine).toList();
+    }
+
+    /** Lægger én ingrediens til sin linje (varen eller det ukendte navn). Basisvarer springes over. */
+    private static void add(Map<Key, LineSum> lines, RecipeIngredient ingredient, BigDecimal persons,
+                            BigDecimal servings, String recipeName, Integer unknownDepartmentId) {
+        Item item = ingredient.getItem();
+        if (item != null && item.isStaple()) {
+            return;
+        }
+        LineSum line = item != null
+                ? lines.computeIfAbsent(new Key(item.getId(), null),
+                        k -> new LineSum(item, null, item.getDepartment().getId()))
+                : lines.computeIfAbsent(new Key(null, unknownKey(ingredient)),
+                        k -> new LineSum(null, unknownName(ingredient), unknownDepartmentId));
+        line.add(ingredient, persons, servings);
+        line.recipeNames.add(recipeName);
     }
 
     /** Dagens egne personer plus personerne på de dage, der spiser rester af den. */

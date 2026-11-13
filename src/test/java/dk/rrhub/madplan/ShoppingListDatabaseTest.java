@@ -112,6 +112,8 @@ class ShoppingListDatabaseTest {
         jdbc.update("DELETE FROM shopping_list");
         jdbc.update("DELETE FROM plan_meal");
         jdbc.update("DELETE FROM week_plan");
+        // Del-opskriftslinjerne først: component_recipe_id er RESTRICT
+        jdbc.update("DELETE FROM recipe_ingredient WHERE component_recipe_id IS NOT NULL");
         jdbc.update("DELETE FROM recipe");
         jdbc.update("DELETE FROM item_alias");
         jdbc.update("DELETE FROM item WHERE household_id <> ? OR name <> 'Vand'", household);

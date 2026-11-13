@@ -1,5 +1,6 @@
 package dk.rrhub.madplan.service;
 
+import dk.rrhub.core.exception.ConflictException;
 import dk.rrhub.core.exception.InvalidInputException;
 import dk.rrhub.core.exception.NotFoundException;
 import dk.rrhub.core.model.Department;
@@ -7,6 +8,7 @@ import dk.rrhub.core.model.Household;
 import dk.rrhub.core.repository.HouseholdRepository;
 import dk.rrhub.core.service.CurrentHousehold;
 import dk.rrhub.madplan.dto.MentionResponse;
+import dk.rrhub.madplan.dto.RecipeComponentResponse;
 import dk.rrhub.madplan.dto.RecipeDetail;
 import dk.rrhub.madplan.dto.RecipeIngredientRequest;
 import dk.rrhub.madplan.dto.RecipeRequest;
@@ -42,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -61,7 +64,7 @@ class RecipeServiceTest {
     private final CurrentHousehold current = mock(CurrentHousehold.class);
     private final RecipeParseService parseService = mock(RecipeParseService.class);
     // Ægte service mod det mockede katalog, så mentions bruger samme katalogopslag som i drift
-    private final IngredientParseService ingredientParseService = new IngredientParseService(items, current);
+    private final IngredientParseService ingredientParseService = new IngredientParseService(items, recipes, current);
     private final PlanMealRepository planMeals = mock(PlanMealRepository.class);
     private final RecipeService service = new RecipeService(recipes, items, households, current, parseService,
             ingredientParseService, planMeals);
@@ -95,7 +98,7 @@ class RecipeServiceTest {
 
     private static RecipeIngredientRequest ingredient(String name, Integer itemId, Integer stepIndex) {
         return new RecipeIngredientRequest("1 " + name, null, null, new BigDecimal("1"), Unit.STK, null, name, null,
-                itemId, stepIndex);
+                itemId, stepIndex, null);
     }
 
     private static RecipeRequest request(String name, List<String> steps, List<RecipeIngredientRequest> ingredients) {
@@ -169,9 +172,9 @@ class RecipeServiceTest {
     @Test
     void opretGemmerUkendteLinjerOgPakkeord() {
         RecipeIngredientRequest bundt = new RecipeIngredientRequest("1 bundt persille", "Desuden", null,
-                new BigDecimal("1"), Unit.PK, "bundt", "persille", null, null, null);
+                new BigDecimal("1"), Unit.PK, "bundt", "persille", null, null, null, null);
         RecipeIngredientRequest interval = new RecipeIngredientRequest("3-4 gulerødder", "Desuden",
-                new BigDecimal("3"), new BigDecimal("4"), Unit.STK, null, "gulerødder", "ca.", null, 0);
+                new BigDecimal("3"), new BigDecimal("4"), Unit.STK, null, "gulerødder", "ca.", null, 0, null);
         RecipeDetail detail = service.create(new RecipeRequest("Testsalat", 2, "https://example.com/salat",
                 "Tip: server kold.", List.of(new StepRequest("Skær gulerødderne.")), List.of(bundt, interval)));
 
@@ -398,5 +401,184 @@ class RecipeServiceTest {
         verify(recipes, never()).delete(any());
         verify(recipes, never()).flush();
         verify(planMeals, never()).clearLeftoversWithoutRecipe(anyInt());
+    }
+
+    // ---------- Del-opskrifter (trin 6h) ----------
+
+    private Recipe guacamole;
+
+    /** Guacamole (id 30) til 4 med avocado-lignende linjer og et trin; kan bruges som del-opskrift. */
+    private Recipe guacamole() {
+        guacamole = withId(new Recipe(household, "Guacamole", (short) 4, null, "Tip: spis den frisk."), 30);
+        RecipeStep step = withId(guacamole.addStep("Mos løget med fløden."), 300);
+        withId(guacamole.addIngredient(data("løg"), loeg, step), 3000);
+        withId(guacamole.addIngredient(data("fløde"), floede, step), 3001);
+        return guacamole;
+    }
+
+    private static RecipeIngredientRequest componentLine(Integer recipeId, Integer stepIndex) {
+        return new RecipeIngredientRequest("1 portion guacamole", null, null, new BigDecimal("1"), null, "portion",
+                "guacamole", null, null, stepIndex, recipeId);
+    }
+
+    /** findAllForShare giver de af husstandens opskrifter, der er bedt om. */
+    private void householdRecipes(Recipe... found) {
+        when(recipes.findAllForShare(anyCollection(), eq(HOUSEHOLD))).thenAnswer(invocation -> {
+            java.util.Collection<Integer> ids = invocation.getArgument(0);
+            return java.util.Arrays.stream(found).filter(r -> ids.contains(r.getId())).toList();
+        });
+        when(recipes.findAllWithIngredients(anyCollection(), eq(HOUSEHOLD))).thenAnswer(invocation -> {
+            java.util.Collection<Integer> ids = invocation.getArgument(0);
+            return java.util.Arrays.stream(found).filter(r -> ids.contains(r.getId())).toList();
+        });
+    }
+
+    @Test
+    void opretMedDelOpskriftGemmerKoblingenOgViserDelOpskriften() {
+        householdRecipes(guacamole());
+
+        RecipeDetail detail = service.create(request("Testtacos", List.of("Server med guacamole."),
+                List.of(ingredient("løg", 3, null), componentLine(30, 0))));
+
+        RecipeIngredient line = savedRecipe().getIngredients().get(1);
+        assertSame(guacamole, line.getComponentRecipe());
+        assertNull(line.getItem());
+        assertEquals("portion", line.getUnitLabel());
+        assertEquals(30, detail.ingredients().get(1).componentRecipeId());
+        assertEquals("Guacamole", detail.ingredients().get(1).componentRecipeName());
+        // Del-opskriften er ikke ukendt
+        assertEquals(0, detail.unknownCount());
+        // Låst med FOR SHARE og tjekket for egne del-opskrifter
+        verify(recipes).findAllForShare(Set.of(30), HOUSEHOLD);
+        verify(recipes).findIdsWithComponents(Set.of(30));
+
+        assertEquals(1, detail.components().size());
+        RecipeComponentResponse component = detail.components().get(0);
+        assertEquals(30, component.recipeId());
+        assertEquals("Guacamole", component.name());
+        assertEquals(4, component.servings());
+        assertEquals("Tip: spis den frisk.", component.notes());
+        assertEquals(List.of("løg", "fløde"), component.ingredients().stream().map(i -> i.name()).toList());
+        RecipeStepResponse step = component.steps().get(0);
+        assertEquals(List.of(3000, 3001), step.ingredientIds());
+        assertEquals(2, step.mentions().size());
+    }
+
+    @Test
+    void getHenterDelOpskrifterneMedToForespørgslerOgViserDemIRækkefølge() {
+        Recipe peanut = withId(new Recipe(household, "Peanutsauce", (short) 2, null, null), 31);
+        guacamole();
+        Recipe recipe = withId(new Recipe(household, "Testbowl", (short) 2, null, null), 7);
+        withId(recipe.addIngredient(new RecipeIngredient.Data(null, "½ portion peanutsauce", "peanutsauce", null,
+                new BigDecimal("0.5"), null, "portion", null), null, null, peanut), 700);
+        withId(recipe.addIngredient(new RecipeIngredient.Data(null, "1 portion guacamole", "guacamole", null,
+                BigDecimal.ONE, null, "portion", null), null, null, guacamole), 701);
+        when(recipes.findWithIngredients(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        householdRecipes(guacamole, peanut);
+
+        RecipeDetail detail = service.get(7);
+
+        assertEquals(List.of(31, 30), detail.components().stream().map(RecipeComponentResponse::recipeId).toList());
+        assertEquals("Peanutsauce", detail.ingredients().get(0).componentRecipeName());
+        assertEquals(0, detail.unknownCount());
+        java.util.LinkedHashSet<Integer> ids = new java.util.LinkedHashSet<>(List.of(31, 30));
+        verify(recipes).findAllWithIngredients(ids, HOUSEHOLD);
+        verify(recipes).findAllWithSteps(ids, HOUSEHOLD);
+    }
+
+    @Test
+    void udenDelOpskrifterIngenEkstraForespørgsler() {
+        Recipe recipe = existing();
+        when(recipes.findWithIngredients(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        assertTrue(service.get(7).components().isEmpty());
+        verify(recipes, never()).findAllWithIngredients(anyCollection(), anyInt());
+        verify(recipes, never()).findAllWithSteps(anyCollection(), anyInt());
+    }
+
+    @Test
+    void fremmedEllerUkendtDelOpskriftGiver400VedFeltet() {
+        householdRecipes(); // opskrift 99 er ikke i husstanden
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(
+                request("Testtacos", List.of(), List.of(ingredient("løg", 3, null), componentLine(99, null)))));
+        assertEquals("Opskriften findes ikke.", e.fields().get("ingredients[1].componentRecipeId"));
+        verify(recipes, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void delOpskriftMedEgneDelOpskrifterGiver400() {
+        householdRecipes(guacamole());
+        when(recipes.findIdsWithComponents(Set.of(30))).thenReturn(List.of(30));
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(
+                request("Testtacos", List.of(), List.of(componentLine(30, null)))));
+        assertEquals("Guacamole bruger selv en del-opskrift og kan ikke bruges her. Der er kun ét niveau.",
+                e.fields().get("ingredients[0].componentRecipeId"));
+    }
+
+    @Test
+    void retDerSelvBrugesSomDelOpskriftKanIkkeFåDelOpskrifter() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        householdRecipes(guacamole());
+        when(recipes.findParentNames(7)).thenReturn(List.of("Testtacos", "Testbowl"));
+
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.update(7,
+                request("Gammel ret", List.of(), List.of(componentLine(30, null)))));
+        assertEquals("Retten bruges selv som del-opskrift i Testbowl og Testtacos og kan ikke have del-opskrifter. "
+                + "Der er kun ét niveau.", e.fields().get("ingredients[0].componentRecipeId"));
+        assertEquals("Gammel ret", recipe.getName());
+        verify(recipes, never()).flush();
+        // Låserækkefølge: retten (FOR UPDATE), derefter del-opskrifterne (FOR SHARE)
+        InOrder order = inOrder(recipes);
+        order.verify(recipes).findForUpdate(7, HOUSEHOLD);
+        order.verify(recipes).findAllForShare(Set.of(30), HOUSEHOLD);
+    }
+
+    @Test
+    void enOpskriftKanIkkeBrugeSigSelv() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        householdRecipes(recipe);
+
+        InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.update(7,
+                request("Gammel ret", List.of(), List.of(componentLine(7, null)))));
+        assertEquals("En opskrift kan ikke bruge sig selv.", e.fields().get("ingredients[0].componentRecipeId"));
+        // Retten selv låses ikke igen med FOR SHARE
+        verify(recipes, never()).findAllForShare(anyCollection(), anyInt());
+    }
+
+    @Test
+    void putMedDelOpskriftGemmerDen() {
+        Recipe recipe = existing();
+        when(recipes.findForUpdate(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        householdRecipes(guacamole());
+
+        RecipeDetail detail = service.update(7, request("Gammel ret", List.of(), List.of(componentLine(30, null))));
+
+        assertSame(guacamole, recipe.getIngredients().get(0).getComponentRecipe());
+        assertEquals(1, detail.components().size());
+    }
+
+    @Test
+    void brugtDelOpskriftKanIkkeSlettes() {
+        Recipe recipe = guacamole();
+        when(recipes.findForUpdate(30, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        when(recipes.findParentNames(30)).thenReturn(List.of("Testtacos", "Ærtesalat", "Testbowl"));
+
+        ConflictException e = assertThrows(ConflictException.class, () -> service.delete(30));
+
+        assertEquals("Guacamole bruges i Testbowl, Testtacos og Ærtesalat. Fjern den derfra først.", e.getMessage());
+        verify(recipes, never()).delete(any());
+        verify(planMeals, never()).lockWeeksUsingRecipe(anyInt());
+        InOrder order = inOrder(recipes);
+        order.verify(recipes).findForUpdate(30, HOUSEHOLD);
+        order.verify(recipes).findParentNames(30);
+    }
+
+    @Test
+    void danskListe() {
+        assertEquals("", RecipeService.danishList(List.of()));
+        assertEquals("A", RecipeService.danishList(List.of("A")));
+        assertEquals("A og B", RecipeService.danishList(List.of("A", "B")));
+        assertEquals("A, B og C", RecipeService.danishList(List.of("A", "B", "C")));
     }
 }

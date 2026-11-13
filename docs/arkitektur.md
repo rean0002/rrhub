@@ -85,7 +85,7 @@ dk.rrhub
     │                    WeekPlan, PlanMeal, MealType, CalculatedLine, ShoppingList, ShoppingListLine,
     │                    LineSource, LineStatus
     ├── dto              ItemRequest, ItemData, ItemSummary, ItemDetail, AliasRequest, AliasResponse,
-    │                    RecipeRequest, RecipeSummary, RecipeDetail, ImageVersionResponse,
+    │                    RecipeRequest, RecipeSummary, RecipeDetail, RecipeComponentResponse, ImageVersionResponse,
     │                    PlanDayRequest, WeekResponse, PlanDayResponse, PlanRecipeResponse, WeekPath,
     │                    ShoppingListResponse, ShoppingListLineResponse, ShoppingListLineRequest, LineStatusRequest m.fl.
     └── parse            opskriftsparseren (ren Java): IngredientParser, StepParser, StepLinker,
@@ -105,7 +105,7 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 - **Clerk-appen** står på Invite-only, så ingen selv kan oprette en konto.
 - **Hemmeligheder** findes kun i `.env`, som ikke er i git. Repoet er offentligt, så der står ingen rigtige navne eller id'er i koden.
 - **Billed-upload** (trin 6d): serveren ser kun på indholdet, aldrig filnavn eller Content-Type. Højst 1 MB (413, Spring stopper større uploads), JPEG-signatur, en lineær gennemgang af markørerne (højst 32 scans, ét billede og 4 farvekanaler, så en "CPU-bombe" afvises) og ImageIO-afkodning (ellers 415), og størrelsen læses fra headeren, før billedet afkodes (over 1600 px giver 400, så en dekompressionsbombe aldrig pakkes ud). Højst 2 billeder omkodes på én gang, ellers 503 efter 5 sekunder, og omkodningen holder ingen databaseforbindelse. Billedet gemmes som en ny JPEG, så EXIF, GPS og skjulte data forsvinder. Svaret er altid `image/jpeg` med `nosniff`, og det kræver login som resten af API'et. Browseren (trin 6e) skalerer billedet til højst 1200 px og 900 KB, før det sendes, så en almindelig upload aldrig rammer grænserne; serveren tjekker alligevel det hele igen. Billedet hentes med `fetch` og token og vises som et blob-URL, så det aldrig ligger på en offentlig adresse, og der er ingen service worker, der kan cache det.
-- **Samtidige ændringer:** ugeplanen låser ugen, og indkøbslisten låser listens række (`SELECT ... FOR UPDATE`), før linjerne ændres. Låserækkefølgen er altid ret (FOR SHARE), uge, dage, liste, linjer, så to samtidige kald venter på hinanden i stedet for at give deadlock eller miste en ændring.
+- **Samtidige ændringer:** ugeplanen låser ugen, og indkøbslisten låser listens række (`SELECT ... FOR UPDATE`), før linjerne ændres. Låserækkefølgen er altid ret (FOR SHARE), uge, dage, liste, linjer, så to samtidige kald venter på hinanden i stedet for at give deadlock eller miste en ændring. Når en opskrift får del-opskrifter (trin 6h), låses retten (FOR UPDATE) og derefter del-opskrifterne (FOR SHARE, sorteret efter id), før reglerne for ét niveau tjekkes, så to samtidige PUT ikke tilsammen kan give to niveauer, og en del-opskrift ikke kan slettes, mens den tages i brug.
 - **Planlagt:** Content-Security-Policy ved deploy (trin 11a), og service workeren cacher aldrig API-svar (trin 12).
 
 ## Teknologier
@@ -113,9 +113,9 @@ Hvert modul er delt i de samme MVC-pakker, så et nyt modul får samme form. `pa
 | Del | Valg |
 |---|---|
 | Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Validation, Security, OAuth2 Resource Server) |
-| Database | PostgreSQL 16, `schema.sql`, Hibernate validerer skemaet ved opstart |
+| Database | PostgreSQL 16, `schema.sql` til en ny database og idempotente migrationer i `database/migrations/` til en database i brug (fra 13. nov.), Hibernate validerer skemaet ved opstart |
 | Frontend | HTML, CSS og JavaScript uden framework eller byggetrin (ES-moduler med `<script type="module">`), senere en PWA |
 | Login | Clerk |
 | Drift | Docker Compose, senere en VPS med Caddy og krypteret backup |
 | JSON | Jackson. Decimaltal i heltalsfelter afvises (`spring.jackson.deserialization.accept-float-as-int=false`). Enums skal stå præcis som navnet: tal afvises (`fail-on-numbers-for-enums=true`), og mellemrum omkring navnet afvises af `core.json.StrictEnumModule` |
-| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. `ShoppingListDatabaseTest` (`@SpringBootTest` mod en rigtig PostgreSQL) kører kun, når `RRHUB_TEST_DATABASE_URL` peger på en midlertidig database (se README). JavaScript-logik (`amount.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js`, `week-plan.js`, `shopping-list.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |
+| Tests | JUnit 5, Mockito, `@WebMvcTest`. Køres i Docker med Maven-imaget. `ShoppingListDatabaseTest` og `RecipeComponentDatabaseTest` (`@SpringBootTest` mod en rigtig PostgreSQL) kører kun, når `RRHUB_TEST_DATABASE_URL` peger på en midlertidig database (se README). JavaScript-logik (`amount.js`, `recipe-text.js`, `recipe-image.js`, `recipe-steps.js`, `week-plan.js`, `shopping-list.js`) testes med Nodes indbyggede `node --test` i `src/test/js/`, uden afhængigheder, i Docker med `node:22-alpine` |

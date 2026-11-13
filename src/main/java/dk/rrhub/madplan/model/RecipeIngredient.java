@@ -19,6 +19,10 @@ import java.math.BigDecimal;
  *
  * Uden vare ({@code item} null) er det en ukendt ingrediens, der kan kobles senere. {@code step} er det trin,
  * ingrediensen bruges i (højst ét), eller null.
+ *
+ * <p>Med {@code componentRecipe} er linjen en del-opskrift ("1 portion guacamole", trin 6h): {@code amount} er antal
+ * gange, uden vare, enhed og interval, og {@code unitLabel} er "portion". Kun ét niveau: en del-opskrift har ikke selv
+ * del-opskrifter (tjekkes i RecipeService).
  */
 @Entity
 @Table(name = "recipe_ingredient")
@@ -70,10 +74,14 @@ public class RecipeIngredient {
     @JoinColumn(name = "step_id")
     private RecipeStep step;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "component_recipe_id")
+    private Recipe componentRecipe;
+
     protected RecipeIngredient() {
     }
 
-    RecipeIngredient(Recipe recipe, short position, Data data, Item item, RecipeStep step) {
+    RecipeIngredient(Recipe recipe, short position, Data data, Item item, RecipeStep step, Recipe componentRecipe) {
         this.recipe = recipe;
         this.position = position;
         this.groupName = data.group();
@@ -86,6 +94,7 @@ public class RecipeIngredient {
         this.note = data.note();
         this.item = item;
         this.step = step;
+        this.componentRecipe = componentRecipe;
     }
 
     public Integer getId() {
@@ -138,5 +147,19 @@ public class RecipeIngredient {
 
     public RecipeStep getStep() {
         return step;
+    }
+
+    /** Del-opskriften, eller null for en almindelig ingrediens. Hentes dovent. */
+    public Recipe getComponentRecipe() {
+        return componentRecipe;
+    }
+
+    /** Del-opskriftens id uden at hente den (Hibernate giver id'et fra proxyen), eller null. */
+    public Integer getComponentRecipeId() {
+        return componentRecipe == null ? null : componentRecipe.getId();
+    }
+
+    public boolean isComponent() {
+        return componentRecipe != null;
     }
 }

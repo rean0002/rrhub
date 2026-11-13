@@ -83,7 +83,7 @@ class TextsTest {
     @Test
     void opskriftenRensesIDtoerne() {
         RecipeIngredientRequest ingredient = new RecipeIngredientRequest("1 dl\u0000 fløde", "Sau\u0000ce", null,
-                BigDecimal.ONE, null, "\u0000", "fløde\u0000", "\u0000", null, null);
+                BigDecimal.ONE, null, "\u0000", "fløde\u0000", "\u0000", null, null, null);
         assertEquals("1 dl fløde", ingredient.rawText());
         assertEquals("Sauce", ingredient.group());
         assertNull(ingredient.unitLabel());

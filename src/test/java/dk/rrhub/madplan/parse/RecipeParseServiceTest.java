@@ -103,4 +103,25 @@ class RecipeParseServiceTest {
         assertEquals("text", e.field());
         assertEquals("Teksten er for lang. Der må højst være 20.000 tegn.", e.getMessage());
     }
+
+    @Test
+    void delOpskriftTællerIkkeSomUkendtOgKobles() {
+        String ingredientsText = "1 portion guacamole\n1 tsk ukendt krydderi";
+        List<ParsedIngredient> ingredients = PARSER.parse(ingredientsText);
+        ingredients = List.of(ingredients.get(0).asComponent(30, "Guacamole"), ingredients.get(1));
+        when(ingredientParseService.parseWithCatalog(ingredientsText))
+                .thenReturn(new IngredientParseService.WithCatalog(ingredients, CATALOG.namesByItemId()));
+
+        RecipeParseResult result = service.parse(ingredientsText, "Server med guacamolen.");
+
+        LinkedIngredient component = result.ingredients().get(0);
+        assertEquals(30, component.componentRecipeId());
+        assertEquals("Guacamole", component.componentRecipeName());
+        assertNull(component.itemId());
+        assertNull(component.matchedAliasId());
+        assertNull(component.matchedAlias());
+        // Trinnet nævner del-opskriften, så kogetilstanden (trin 6i) kan sætte dens trin ind efter det
+        assertEquals(0, component.stepIndex());
+        assertEquals(1, result.unknownCount());
+    }
 }

@@ -15,23 +15,44 @@ docker compose up --build
 
 Åbn http://localhost:8082. Databasen kører på port 5434 på din computer.
 
-Skemaet i `database/schema.sql` (og de opdigtede testdata i `database/seed-dev.sql`) køres kun første gang, når databasen er tom. Vil du starte forfra med en tom database: `docker compose down -v`.
+Skemaet i `database/schema.sql` (og de opdigtede testdata i `database/seed-dev.sql`) køres kun første gang, når databasen er tom.
 
-**Efter en ændring i `database/schema.sql`** skal den lokale database nulstilles, ellers starter appen ikke (Hibernate tjekker, at tabellerne passer):
+> **Brug aldrig `docker compose down -v`.** `-v` sletter databasens volume og dermed alle opskrifter, planer og billeder. Dev-databasen har rigtige opskrifter fra 13. nov. Brug `docker compose down` (uden `-v`) eller `docker compose stop`.
 
-```
-docker compose down -v
-docker compose up --build
-```
+### Ændringer i databasen (migrationer)
 
-Det sletter alle lokale data. Tilføjer ændringen kun en ny tabel (som `recipe_image` i trin 6d, `week_plan` og `plan_meal` i trin 7a eller `shopping_list` og `shopping_list_line` i trin 9), kan du i stedet køre skemaet igen og beholde dine data, fordi det kun opretter det, der mangler:
+`database/schema.sql` har altid hele skemaet til en ny, tom database. En ændring af en tabel, der allerede findes, kommer også som en migration i `database/migrations/` med navnet `ÅÅÅÅ-MM-DD-navn.sql`. Migrationerne kan køres flere gange uden skade (`IF NOT EXISTS`) og kører i én transaktion. Hibernate tjekker ved opstart, at tabellerne passer (`ddl-auto=validate`), så appen starter ikke, før migrationen er kørt.
+
+1. **Tag en backup** (mappen `backups/` er ikke i git):
+
+   ```
+   mkdir -p backups
+   docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > backups/rrhub-$(date +%F-%H%M).dump
+   ls -l backups/
+   ```
+
+   Tjek, at filen ikke er tom. Den kan lægges tilbage med
+   `docker compose exec -T db sh -c 'pg_restore --clean --if-exists -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backups/<fil>.dump`.
+
+2. **Kør migrationen** og byg appen igen:
+
+   ```
+   docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/migrations/2026-11-13-del-opskrift.sql
+   docker compose up -d --build app
+   ```
+
+Kør altid alle migrationer, før `schema.sql` køres igen på en eksisterende database. Ellers fejler skemaet på et indeks til en kolonne, som kun migrationen tilføjer.
+
+| Migration | Ændring |
+|---|---|
+| `2026-11-13-del-opskrift.sql` | `recipe_ingredient.component_recipe_id` til del-opskrifter (trin 6h) med CHECK-regler og indeks |
+
+Tilføjer en ændring kun en ny tabel (som `recipe_image` i trin 6d eller `shopping_list` i trin 9), kan `schema.sql` også køres igen, fordi den kun opretter det, der mangler:
 
 ```
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < database/schema.sql
 docker compose up -d --build app
 ```
-
-Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som migrationer i `database/migrations/`.
 
 ## Tests
 
@@ -39,7 +60,7 @@ Indtil første deploy rettes skemaet direkte. Derefter kommer ændringer som mig
 docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 ```
 
-Testene kræver ingen database. Undtagelsen er `ShoppingListDatabaseTest` (indkøbslisten og samtidige afkrydsninger mod en rigtig PostgreSQL), som kun kører, når `RRHUB_TEST_DATABASE_URL` er sat. Den sletter data, så brug altid en midlertidig database og aldrig den fra `docker compose`:
+Testene kræver ingen database. Undtagelsen er `ShoppingListDatabaseTest` (indkøbslisten og samtidige afkrydsninger mod en rigtig PostgreSQL) og `RecipeComponentDatabaseTest` (del-opskrifter, databasens regler og samtidige PUT), som kun kører, når `RRHUB_TEST_DATABASE_URL` er sat. Den sletter data, så brug altid en midlertidig database og aldrig den fra `docker compose`:
 
 ```
 docker network create rrhub-test
@@ -69,7 +90,17 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 10)
+## Hvad der virker nu (trin 10 og 6h)
+
+### Trin 6h: del-opskrifter (backend)
+
+En opskrift kan bruge en anden opskrift som ingrediens, fx "1 portion guacamole", så guacamolen kun skal skrives én gang. Visningen i formularen, på opskriften og i kogetilstanden kommer i trin 6i; indtil da virker det i API'et (og `http/requests.http`). **Kør migrationen `2026-11-13-del-opskrift.sql` først** (se "Ændringer i databasen").
+
+- **Parseren:** "portion" og "portioner" efter en mængde bliver ordet `portion` (som "fed"). Er navnet en af husstandens opskrifter (uden forskel på store og små bogstaver og mellemrum), får linjen `componentRecipeId` og `componentRecipeName` i `POST /api/recipes/parse`, og opskriften vinder over en vare med samme navn. "½ portion" virker, et interval ("1-2 portioner") gør ikke. Uden match er det en almindelig ukendt ingrediens. En del-opskrift tæller ikke i `unknownCount`.
+- **Gem:** `ingredients[i].componentRecipeId` i `POST`/`PUT /api/recipes`. `amount` er antal gange, og linjen gemmes med `unitLabel` "portion" og uden vare, enhed og interval. 400 ved `ingredients[i].componentRecipeId`, hvis opskriften ikke findes i husstanden ("Opskriften findes ikke."), er retten selv, står to gange, har vare, enhed eller interval, eller hvis det ville give to niveauer (en del-opskrift med egne del-opskrifter, eller en ret, der selv bruges som del-opskrift). Kun ét niveau, også når to gemmer samtidig.
+- **Hent:** `GET /api/recipes/{id}` har `componentRecipeId` og `componentRecipeName` pr. ingrediens og `components`: én pr. del-opskrift med `recipeId`, `name`, `servings`, `ingredients`, `steps` (med `mentions`) og `notes`, uskaleret.
+- **Slet:** en del-opskrift, der bruges, giver 409 "Guacamole bruges i Testbowl og Testtacos. Fjern den derfra først."
+- **Indkøbslisten:** del-opskriften foldes ud. "1 portion" er hele del-opskriften lavet én gang til rettens portioner, så hver af dens ingredienser giver `mængde × gange × personer / rettens portioner` (del-opskriftens egne portioner bruges ikke). Basisvarer, ukendte, pakker, intervaller og rester virker som ellers, og "fra hvilke retter" viser kun retten. Ændringer i en del-opskrift slår igennem ved næste planændring eller "Opdater liste".
 
 Indkøbslisten kan bruges på telefonen og computeren på http://localhost:8082/indkoebsliste.html (Indkøb i bundmenuen og "Lav indkøbsliste" på Tavlen). Den følger `design/v1b/indkoebsliste.html`.
 
@@ -245,7 +276,7 @@ Opskrifterne kan ses på telefonen og computeren.
 
 API'et prøves med `http/requests.http` (se "Login" øverst i filen for at få et token).
 
-- **Skemaet er ændret** (tabellerne `recipe`, `recipe_step` og `recipe_ingredient`), så den lokale database skal nulstilles: `docker compose down -v` og `docker compose up --build`. Seed-dataene lægger to opdigtede opskrifter ind.
+- **Skemaet er ændret** (tabellerne `recipe`, `recipe_step` og `recipe_ingredient`), så den lokale database skal nulstilles: `docker compose down -v` og `docker compose up --build`. Seed-dataene lægger to opdigtede opskrifter ind. (Det gjaldt, før dev-databasen fik rigtige data. Nu kommer skemaændringer som migrationer, se "Ændringer i databasen".)
 - `POST /api/recipes/parse` tolker de tre felter fra formularen (titel, ingredienser og fremgangsmåde) og giver forhåndsvisningen med grupper, mængder, varer, trin, tips og automatisk kobling til trin. Intet gemmes. Titlen sendes tilbage uændret, og "| 4 personer" klares senere i frontend.
 - `GET /api/recipes?q=&favorite=` giver husstandens opskrifter sorteret efter navn, med antal ukendte varer (`unknownCount`).
 - `GET /api/recipes/{id}` giver hele opskriften: ingredienser med gruppe, interval (`amountMin`), enhed eller ord ("fed", "bundt"), vare og trin (`stepIndex`), og trin med de koblede ingredienser og hvor teksten nævner dem (`mentions`, til fede mængder). Ordene findes med samme regel som koblingen, også via varens andre navne ("fløden" for Piskefløde).

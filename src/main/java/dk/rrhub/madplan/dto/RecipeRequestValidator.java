@@ -4,7 +4,9 @@ import dk.rrhub.madplan.model.Unit;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Reglerne for en ingrediens, der går på tværs af felter, så fejlen står ved det rigtige felt, fx
@@ -13,8 +15,11 @@ import java.util.List;
  *   <li>et interval kræver en mængde, og den laveste værdi skal være mindre end mængden ("3-4");</li>
  *   <li>en enhed kræver en mængde;</li>
  *   <li>enhed og ord (unitLabel) sammen kun ved pakker: "1 bundt" er PK + "bundt", men "2 dl fed" er ugyldigt;</li>
- *   <li>stepIndex er null eller et af opskriftens trin (0 til antal trin - 1).</li>
+ *   <li>stepIndex er null eller et af opskriftens trin (0 til antal trin - 1);</li>
+ *   <li>en del-opskrift (componentRecipeId) har et antal gange og ingen vare, enhed eller interval, og samme
+ *       del-opskrift står højst én gang. Fejlen står ved {@code ingredients[i].componentRecipeId}.</li>
  * </ul>
+ * At del-opskriften findes i husstanden, ikke er retten selv og kun giver ét niveau, tjekkes af RecipeService.
  */
 public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, RecipeRequest> {
 
@@ -26,6 +31,7 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
         List<RecipeIngredientRequest> ingredients = recipe.ingredients();
         int stepCount = recipe.steps().size();
         boolean valid = true;
+        Set<Integer> components = new HashSet<>();
         context.disableDefaultConstraintViolation();
         for (int i = 0; i < ingredients.size(); i++) {
             RecipeIngredientRequest ingredient = ingredients.get(i);
@@ -46,8 +52,36 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             if (stepIndex != null && (stepIndex < 0 || stepIndex >= stepCount)) {
                 valid = fail(context, i, "stepIndex", "Trinnet findes ikke.");
             }
+            String component = componentError(ingredient, components);
+            if (component != null) {
+                valid = fail(context, i, "componentRecipeId", component);
+            }
         }
         return valid;
+    }
+
+    /** Fejlen ved en del-opskrift, eller null. {@code seen} er del-opskrifterne på linjerne før. */
+    private static String componentError(RecipeIngredientRequest ingredient, Set<Integer> seen) {
+        Integer id = ingredient.componentRecipeId();
+        if (id == null) {
+            return null;
+        }
+        if (!seen.add(id)) {
+            return "Del-opskriften står der allerede.";
+        }
+        if (ingredient.itemId() != null) {
+            return "En del-opskrift kan ikke også være en vare.";
+        }
+        if (ingredient.unit() != null) {
+            return "En del-opskrift har ingen enhed. Skriv fx \"1 portion\".";
+        }
+        if (ingredient.amount() == null) {
+            return "Skriv hvor mange portioner, fx \"1 portion\".";
+        }
+        if (ingredient.amountMin() != null) {
+            return "En del-opskrift kan ikke have et interval. Skriv fx \"1 portion\".";
+        }
+        return null;
     }
 
     private static boolean fail(ConstraintValidatorContext context, int index, String field, String message) {

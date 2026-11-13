@@ -129,17 +129,30 @@ public class Recipe {
 
     /** Tilføjer en ingrediens sidst. {@code step} skal være et af opskriftens egne trin, eller null. */
     public RecipeIngredient addIngredient(RecipeIngredient.Data data, Item item, RecipeStep step) {
+        return addIngredient(data, item, step, null);
+    }
+
+    /**
+     * Tilføjer en ingrediens sidst, evt. som del-opskrift ({@code componentRecipe}, trin 6h). Reglerne for del-opskrifter
+     * (husstand, ét niveau, ingen vare) tjekkes af RecipeService; her kun, at retten ikke bruger sig selv.
+     */
+    public RecipeIngredient addIngredient(RecipeIngredient.Data data, Item item, RecipeStep step,
+                                          Recipe componentRecipe) {
         if (step != null && step.getRecipe() != this) {
             throw new IllegalArgumentException("Trinnet hører til en anden opskrift");
         }
-        RecipeIngredient ingredient = new RecipeIngredient(this, (short) ingredients.size(), data, item, step);
+        if (componentRecipe == this) {
+            throw new IllegalArgumentException("En opskrift kan ikke bruge sig selv");
+        }
+        RecipeIngredient ingredient = new RecipeIngredient(this, (short) ingredients.size(), data, item, step,
+                componentRecipe);
         ingredients.add(ingredient);
         return ingredient;
     }
 
-    /** Antal ingredienser uden en vare i kataloget ("1 skal tjekkes"). */
+    /** Antal ingredienser uden en vare i kataloget ("1 skal tjekkes"). En del-opskrift tæller ikke med. */
     public int unknownCount() {
-        return (int) ingredients.stream().filter(i -> i.getItem() == null).count();
+        return (int) ingredients.stream().filter(i -> i.getItem() == null && !i.isComponent()).count();
     }
 
     public Integer getId() {

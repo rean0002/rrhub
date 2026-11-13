@@ -1,5 +1,6 @@
 package dk.rrhub.madplan.controller;
 
+import dk.rrhub.core.exception.ConflictException;
 import dk.rrhub.core.exception.InvalidInputException;
 import dk.rrhub.core.exception.NotFoundException;
 import dk.rrhub.core.security.ClerkConfig;
@@ -7,6 +8,7 @@ import dk.rrhub.core.security.HouseholdMemberConverter;
 import dk.rrhub.core.security.HouseholdMembers;
 import dk.rrhub.core.security.SecurityConfig;
 import dk.rrhub.madplan.dto.MentionResponse;
+import dk.rrhub.madplan.dto.RecipeComponentResponse;
 import dk.rrhub.madplan.dto.RecipeDetail;
 import dk.rrhub.madplan.dto.RecipeIngredientResponse;
 import dk.rrhub.madplan.dto.RecipeRequest;
@@ -104,9 +106,9 @@ class RecipeControllerTest {
 
     private static RecipeDetail detail() {
         RecipeIngredientResponse loeg = new RecipeIngredientResponse(11, 0, "Gryde", "1 løg", "løg", 3, "Løg", false,
-                null, new BigDecimal("1"), Unit.STK, null, null, 0);
+                null, new BigDecimal("1"), Unit.STK, null, null, 0, null, null);
         RecipeIngredientResponse persille = new RecipeIngredientResponse(12, 1, null, "1 bundt persille", "persille",
-                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, null);
+                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, null, null, null);
         RecipeStepResponse step = new RecipeStepResponse(0, "Hak løget.", List.of(11),
                 List.of(new MentionResponse(11, 4, 9)));
         return new RecipeDetail(7, "Testgryde", 4, "https://example.com/gryde", "Tip til sidst", true, null,
@@ -618,5 +620,100 @@ class RecipeControllerTest {
     @Test
     void ugyldigtIdIAdressenGiver400() throws Exception {
         mvc.perform(get("/api/recipes/abc").with(member())).andExpect(status().isBadRequest());
+    }
+
+    // ---------- Del-opskrifter (trin 6h) ----------
+
+    private static final String GUACAMOLE_LINE =
+            "{\"rawText\":\"1 portion guacamole\",\"amount\":1,\"unitLabel\":\"portion\",\"name\":\"guacamole\","
+                    + "\"componentRecipeId\":30%s}";
+
+    @Test
+    void delOpskriftSendesTilServicenOgVisesIGet() throws Exception {
+        when(service.create(any())).thenReturn(detail());
+        mvc.perform(json(post("/api/recipes"), withIngredient(GUACAMOLE_LINE.formatted(""))).with(member()))
+                .andExpect(status().isCreated());
+        ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+        verify(service).create(captor.capture());
+        assertEquals(30, captor.getValue().ingredients().get(0).componentRecipeId());
+
+        RecipeIngredientResponse line = new RecipeIngredientResponse(13, 0, null, "1 portion guacamole", "guacamole",
+                null, null, false, null, BigDecimal.ONE, null, "portion", null, null, 30, "Guacamole");
+        RecipeIngredientResponse avocado = new RecipeIngredientResponse(300, 0, null, "3 avocado", "avocado",
+                null, null, false, null, new BigDecimal("3"), Unit.STK, null, null, 0, null, null);
+        RecipeComponentResponse component = new RecipeComponentResponse(30, "Guacamole", 4, List.of(avocado),
+                List.of(new RecipeStepResponse(0, "Mos avocadoen.", List.of(300), List.of())), "Tip");
+        when(service.get(7)).thenReturn(new RecipeDetail(7, "Testtacos", 2, null, null, false, null, List.of(line),
+                List.of(), 0, List.of(component)));
+        mvc.perform(get("/api/recipes/7").with(member()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0].componentRecipeId").value(30))
+                .andExpect(jsonPath("$.ingredients[0].componentRecipeName").value("Guacamole"))
+                .andExpect(jsonPath("$.components[0].recipeId").value(30))
+                .andExpect(jsonPath("$.components[0].servings").value(4))
+                .andExpect(jsonPath("$.components[0].ingredients[0].name").value("avocado"))
+                .andExpect(jsonPath("$.components[0].steps[0].ingredientIds[0]").value(300))
+                .andExpect(jsonPath("$.components[0].notes").value("Tip"));
+    }
+
+    @Test
+    void almindeligOpskriftHarTomComponents() throws Exception {
+        when(service.get(7)).thenReturn(detail());
+        mvc.perform(get("/api/recipes/7").with(member()))
+                .andExpect(jsonPath("$.components").isEmpty())
+                .andExpect(jsonPath("$.ingredients[0].componentRecipeId").doesNotExist());
+    }
+
+    @Test
+    void delOpskriftMedVareEnhedEllerIntervalGiver400() throws Exception {
+        String field = "$.fields['ingredients[0].componentRecipeId']";
+        mvc.perform(json(post("/api/recipes"), withIngredient(GUACAMOLE_LINE.formatted(",\"itemId\":3")))
+                        .with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath(field).value("En del-opskrift kan ikke også være en vare."));
+        mvc.perform(json(post("/api/recipes"), withIngredient(GUACAMOLE_LINE.formatted(",\"unit\":\"STK\"")))
+                        .with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath(field).exists());
+        mvc.perform(json(post("/api/recipes"), withIngredient(GUACAMOLE_LINE.formatted(",\"amountMin\":0.5")))
+                        .with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath(field).value("En del-opskrift kan ikke have et interval. Skriv fx \"1 portion\"."));
+        mvc.perform(json(post("/api/recipes"), withIngredient(
+                        "{\"rawText\":\"portion guacamole\",\"name\":\"guacamole\",\"componentRecipeId\":30}"))
+                        .with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath(field).exists());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void sammeDelOpskriftToGangeGiver400VedDenAnden() throws Exception {
+        String body = withIngredient(GUACAMOLE_LINE.formatted("") + "," + GUACAMOLE_LINE.formatted(""));
+        mvc.perform(json(post("/api/recipes"), body).with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['ingredients[1].componentRecipeId']")
+                        .value("Del-opskriften står der allerede."))
+                .andExpect(jsonPath("$.fields['ingredients[0].componentRecipeId']").doesNotExist());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void fremmedDelOpskriftOgToNiveauerGiver400FraServicen() throws Exception {
+        when(service.update(eq(7), any())).thenThrow(InvalidInputException.ofFields("Ret de markerede felter.",
+                Map.of("ingredients[0].componentRecipeId", "Opskriften findes ikke.")));
+        mvc.perform(json(put("/api/recipes/7"), withIngredient(GUACAMOLE_LINE.formatted(""))).with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['ingredients[0].componentRecipeId']").value("Opskriften findes ikke."));
+    }
+
+    @Test
+    void sletningAfBrugtDelOpskriftGiver409() throws Exception {
+        doThrow(new ConflictException(null, "Guacamole bruges i Testbowl og Testtacos. Fjern den derfra først."))
+                .when(service).delete(30);
+        mvc.perform(delete("/api/recipes/30").with(member()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Guacamole bruges i Testbowl og Testtacos. Fjern den derfra først."))
+                .andExpect(jsonPath("$.fields").doesNotExist());
     }
 }

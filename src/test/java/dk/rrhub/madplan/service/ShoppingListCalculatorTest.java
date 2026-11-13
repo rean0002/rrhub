@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1001,5 +1002,127 @@ class ShoppingListCalculatorTest {
         day(2, 4, b);
 
         assertEquals(List.of("Testkage"), only().recipeNames());
+    }
+
+    // ---------- Del-opskrifter (trin 6h) ----------
+
+    /** "1 portion guacamole": antal gange i amount, ordet "portion" og ingen vare. */
+    private static void component(Recipe recipe, Recipe component, String times) {
+        recipe.addIngredient(new RecipeIngredient.Data(null, times + " portion " + component.getName(),
+                component.getName().toLowerCase(), null, new BigDecimal(times), null, "portion", null),
+                null, null, component);
+    }
+
+    private static CalculatedLine byItem(List<CalculatedLine> lines, Item item) {
+        return lines.stream().filter(l -> item.getId().equals(l.itemId())).findFirst().orElse(null);
+    }
+
+    @Test
+    void delOpskriftFoldesUdMedRettensPortionerOgResterUdenBasisvarer() {
+        // Guacamole til 4: 3 avocado, 2 fed hvidløg, 1 lime og salt (basisvare)
+        Item avocado = item("Avocado", groent, Unit.STK, null);
+        Item hvidloeg = item("Hvidløg", groent, Unit.STK, null);
+        Item lime = item("Lime", groent, Unit.STK, null);
+        Item salt = staple("Salt", Unit.G);
+        Recipe guacamole = recipe("Guacamole", 4);
+        ingredient(guacamole, avocado, "3", Unit.STK);
+        ingredient(guacamole, hvidloeg, "hvidløg", null, "2", null, "fed");
+        ingredient(guacamole, lime, "1", Unit.STK);
+        ingredient(guacamole, salt, "salt", null, null, null, null);
+        // Retten er til 2 med "1 portion guacamole"; mandag 2 personer og rester tirsdag til 2
+        Recipe tacos = recipe("Testtacos", 2);
+        component(tacos, guacamole, "1");
+        PlanMeal monday = day(1, 2, tacos);
+        leftovers(2, 2, monday);
+
+        // Faktor 1 × 4 / 2 = 2: guacamolens egne 4 portioner bruges ikke
+        List<CalculatedLine> lines = calculator.calculate(meals, Map.of(guacamole.getId(), guacamole), KOLONIAL);
+        assertEquals(3, lines.size(), () -> lines.toString());
+        CalculatedLine avocados = byItem(lines, avocado);
+        assertEquals("6 stk", avocados.amountText());
+        assertAmount("6", avocados.neededAmount());
+        assertEquals("4 fed", byItem(lines, hvidloeg).amountText());
+        assertEquals("2 stk", byItem(lines, lime).amountText());
+        assertNull(byItem(lines, salt));
+        // "Fra hvilke retter" viser kun retten, ikke del-opskriften
+        assertEquals(List.of("Testtacos"), avocados.recipeNames());
+    }
+
+    @Test
+    void halvPortionLæggesSammenMedRettensEgneVarerOgUkendteOgIntervaller() {
+        Item avocado = item("Avocado", groent, Unit.STK, null);
+        Recipe guacamole = recipe("Guacamole", 4);
+        ingredient(guacamole, avocado, "3", Unit.STK);
+        ingredient(guacamole, null, "chili", "1", "2", Unit.STK, null);
+        Recipe salat = recipe("Testsalat", 4);
+        component(salat, guacamole, "0.5");
+        ingredient(salat, avocado, "1", Unit.STK);
+        day(3, 4, salat);
+
+        List<CalculatedLine> lines = calculator.calculate(meals, Map.of(guacamole.getId(), guacamole), KOLONIAL);
+        // 3 × 0,5 × 4 / 4 = 1,5 plus rettens egen avocado
+        assertEquals("2,5 stk", byItem(lines, avocado).amountText());
+        // Ukendt i del-opskriften: fri tekst under Kolonial, den høje værdi i intervallet
+        CalculatedLine chili = lines.stream().filter(l -> "chili".equals(l.text())).findFirst().orElseThrow();
+        assertEquals(KOLONIAL, chili.departmentId());
+        assertEquals("1 stk", chili.amountText());
+        assertEquals(List.of("Testsalat"), chili.recipeNames());
+    }
+
+    @Test
+    void delOpskriftDerIkkeErHentetStårSomUkendtLinje() {
+        Recipe guacamole = recipe("Guacamole", 4);
+        ingredient(guacamole, item("Avocado", groent, Unit.STK, null), "3", Unit.STK);
+        Recipe tacos = recipe("Testtacos", 2);
+        component(tacos, guacamole, "1");
+        day(1, 2, tacos);
+
+        // Uden del-opskrifterne (fx den gamle metode) forsvinder linjen ikke, men står som tekst
+        CalculatedLine line = only();
+        assertEquals("guacamole", line.text());
+        assertEquals("1 portion", line.amountText());
+    }
+
+    @Test
+    void sammeDelOpskriftIToRetterOgSelvPlanlagtLæggesSammenMedOmregningOgPakker() {
+        // QA: guacamolen bruges i to retter med forskellige gange og planlægges også selv samme uge
+        Item avocado = item("Avocado", groent, Unit.STK, null);
+        Item floede = item("Madlavningsfløde", kolonial, Unit.L, "0.25");
+        Recipe guacamole = recipe("Guacamole", 4);
+        ingredient(guacamole, avocado, "3", Unit.STK);
+        ingredient(guacamole, floede, "1", Unit.DL);
+        Recipe tacos = recipe("Testtacos", 2);
+        component(tacos, guacamole, "2");
+        Recipe salat = recipe("Testsalat", 4);
+        component(salat, guacamole, "0.5");
+        ingredient(salat, floede, "0.5", Unit.L);
+        day(1, 2, tacos);     // 2 × 2 / 2 = 2 gange: 6 avocado, 200 ml
+        day(2, 4, salat);     // 0,5 × 4 / 4 = 0,5 gange: 1,5 avocado, 50 ml, plus salatens 500 ml
+        day(3, 2, guacamole); // selv: 2 / 4 = 0,5 gange: 1,5 avocado, 50 ml
+
+        List<CalculatedLine> lines = calculator.calculate(meals, Map.of(guacamole.getId(), guacamole), KOLONIAL);
+        assertEquals(2, lines.size(), () -> lines.toString());
+        CalculatedLine avocados = byItem(lines, avocado);
+        assertAmount("9", avocados.neededAmount());
+        assertEquals("9 stk", avocados.amountText());
+        assertEquals(List.of("Testtacos", "Testsalat", "Guacamole"), avocados.recipeNames());
+        CalculatedLine cream = byItem(lines, floede);
+        assertAmount("800", cream.neededAmount());
+        assertEquals(Unit.ML, cream.neededUnit());
+        assertEquals(4, cream.packages());
+        assertEquals(List.of("Testtacos", "Testsalat", "Guacamole"), cream.recipeNames());
+    }
+
+    @Test
+    void delOpskriftMedKunBasisvarerGiverIngenLinjer() {
+        // QA: en del-opskrift med kun basisvarer (salt, vand) må ikke give en tom linje eller en linje med navnet
+        Recipe lage = recipe("Testlage", 2);
+        ingredient(lage, staple("Salt", Unit.G), "10", Unit.G);
+        ingredient(lage, staple("Vand", Unit.DL), "2", Unit.DL);
+        Recipe agurk = recipe("Testagurk", 2);
+        component(agurk, lage, "1");
+        day(1, 4, agurk);
+
+        assertEquals(List.of(), calculator.calculate(meals, Map.of(lage.getId(), lage), KOLONIAL));
     }
 }

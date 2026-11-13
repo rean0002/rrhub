@@ -41,7 +41,8 @@ public class RecipeParseService {
         for (int i = 0; i < ingredients.size(); i++) {
             ParsedIngredient ingredient = ingredients.get(i);
             linked.add(LinkedIngredient.of(ingredient, stepIndexes.get(i)));
-            if (ingredient.itemId() == null) {
+            // En del-opskrift ("1 portion guacamole") har ingen vare, men skal ikke tjekkes
+            if (ingredient.itemId() == null && ingredient.componentRecipeId() == null) {
                 unknown++;
             }
         }

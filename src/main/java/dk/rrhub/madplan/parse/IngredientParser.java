@@ -44,6 +44,9 @@ import java.util.Optional;
  */
 public final class IngredientParser {
 
+    /** unitLabel for "1 portion …" og "2 portioner …". Kun efter en mængde, som "fed". */
+    public static final String PORTION = "portion";
+
     public static final int MAX_CHARS = 10_000;
     public static final int MAX_LINES = 200;
 
@@ -118,6 +121,10 @@ public final class IngredientParser {
         UNITS.put("ds", new UnitDef(Kind.PACKAGE, Unit.PK, null, "dåse"));
         words(Kind.LABEL, null, "fed", "skive", "skiver", "stængel", "stængler", "kvist", "kviste", "rulle", "ruller",
                 "plade", "plader");
+        // "1 portion guacamole": en del-opskrift (trin 6h), hvis navnet er en af husstandens opskrifter
+        // (IngredientParseService). Ellers en almindelig ukendt ingrediens med ordet "portion"
+        UNITS.put("portion", new UnitDef(Kind.LABEL, null, null, PORTION));
+        UNITS.put("portioner", new UnitDef(Kind.LABEL, null, null, PORTION));
         UNITS.put("clove", CLOVE);
         UNITS.put("cloves", CLOVE);
         words(Kind.STANDALONE_LABEL, null, "knivspids", "knivspidser", "håndfuld", "håndfulde", "nip");
@@ -200,7 +207,7 @@ public final class IngredientParser {
         String note = p.note() == null ? extra : p.note() + ", " + extra;
         return new ParsedIngredient(p.rawText(), p.splitFrom(), p.group(), p.amountMin(), p.amount(), p.unit(),
                 p.unitLabel(), p.name(), note, p.convertedFrom(), p.itemId(), p.itemName(), p.isStaple(),
-                p.matchedAliasId(), p.matchedAlias());
+                p.matchedAliasId(), p.matchedAlias(), p.componentRecipeId(), p.componentRecipeName());
     }
 
     /** Kan kaldes før kataloget hentes, så for stort input afvises uden et databaseopslag. */

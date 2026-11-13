@@ -1,8 +1,9 @@
 -- =====================================================================
 -- RRhub – databaseskema (PostgreSQL 16)
 -- Køres automatisk af docker compose, første gang databasen er tom.
--- Filen kan køres igen uden fejl (IF NOT EXISTS / ON CONFLICT DO NOTHING).
--- Efter første deploy laves ændringer som scripts i database/migrations/.
+-- Filen kan køres igen uden fejl (IF NOT EXISTS / ON CONFLICT DO NOTHING), men den ændrer ikke tabeller, der
+-- allerede findes. Ændringer af en eksisterende tabel kommer derfor også som en idempotent migration i
+-- database/migrations/ (se README).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -98,6 +99,9 @@ CREATE TABLE IF NOT EXISTS recipe_step (
 -- recipe_ingredient: en ingrediens. item_id NULL = ukendt vare (kan kobles senere).
 -- Interval "3-4" giver amount_min 3 og amount 4. "1 bundt koriander": unit PK og unit_label 'bundt'.
 -- step_id: det trin, ingrediensen bruges i (højst ét).
+-- component_recipe_id (trin 6h): linjen er en del-opskrift ("1 portion guacamole"). amount er antal gange (1, 0,5, 2),
+-- unit er NULL og unit_label 'portion'. Kun ét niveau (tjekkes i RecipeService). RESTRICT: en del-opskrift i brug kan
+-- ikke slettes (RecipeService giver 409 først). Ændringer her kommer også som migration i database/migrations/.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS recipe_ingredient (
     id         SERIAL        PRIMARY KEY,
@@ -114,12 +118,21 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient (
     unit_label VARCHAR(20)   NULL,                 -- "fed", "skiver", "knivspids", "dåse"
     note       VARCHAR(100)  NULL,
     step_id    INTEGER       NULL REFERENCES recipe_step(id) ON DELETE SET NULL,
+    component_recipe_id INTEGER NULL REFERENCES recipe(id) ON DELETE RESTRICT,
     CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
     CHECK (unit IS NULL OR amount IS NOT NULL),
-    CHECK (unit IS NULL OR unit_label IS NULL OR unit = 'PK')
+    CHECK (unit IS NULL OR unit_label IS NULL OR unit = 'PK'),
+    -- En del-opskrift har antal gange og ingen vare, enhed eller interval
+    CONSTRAINT recipe_ingredient_component_check CHECK (component_recipe_id IS NULL
+        OR (item_id IS NULL AND unit IS NULL AND amount IS NOT NULL AND amount_min IS NULL)),
+    CONSTRAINT recipe_ingredient_component_self_check CHECK (component_recipe_id <> recipe_id)
 );
 CREATE INDEX IF NOT EXISTS recipe_ingredient_recipe_idx ON recipe_ingredient (recipe_id);
 CREATE INDEX IF NOT EXISTS recipe_ingredient_item_idx ON recipe_ingredient (item_id);
+-- Samme del-opskrift højst én gang pr. ret, og opslag "hvilke retter bruger guacamole?" (sletning, 409)
+CREATE UNIQUE INDEX IF NOT EXISTS recipe_ingredient_component_uq ON recipe_ingredient (recipe_id, component_recipe_id)
+    WHERE component_recipe_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS recipe_ingredient_component_idx ON recipe_ingredient (component_recipe_id);
 
 -- ---------------------------------------------------------------------
 -- recipe_image: rettens ene billede (trin 6d). Altid en JPEG, som serveren selv har omkodet, så der

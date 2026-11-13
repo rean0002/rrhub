@@ -23,6 +23,9 @@ import java.math.BigDecimal;
  * @param matchedAliasId aliasset, varen blev fundet via ("soya" for Sojasauce), eller null ved varens eget navn
  *                       eller en ukendt vare. Formularen bruger det, når en kobling rettes, så aliasset kan fjernes
  * @param matchedAlias   aliassets tekst, som den står i kataloget, eller null
+ * @param componentRecipeId   del-opskriften ("1 portion guacamole", trin 6h), eller null. Så er itemId og aliasset
+ *                            null, og amount er antal gange
+ * @param componentRecipeName del-opskriftens navn, som det står i opskrifterne, eller null
  */
 public record ParsedIngredient(
         String rawText,
@@ -39,7 +42,9 @@ public record ParsedIngredient(
         String itemName,
         boolean isStaple,
         Integer matchedAliasId,
-        String matchedAlias) {
+        String matchedAlias,
+        Integer componentRecipeId,
+        String componentRecipeName) {
 
     /** Uden alias: et match på varens eget navn eller en ukendt vare. */
     public ParsedIngredient(String rawText, String splitFrom, String group, BigDecimal amountMin, BigDecimal amount,
@@ -47,5 +52,20 @@ public record ParsedIngredient(
                             Integer itemId, String itemName, boolean isStaple) {
         this(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note, convertedFrom, itemId,
                 itemName, isStaple, null, null);
+    }
+
+    /** Ikke en del-opskrift. */
+    public ParsedIngredient(String rawText, String splitFrom, String group, BigDecimal amountMin, BigDecimal amount,
+                            Unit unit, String unitLabel, String name, String note, String convertedFrom,
+                            Integer itemId, String itemName, boolean isStaple, Integer matchedAliasId,
+                            String matchedAlias) {
+        this(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note, convertedFrom, itemId,
+                itemName, isStaple, matchedAliasId, matchedAlias, null, null);
+    }
+
+    /** Samme linje som del-opskrift: opskriften vinder over en vare med samme navn, så vare og alias fjernes. */
+    public ParsedIngredient asComponent(Integer recipeId, String recipeName) {
+        return new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note,
+                convertedFrom, null, null, false, null, null, recipeId, recipeName);
     }
 }

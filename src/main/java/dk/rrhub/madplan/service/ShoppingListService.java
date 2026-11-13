@@ -15,11 +15,15 @@ import dk.rrhub.madplan.dto.WeekPath;
 import dk.rrhub.madplan.model.CalculatedLine;
 import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.LineStatus;
+import dk.rrhub.madplan.model.PlanMeal;
+import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeIngredient;
 import dk.rrhub.madplan.model.ShoppingList;
 import dk.rrhub.madplan.model.ShoppingListLine;
 import dk.rrhub.madplan.model.WeekPlan;
 import dk.rrhub.madplan.repository.ItemRepository;
 import dk.rrhub.madplan.repository.PlanMealRepository;
+import dk.rrhub.madplan.repository.RecipeRepository;
 import dk.rrhub.madplan.repository.ShoppingListLineRepository;
 import dk.rrhub.madplan.repository.ShoppingListRepository;
 import dk.rrhub.madplan.repository.WeekPlanRepository;
@@ -33,11 +37,13 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Ugens indkøbsliste (trin 9): fletning med planen, revision, afkrydsning og manuelle linjer.
@@ -76,11 +82,12 @@ public class ShoppingListService {
     private final DepartmentRepository departments;
     private final ShoppingListCalculator calculator;
     private final CurrentHousehold currentHousehold;
+    private final RecipeRepository recipes;
 
     public ShoppingListService(WeekPlanRepository weeks, PlanMealRepository meals, ShoppingListRepository lists,
                                ShoppingListLineRepository lines, ItemRepository items,
                                DepartmentRepository departments, ShoppingListCalculator calculator,
-                               CurrentHousehold currentHousehold) {
+                               CurrentHousehold currentHousehold, RecipeRepository recipes) {
         this.weeks = weeks;
         this.meals = meals;
         this.lists = lists;
@@ -89,6 +96,7 @@ public class ShoppingListService {
         this.departments = departments;
         this.calculator = calculator;
         this.currentHousehold = currentHousehold;
+        this.recipes = recipes;
     }
 
     /**
@@ -138,7 +146,8 @@ public class ShoppingListService {
         Integer householdId = week.getHousehold().getId();
         Integer unknownDepartmentId = departments.findByHouseholdIdAndName(householdId, UNKNOWN_DEPARTMENT)
                 .map(Department::getId).orElse(null);
-        List<CalculatedLine> calculated = calculator.calculate(meals.findForShoppingList(week.getId()),
+        List<PlanMeal> weekMeals = meals.findForShoppingList(week.getId());
+        List<CalculatedLine> calculated = calculator.calculate(weekMeals, components(weekMeals, householdId),
                 unknownDepartmentId);
         if (!calculated.isEmpty()) {
             lists.insertIfMissing(week.getId());
@@ -157,6 +166,32 @@ public class ShoppingListService {
             list.bumpRevision();
         }
         return list;
+    }
+
+    /**
+     * Del-opskrifterne, som ugens retter bruger ("1 portion guacamole", trin 6h), med ingredienser, varer og
+     * afdelinger i én forespørgsel. Ingen forespørgsel, når ingen ret har del-opskrifter. Låses ikke: ændringer i
+     * opskrifter slår igennem ved næste planændring eller "Opdater liste" (plan-v1, regel 1).
+     */
+    private Map<Integer, Recipe> components(List<PlanMeal> weekMeals, Integer householdId) {
+        Set<Integer> ids = new HashSet<>();
+        for (PlanMeal meal : weekMeals) {
+            if (meal.getRecipe() != null) {
+                for (RecipeIngredient ingredient : meal.getRecipe().getIngredients()) {
+                    if (ingredient.isComponent()) {
+                        ids.add(ingredient.getComponentRecipeId());
+                    }
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, Recipe> byId = new HashMap<>();
+        for (Recipe recipe : recipes.findAllWithIngredients(ids, householdId)) {
+            byId.put(recipe.getId(), recipe);
+        }
+        return byId;
     }
 
     /**

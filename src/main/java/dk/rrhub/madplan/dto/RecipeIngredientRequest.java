@@ -2,6 +2,7 @@ package dk.rrhub.madplan.dto;
 
 import dk.rrhub.madplan.model.RecipeIngredient;
 import dk.rrhub.madplan.model.Unit;
+import dk.rrhub.madplan.parse.IngredientParser;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -18,6 +19,8 @@ import java.math.BigDecimal;
  *
  * @param itemId    varen i kataloget, eller null for en ukendt vare
  * @param stepIndex index i opskriftens {@code steps}, eller null
+ * @param componentRecipeId del-opskriften ("1 portion guacamole", trin 6h), eller null. Så er {@code amount} antal
+ *                          gange, og der må ikke være vare, enhed eller interval. Gemmes med unitLabel "portion"
  */
 public record RecipeIngredientRequest(
         @NotBlank(message = "Ingrediensens tekst mangler.")
@@ -42,7 +45,8 @@ public record RecipeIngredientRequest(
         @Size(max = 100, message = "Noten må højst være 100 tegn.")
         String note,
         Integer itemId,
-        Integer stepIndex) {
+        Integer stepIndex,
+        Integer componentRecipeId) {
 
     public RecipeIngredientRequest {
         rawText = Texts.singleLine(rawText);
@@ -52,7 +56,9 @@ public record RecipeIngredientRequest(
         note = Texts.singleLineOrNull(note);
     }
 
+    /** Ingrediensens egne felter. En del-opskrift får altid unitLabel "portion" (se schema.sql). */
     public RecipeIngredient.Data toData() {
-        return new RecipeIngredient.Data(group, rawText, name, amountMin, amount, unit, unitLabel, note);
+        String label = componentRecipeId == null ? unitLabel : IngredientParser.PORTION;
+        return new RecipeIngredient.Data(group, rawText, name, amountMin, amount, unit, label, note);
     }
 }

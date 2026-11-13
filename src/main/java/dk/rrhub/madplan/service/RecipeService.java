@@ -1,10 +1,12 @@
 package dk.rrhub.madplan.service;
 
+import dk.rrhub.core.exception.ConflictException;
 import dk.rrhub.core.exception.InvalidInputException;
 import dk.rrhub.core.exception.NotFoundException;
 import dk.rrhub.core.repository.HouseholdRepository;
 import dk.rrhub.core.service.CurrentHousehold;
 import dk.rrhub.madplan.dto.MentionResponse;
+import dk.rrhub.madplan.dto.RecipeComponentResponse;
 import dk.rrhub.madplan.dto.RecipeDetail;
 import dk.rrhub.madplan.dto.RecipeIngredientRequest;
 import dk.rrhub.madplan.dto.RecipeIngredientResponse;
@@ -33,11 +35,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -47,12 +51,27 @@ import java.util.stream.Collectors;
  *
  * Svarene bygges her, inden transaktionen slutter, fordi trin, ingredienser og varer hentes dovent, og fordi de
  * fede ord i trinteksten ({@code steps[].mentions}) kræver varekataloget.
+ *
+ * <p><b>Del-opskrifter (trin 6h).</b> En ingrediens kan pege på en anden af husstandens opskrifter
+ * ({@code componentRecipeId}, "1 portion guacamole"). Der er kun ét niveau: en opskrift med del-opskrifter kan ikke
+ * selv bruges som del-opskrift, og en opskrift, der bruges som del-opskrift, kan ikke få del-opskrifter. En
+ * del-opskrift, der er i brug, kan ikke slettes (409).
+ *
+ * <p><b>Låse.</b> Ret og slet låser opskriften (FOR UPDATE) først. Får retten del-opskrifter, låses de bagefter med
+ * en delt lås (FOR SHARE, sorteret efter id), før reglerne tjekkes. En samtidig ændring, der giver en af dem egne
+ * del-opskrifter, eller en sletning af den, låser den med FOR UPDATE og venter derfor, og omvendt ser denne ændring
+ * deres resultat, når låsen fås. Så kan to samtidige PUT ikke tilsammen give to niveauer. Rækkefølgen ret, derefter
+ * del-opskrifter, kommer før alle ugeplanens låse (ret, uge, dage, liste, linjer), så den passer med
+ * WeekPlanService og {@link #delete}. To PUT, der samtidig gør hinandens opskrift til del-opskrift, kan give en
+ * deadlock; databasen afbryder så den ene, og den får 409 "Prøv igen" (ApiExceptionHandler). Den ville alligevel
+ * være blevet afvist som to niveauer.
  */
 @Service
 public class RecipeService {
 
     private static final Collator DANISH = Collator.getInstance(Locale.of("da", "DK"));
     private static final String FIX_FIELDS = "Ret de markerede felter.";
+    private static final String RECIPE_NOT_FOUND = "Opskriften findes ikke.";
 
     private final RecipeRepository recipes;
     private final ItemRepository items;
@@ -119,18 +138,22 @@ public class RecipeService {
     }
 
     /**
-     * @throws InvalidInputException (400) hvis en vare ikke hører til husstanden, eller et stepIndex ikke findes
+     * @throws InvalidInputException (400) hvis en vare eller del-opskrift ikke hører til husstanden, et stepIndex
+     *                               ikke findes, eller en del-opskrift ville give to niveauer
      */
     @Transactional
     public RecipeDetail create(RecipeRequest request) {
         Integer householdId = currentHousehold.householdId();
-        Map<Integer, Item> itemsById = checkedItems(request, householdId);
+        Map<String, String> errors = new LinkedHashMap<>();
+        Map<Integer, Item> itemsById = checkedItems(request, householdId, errors);
+        Map<Integer, Recipe> components = checkedComponents(request, null, householdId, errors);
+        throwIfAny(errors);
         Recipe recipe = new Recipe(households.getReferenceById(householdId), request.name(),
                 request.servings().shortValue(), request.sourceUrl(), request.notes());
         List<RecipeStep> steps = addSteps(recipe, request);
         // Trinene gemmes først, så ingredienserne kan indsættes med step_id med det samme
         recipes.saveAndFlush(recipe);
-        addIngredients(recipe, request, itemsById, steps);
+        addIngredients(recipe, request, itemsById, components, steps);
         recipes.flush();
         return detail(recipe);
     }
@@ -143,7 +166,12 @@ public class RecipeService {
     @Transactional
     public RecipeDetail update(Integer id, RecipeRequest request) {
         Recipe recipe = findForUpdate(id);
-        Map<Integer, Item> itemsById = checkedItems(request, recipe.getHousehold().getId());
+        Integer householdId = recipe.getHousehold().getId();
+        Map<String, String> errors = new LinkedHashMap<>();
+        Map<Integer, Item> itemsById = checkedItems(request, householdId, errors);
+        // Efter rettens egen lås, se "Låse" øverst
+        Map<Integer, Recipe> components = checkedComponents(request, recipe, householdId, errors);
+        throwIfAny(errors);
         recipe.update(request.name(), request.servings().shortValue(), request.sourceUrl(), request.notes());
         recipe.clearContent();
         // De gamle trin skal slettes, før de nye indsættes, ellers rammer de UNIQUE (recipe_id, position)
@@ -151,7 +179,7 @@ public class RecipeService {
         List<RecipeStep> steps = addSteps(recipe, request);
         // Trinene gemmes før ingredienserne, så step_id indsættes med det samme
         recipes.flush();
-        addIngredients(recipe, request, itemsById, steps);
+        addIngredients(recipe, request, itemsById, components, steps);
         recipes.flush();
         return detail(recipe);
     }
@@ -168,10 +196,20 @@ public class RecipeService {
      * databasen sætter deres recipe_id til NULL (ON DELETE SET NULL), og restedage fra dem tømmes bagefter, ligesom
      * når en kildedag slettes. Opskrifter slettes altså også, når de er brugt i en plan (ingen 409). Dagene i de uger,
      * hvor retten er planlagt, låses først, så en samtidig planlægning hverken giver deadlock eller en forkert 409.
+     *
+     * @throws ConflictException (409) hvis opskriften bruges som del-opskrift i en anden ret. Tjekkes efter låsen, så
+     *                           en samtidig PUT, der gør den til del-opskrift (og låser den FOR SHARE), enten er gemt
+     *                           og ses her, eller venter og så ikke finder den. RESTRICT i databasen er sikkerhedsnettet
      */
     @Transactional
     public void delete(Integer id) {
         Recipe recipe = findForUpdate(id);
+        List<String> parents = new ArrayList<>(recipes.findParentNames(id));
+        if (!parents.isEmpty()) {
+            parents.sort(DANISH);
+            throw new ConflictException(null, recipe.getName() + " bruges i " + danishList(parents)
+                    + ". Fjern den derfra først.");
+        }
         Integer householdId = recipe.getHousehold().getId();
         // Låserækkefølge som i WeekPlanService: retten, derefter ugernes dage sorteret efter uge og dag
         planMeals.lockWeeksUsingRecipe(id);
@@ -189,14 +227,13 @@ public class RecipeService {
      * findes) giver en fejl ved feltet, fx {@code ingredients[3].itemId}. stepIndex tjekkes også her, selv om
      * Bean Validation allerede gør det, så servicen aldrig gemmer en ingrediens ved et forkert trin.
      */
-    private Map<Integer, Item> checkedItems(RecipeRequest request, Integer householdId) {
+    private Map<Integer, Item> checkedItems(RecipeRequest request, Integer householdId, Map<String, String> errors) {
         List<RecipeIngredientRequest> ingredients = request.ingredients();
         Set<Integer> ids = ingredients.stream().map(RecipeIngredientRequest::itemId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Integer, Item> found = ids.isEmpty() ? Map.of()
                 : items.findAllByIdInAndHouseholdId(ids, householdId).stream()
                 .collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<String, String> errors = new LinkedHashMap<>();
         int stepCount = request.steps().size();
         for (int i = 0; i < ingredients.size(); i++) {
             RecipeIngredientRequest ingredient = ingredients.get(i);
@@ -208,10 +245,69 @@ public class RecipeService {
                 errors.put("ingredients[" + i + "].stepIndex", "Trinnet findes ikke.");
             }
         }
+        return found;
+    }
+
+    /**
+     * Del-opskrifterne, som ingredienserne peger på, låst med FOR SHARE (se "Låse" øverst) og tjekket. Fejlen står ved
+     * {@code ingredients[i].componentRecipeId}: en opskrift fra en anden husstand (eller en, der ikke findes),
+     * retten selv, en del-opskrift, der selv har del-opskrifter, og en ret, der selv bruges som del-opskrift. At en
+     * del-opskrift ikke står to gange og ikke har vare, enhed eller interval, tjekker RecipeRequestValidator.
+     *
+     * @param parent retten, der rettes, eller null ved oprettelse
+     */
+    private Map<Integer, Recipe> checkedComponents(RecipeRequest request, Recipe parent, Integer householdId,
+                                                   Map<String, String> errors) {
+        List<RecipeIngredientRequest> ingredients = request.ingredients();
+        Set<Integer> ids = ingredients.stream().map(RecipeIngredientRequest::componentRecipeId)
+                .filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new));
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Integer parentId = parent == null ? null : parent.getId();
+        if (parentId != null) {
+            ids.remove(parentId); // retten selv er allerede låst og afvises nedenfor
+        }
+        Map<Integer, Recipe> found = ids.isEmpty() ? Map.of()
+                : recipes.findAllForShare(ids, householdId).stream()
+                .collect(Collectors.toMap(Recipe::getId, Function.identity()));
+        Set<Integer> withComponents = found.isEmpty() ? Set.of()
+                : new HashSet<>(recipes.findIdsWithComponents(found.keySet()));
+        List<String> usedIn = new ArrayList<>(parentId == null ? List.of() : recipes.findParentNames(parentId));
+        usedIn.sort(DANISH);
+        for (int i = 0; i < ingredients.size(); i++) {
+            Integer componentId = ingredients.get(i).componentRecipeId();
+            if (componentId == null) {
+                continue;
+            }
+            String field = "ingredients[" + i + "].componentRecipeId";
+            if (componentId.equals(parentId)) {
+                errors.put(field, "En opskrift kan ikke bruge sig selv.");
+            } else if (!found.containsKey(componentId)) {
+                errors.put(field, RECIPE_NOT_FOUND);
+            } else if (withComponents.contains(componentId)) {
+                errors.put(field, found.get(componentId).getName()
+                        + " bruger selv en del-opskrift og kan ikke bruges her. Der er kun ét niveau.");
+            } else if (!usedIn.isEmpty()) {
+                errors.put(field, "Retten bruges selv som del-opskrift i " + danishList(usedIn)
+                        + " og kan ikke have del-opskrifter. Der er kun ét niveau.");
+            }
+        }
+        return found;
+    }
+
+    private static void throwIfAny(Map<String, String> errors) {
         if (!errors.isEmpty()) {
             throw InvalidInputException.ofFields(FIX_FIELDS, errors);
         }
-        return found;
+    }
+
+    /** "A", "A og B", "A, B og C". */
+    static String danishList(List<String> names) {
+        if (names.size() <= 1) {
+            return String.join("", names);
+        }
+        return String.join(", ", names.subList(0, names.size() - 1)) + " og " + names.get(names.size() - 1);
     }
 
     /** Lægger trinene på opskriften i rækkefølge og giver dem, så stepIndex kan slås op. */
@@ -223,19 +319,67 @@ public class RecipeService {
         return steps;
     }
 
-    /** Lægger ingredienserne på opskriften i rækkefølge. stepIndex bliver til det tilsvarende trin. */
+    /**
+     * Lægger ingredienserne på opskriften i rækkefølge. stepIndex bliver til det tilsvarende trin og componentRecipeId
+     * til den låste del-opskrift.
+     */
     private static void addIngredients(Recipe recipe, RecipeRequest request, Map<Integer, Item> itemsById,
-                                       List<RecipeStep> steps) {
+                                       Map<Integer, Recipe> components, List<RecipeStep> steps) {
         for (RecipeIngredientRequest ingredient : request.ingredients()) {
             Item item = ingredient.itemId() == null ? null : itemsById.get(ingredient.itemId());
             RecipeStep step = ingredient.stepIndex() == null ? null : steps.get(ingredient.stepIndex());
-            recipe.addIngredient(ingredient.toData(), item, step);
+            Recipe component = ingredient.componentRecipeId() == null ? null
+                    : components.get(ingredient.componentRecipeId());
+            recipe.addIngredient(ingredient.toData(), item, step, component);
         }
     }
 
     // ---------- Svar ----------
 
+    /** Ingredienser og trin (med fede ord) for én opskrift, som både retten og dens del-opskrifter vises med. */
+    private record Content(List<RecipeIngredientResponse> ingredients, List<RecipeStepResponse> steps) {
+    }
+
     private RecipeDetail detail(Recipe recipe) {
+        // Del-opskrifterne hentes først, så navnene på rettens del-opskriftslinjer ikke giver en forespørgsel hver
+        List<Recipe> components = components(recipe);
+        boolean anyIngredients = !recipe.getIngredients().isEmpty()
+                || components.stream().anyMatch(c -> !c.getIngredients().isEmpty());
+        Map<Integer, List<String>> catalog = anyIngredients ? ingredientParseService.catalogNames() : Map.of();
+        Content own = content(recipe, catalog);
+        List<RecipeComponentResponse> componentResponses = new ArrayList<>();
+        for (Recipe component : components) {
+            Content content = content(component, catalog);
+            componentResponses.add(new RecipeComponentResponse(component.getId(), component.getName(),
+                    component.getServings(), content.ingredients(), content.steps(), component.getNotes()));
+        }
+        return new RecipeDetail(recipe.getId(), recipe.getName(), recipe.getServings(), recipe.getSourceUrl(),
+                recipe.getNotes(), recipe.isFavorite(), RecipeSummary.imageVersion(recipe), own.ingredients(),
+                own.steps(), recipe.unknownCount(), componentResponses);
+    }
+
+    /**
+     * Rettens del-opskrifter i den rækkefølge, de først nævnes, med ingredienser, varer og trin. To forespørgsler
+     * uanset antal (ingredienser og trin hver for sig, fordi to lister ikke kan join-fetches sammen).
+     */
+    private List<Recipe> components(Recipe recipe) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (RecipeIngredient ingredient : recipe.getIngredients()) {
+            if (ingredient.isComponent()) {
+                ids.add(ingredient.getComponentRecipeId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Integer householdId = recipe.getHousehold().getId();
+        Map<Integer, Recipe> byId = recipes.findAllWithIngredients(ids, householdId).stream()
+                .collect(Collectors.toMap(Recipe::getId, Function.identity(), (a, b) -> a));
+        recipes.findAllWithSteps(ids, householdId);
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+    }
+
+    private static Content content(Recipe recipe, Map<Integer, List<String>> catalog) {
         List<RecipeStep> steps = recipe.getSteps();
         List<RecipeIngredient> ingredients = recipe.getIngredients();
         List<Integer> stepIndexes = new ArrayList<>();
@@ -247,8 +391,6 @@ public class RecipeService {
         }
 
         // Samme navne som trinkoblingen (regel 11): varens navn og aliasser, og alle kendte navne i kataloget
-        Map<Integer, List<String>> catalog = ingredients.isEmpty() ? Map.of()
-                : ingredientParseService.catalogNames();
         Set<String> knownNames = new HashSet<>();
         catalog.values().forEach(knownNames::addAll);
         for (RecipeIngredient ingredient : ingredients) {
@@ -279,9 +421,7 @@ public class RecipeService {
                     .toList();
             stepResponses.add(new RecipeStepResponse(s, text, ingredientIds, mentions));
         }
-
-        return new RecipeDetail(recipe.getId(), recipe.getName(), recipe.getServings(), recipe.getSourceUrl(),
-                recipe.getNotes(), recipe.isFavorite(), RecipeSummary.imageVersion(recipe), ingredientResponses, stepResponses, recipe.unknownCount());
+        return new Content(ingredientResponses, stepResponses);
     }
 
     /**
@@ -309,6 +449,6 @@ public class RecipeService {
     }
 
     private static NotFoundException notFound() {
-        return new NotFoundException("Opskriften findes ikke.");
+        return new NotFoundException(RECIPE_NOT_FOUND);
     }
 }

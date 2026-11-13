@@ -68,4 +68,10 @@ public record ParsedIngredient(
         return new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note,
                 convertedFrom, null, null, false, null, null, recipeId, recipeName);
     }
+
+    /** Som {@link #asComponent(Integer, String)}, men med et andet navn og en anden note (hele linjen var navnet). */
+    public ParsedIngredient asComponent(Integer recipeId, String recipeName, String newName, String newNote) {
+        return new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, newName, newNote,
+                convertedFrom, null, null, false, null, null, recipeId, recipeName);
+    }
 }

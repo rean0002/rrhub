@@ -20,9 +20,11 @@
  *
  * Sikkerhed: al tekst fra serveren sættes med textContent eller som tekstnoder, aldrig innerHTML.
  */
-import { $, el, icon, persText, stepTextNode, ingredientRow, ingredientGroupNodes } from "./recipe-ui.js";
 import {
-    groupsOf, stepParts, partsText, linkedIngredients, stepTextSize, tipLines, hasTips,
+    $, el, icon, persText, stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, toneClass,
+} from "./recipe-ui.js";
+import {
+    groupsOf, componentMeta, stepParts, partsText, linkedIngredients, stepTextSize, tipLines, hasTips,
     nextPos, prevPos, direction, navLabels, hashFor, parseHash, samePos, swipeAction, announcement,
 } from "./recipe-steps.js";
 
@@ -36,11 +38,16 @@ const ICON = {
 const svg = (name) => icon(null, ...ICON[name]);
 
 /**
- * ctx: {recipe, steps (sorteret), ingredientsById, amountFor(ingredient), getPersons(), setPersons(n),
- * limits() -> {min, max}, onOpen(), onClose()}.
+ * ctx: {recipe, view (withComponents i recipe-steps.js: flad trinliste med del-opskrifternes trin), amountFor(ingredient),
+ * getPersons(), setPersons(n), limits() -> {min, max}, onOpen(), onClose()}.
+ *
+ * Del-opskrifter (trin 6i): trinene tælles samlet ("Trin 4 af 7"). Et trin fra en del-opskrift har dens navn over
+ * overskriften, og "Til dette trin" og de resterende streger i fremskridtet står på dens farve. "Find frem" viser
+ * del-opskriften som sidste gruppe uden link.
  */
 export function createCookMode(ctx) {
-    const { recipe, steps } = ctx;
+    const { recipe, view } = ctx;
+    const steps = view.steps;
     const total = steps.length;
     const tips = hasTips(recipe.notes);
     const main = $("cook");
@@ -221,7 +228,12 @@ export function createCookMode(ctx) {
     function progress(upto) {
         const p = el("div", "progress");
         p.setAttribute("aria-hidden", "true");
-        for (let i = 1; i <= total; i++) p.append(el("span", i <= upto ? "on" : null));
+        for (let i = 1; i <= total; i++) {
+            const component = steps[i - 1].component;
+            const span = el("span", i <= upto ? "on" : null);
+            if (component) span.classList.add(toneClass(component.id)); // kun synlig, før trinnet er klaret
+            p.append(span);
+        }
         return p;
     }
 
@@ -282,7 +294,7 @@ export function createCookMode(ctx) {
 
         let note = null;
         let list = null;
-        if (recipe.ingredients.length) {
+        if (view.ingredients.length || view.components.length) {
             const gather = el("section", "gather");
             gather.setAttribute("aria-labelledby", "cook-gather-h");
             const gh = el("h2", null, "Find frem");
@@ -298,15 +310,21 @@ export function createCookMode(ctx) {
             const n = ctx.getPersons();
             persAdd.textContent = persText(n);
             if (note) note.textContent = `Alt til ${n} personer. Mængderne står også ved hvert trin.`;
-            if (list) list.replaceChildren(...ingredientGroupNodes(groupsOf(recipe.ingredients), ctx.amountFor));
+            if (list) {
+                list.replaceChildren(...ingredientGroupNodes(groupsOf(view.ingredients), ctx.amountFor),
+                    ...view.components.map((c) => componentGroupNode(c, ctx.amountFor,
+                        componentMeta(c, recipe.servings, n))));
+            }
         };
     }
 
     function viewStep(dir) {
         const step = steps[pos.n - 1];
         main.append(bar(true), progress(pos.n));
-        const body = el("div", "cook-step" + (dir ? " " + dir : ""));
+        const tone = step.component ? " " + toneClass(step.component.id) : "";
+        const body = el("div", "cook-step" + tone + (dir ? " " + dir : ""));
         const left = el("div");
+        if (step.component) left.append(fromLabel(step.component));
         const h = el("h1", "step-head");
         h.id = "cook-h";
         h.tabIndex = -1;
@@ -317,10 +335,10 @@ export function createCookMode(ctx) {
         body.append(left, linkedSlot);
         main.append(body);
 
-        const linked = linkedIngredients(step, recipe.ingredients);
+        const linked = linkedIngredients(step, step.ingredients);
         refresh = () => {
             fillPersButton();
-            const { parts } = stepParts(step, ctx.ingredientsById, ctx.amountFor, { bind: true });
+            const { parts } = stepParts(step, step.ingredientsById, ctx.amountFor, { bind: true });
             const p = stepTextNode("p", "step-text", parts);
             p.id = "cook-step-text";
             const size = stepTextSize(partsText(parts).length);
@@ -475,7 +493,8 @@ export function createCookMode(ctx) {
         }
 
         // Én annoncering pr. skift (ikke ved åbning, hvor fokus står på overskriften)
-        const text = view === "step" ? $("cook-step-text")?.textContent ?? "" : "";
+        const part = view === "step" ? steps[target.n - 1].component : null; // del-opskriftens navn læses først
+        const text = view === "step" ? `${part ? part.name + ". " : ""}${$("cook-step-text")?.textContent ?? ""}` : "";
         live.textContent = from ? announcement(target, total, text, recipe.notes) : "";
 
         if (view === "done") letSleep();

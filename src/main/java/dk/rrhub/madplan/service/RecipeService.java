@@ -14,6 +14,7 @@ import dk.rrhub.madplan.dto.RecipeRequest;
 import dk.rrhub.madplan.dto.RecipeStepResponse;
 import dk.rrhub.madplan.dto.RecipeSummary;
 import dk.rrhub.madplan.dto.StepRequest;
+import dk.rrhub.madplan.dto.Texts;
 import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.Recipe;
 import dk.rrhub.madplan.model.RecipeIngredient;
@@ -276,24 +277,32 @@ public class RecipeService {
         List<String> usedIn = new ArrayList<>(parentId == null ? List.of() : recipes.findParentNames(parentId));
         usedIn.sort(DANISH);
         for (int i = 0; i < ingredients.size(); i++) {
-            Integer componentId = ingredients.get(i).componentRecipeId();
+            RecipeIngredientRequest ingredient = ingredients.get(i);
+            Integer componentId = ingredient.componentRecipeId();
             if (componentId == null) {
                 continue;
             }
             String field = "ingredients[" + i + "].componentRecipeId";
             if (componentId.equals(parentId)) {
-                errors.put(field, "En opskrift kan ikke bruge sig selv.");
+                errors.put(field, "En ret kan ikke bruge sig selv. Fjern linjen.");
             } else if (!found.containsKey(componentId)) {
-                errors.put(field, RECIPE_NOT_FOUND);
+                errors.put(field, componentNotFound(ingredient.name()));
             } else if (withComponents.contains(componentId)) {
                 errors.put(field, found.get(componentId).getName()
-                        + " bruger selv en del-opskrift og kan ikke bruges her. Der er kun ét niveau.");
+                        + " har selv en del-opskrift og kan ikke bruges her. Skriv ingredienserne ind i stedet.");
             } else if (!usedIn.isEmpty()) {
-                errors.put(field, "Retten bruges selv som del-opskrift i " + danishList(usedIn)
-                        + " og kan ikke have del-opskrifter. Der er kun ét niveau.");
+                errors.put(field, "Retten bruges selv i " + danishList(usedIn)
+                        + " og kan derfor ikke have en del-opskrift. Skriv ingredienserne ind i stedet.");
             }
         }
         return found;
+    }
+
+    /** "Guacamole findes ikke længere. Ret navnet, eller fjern linjen." med navnet, som det står på linjen. */
+    static String componentNotFound(String name) {
+        String shown = Texts.capitalized(name == null ? null : name.strip());
+        return (shown == null || shown.isEmpty() ? "Opskriften" : shown)
+                + " findes ikke længere. Ret navnet, eller fjern linjen.";
     }
 
     private static void throwIfAny(Map<String, String> errors) {

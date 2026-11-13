@@ -2,6 +2,11 @@
  * Én opskrift (opskrift.html?id=N): forside i rettens farve, portionsvælger, ingredienser i grupper,
  * trin med egne skalerede mængder i fed og tips til sidst. Følger design/v1b/opskrift.html.
  *
+ * Del-opskrifter (trin 6i, design/v1b/del-opskrift-spec.md): "1 portion guacamole" vises som en gruppe efter rettens
+ * egne med link til guacamolen, og guacamolens trin står i trinlisten efter det trin, linjen er koblet til (ellers
+ * før trin 1), med navnet over og nummeret på dens farve. Listen bygges af withComponents i recipe-steps.js, som
+ * kogetilstanden også bruger.
+ *
  * Billedet (trin 6e): har retten et billede, hentes det med login og vises øverst; navnet flytter ned under det.
  * Uden billede (eller hvis det ikke kan hentes) er farvefladen forsiden, og kameraknappen i hjørnet tager et
  * billede, der gøres klar i browseren og gemmes med det samme. Erstat og fjern sker i formularen.
@@ -11,13 +16,12 @@
  * Sikkerhed: al tekst fra serveren sættes med textContent, og de fede mængder i trinene bygges som DOM-noder
  * (tekststykker + <strong>), aldrig med innerHTML. Kildelinket får kun en href, hvis den starter med http(s)://.
  */
-import { formatAmount } from "./amount.js";
 import {
     $, el, icon, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText,
-    stepTextNode, ingredientRow, ingredientGroupNodes,
+    stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel,
 } from "./recipe-ui.js";
 import { prepareImage, uploadImage, fetchImageUrl } from "./recipe-image.js";
-import { sortedSteps, groupsOf, stepParts, linkedIngredients } from "./recipe-steps.js";
+import { groupsOf, stepParts, linkedIngredients, withComponents, viewAmount, componentMeta } from "./recipe-steps.js";
 import { createCookMode } from "./cook-mode.js";
 
 const MIN_PERSONS = 1;
@@ -25,7 +29,7 @@ const MAX_PERSONS = 50;
 
 let recipe = null;
 let persons = 4;
-let ingredientsById = new Map();
+let view = null; // withComponents(recipe): flad trinliste med del-opskrifternes trin sat ind (trin 6i)
 let steps = [];
 let cook = null;
 
@@ -51,7 +55,8 @@ function savePersons(id, n) {
 /** Opskrifter til flere end 50 kan stadig vises med deres eget antal. */
 const maxPersons = () => Math.max(MAX_PERSONS, recipe?.servings ?? 0);
 
-const amountFor = (ingredient) => formatAmount(ingredient, recipe.servings, persons);
+/** Mængden til det valgte antal personer; del-opskriftens ingredienser også gange antal portioner (viewAmount). */
+const amountFor = (ingredient) => viewAmount(ingredient, recipe.servings, persons);
 
 // ---------- Forside ----------
 
@@ -215,7 +220,12 @@ function setPersons(n) {
 // ---------- Ingredienser ----------
 
 function renderIngredients() {
-    const nodes = ingredientGroupNodes(groupsOf(recipe.ingredients), amountFor, { unknown: true });
+    const nodes = ingredientGroupNodes(groupsOf(view.ingredients), amountFor, { unknown: true });
+    // Del-opskrifterne som grupper efter rettens egne, med link til dem (trin 6i). Deres ukendte varer tjekkes på
+    // del-opskriften selv, så "ukendt vare" står ikke her
+    for (const c of view.components) {
+        nodes.push(componentGroupNode(c, amountFor, componentMeta(c, recipe.servings, persons), { link: true }));
+    }
     if (nodes.length === 0) nodes.push(el("p", "state", "Opskriften har ingen ingredienser endnu."));
     $("ingredients").replaceChildren(...nodes);
 }
@@ -229,13 +239,14 @@ function renderIngredients() {
 function renderSteps() {
     $("no-steps").hidden = steps.length > 0;
     $("steps").replaceChildren(...steps.map((step, index) => {
-        const li = el("li", "step");
+        const li = el("li", step.component ? `step ${toneClass(step.component.id)}` : "step");
         li.append(el("span", "n", String(index + 1)));
         const body = el("div", "step-body");
-        const { parts, mentioned } = stepParts(step, ingredientsById, amountFor);
+        if (step.component) body.append(fromLabel(step.component)); // trin fra en del-opskrift
+        const { parts, mentioned } = stepParts(step, step.ingredientsById, amountFor);
         body.append(stepTextNode("p", null, parts));
 
-        const rest = linkedIngredients(step, recipe.ingredients, mentioned);
+        const rest = linkedIngredients(step, step.ingredients, mentioned);
         if (rest.length) {
             const ul = el("ul", "also");
             ul.setAttribute("aria-label", `Også i trin ${index + 1}`);
@@ -279,8 +290,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
     recipe.ingredients ??= [];
-    ingredientsById = new Map(recipe.ingredients.map((i) => [i.id, i]));
-    steps = sortedSteps(recipe.steps);
+    view = withComponents(recipe);
+    steps = view.steps;
     persons = readPersons(recipe.id, recipe.servings);
 
     renderHead();
@@ -319,8 +330,7 @@ function setUpCooking() {
     let scrollY = 0;
     cook = createCookMode({
         recipe,
-        steps,
-        ingredientsById,
+        view,
         amountFor,
         getPersons: () => persons,
         setPersons,

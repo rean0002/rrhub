@@ -223,7 +223,7 @@ test("forespørgslen sender det, forhåndsvisningen viser", () => {
         steps: [{ text: "Hak løget." }],
         ingredients: [{
             rawText: "1 løg", group: null, amountMin: null, amount: 1, unit: "STK", unitLabel: null, name: "løg",
-            note: null, itemId: 3, stepIndex: 0,
+            note: null, itemId: 3, stepIndex: 0, componentRecipeId: null,
         }],
     });
 });
@@ -603,4 +603,181 @@ test("indsæt: beskeden efter opdelingen", () => {
     assert.match(splitResultText(0, 0), /kunne ikke finde/);
     assert.equal(skippedSummary(1), "1 linje før opskriften er sprunget over");
     assert.equal(skippedSummary(3), "3 linjer før opskriften er sprunget over");
+});
+
+// ---------- Del-opskrifter (trin 6i) ----------
+
+import {
+    isComponent, possessive, componentStepNote, isUnmatchedPortion, unmatchedPortionText, isSelfComponent,
+} from "../../main/resources/static/js/recipe-text.js";
+
+const comp = (written, id, recipeName, extra = {}) => ing(written, {
+    rawText: `1 portion ${written}`, amount: 1, unitLabel: "portion", componentRecipeId: id,
+    componentRecipeName: recipeName, ...extra,
+});
+
+test("del-opskrift: buildRecipeRequest sender componentRecipeId, men ikke på en linje koblet til en vare", () => {
+    const parsed = {
+        ingredients: [comp("testsauce", 9, "Testsauce", { stepIndex: 0 }), ing("løg", { itemId: 3 }),
+            comp("testdip", 10, "Testdip", { itemId: 4 })],
+        steps: [{ text: "Lav saucen." }],
+        notes: null,
+    };
+    const body = buildRecipeRequest({ name: "Testskål", servings: 4, sourceUrl: "", tips: "" }, parsed);
+    assert.equal(body.ingredients[0].componentRecipeId, 9);
+    assert.equal(body.ingredients[0].amount, 1);
+    assert.equal(body.ingredients[0].unitLabel, "portion");
+    assert.equal(body.ingredients[0].stepIndex, 0);
+    assert.equal(body.ingredients[1].componentRecipeId, null);
+    assert.equal(body.ingredients[2].componentRecipeId, null);
+    assert.equal(body.ingredients[2].itemId, 4);
+});
+
+test("del-opskrift: genåbnet skrives linjen med del-opskriftens navn nu, så den findes igen", () => {
+    assert.equal(ingredientLine(comp("testsovs", 9, "Testsauce med chili")), "1 portion Testsauce med chili");
+    assert.equal(ingredientLine(comp("testsauce", 9, "Testsauce", { amount: 0.5 })), "½ portion Testsauce");
+    assert.equal(ingredientLine(comp("testsauce", 9, "Testsauce", { amount: 2 })), "2 portioner Testsauce");
+    assert.equal(ingredientLine(comp("testsauce", 9, "Testsauce", { amount: "1.5", note: "uden chili" })),
+        "1½ portioner Testsauce, uden chili");
+    const fields = recipeToFields({
+        name: "Testskål", servings: 4,
+        ingredients: [
+            { ...ing("ris", { amount: 250, unit: "G", rawText: "250 g ris" }), position: 0, group: "Til skålene" },
+            { ...comp("testsovs", 9, "Testsauce"), position: 1, group: "Til skålene" },
+        ],
+        steps: [],
+    });
+    assert.equal(fields.ingredientsText, "Til skålene:\n250 g ris\n1 portion Testsauce");
+});
+
+test("del-opskrift: tæller ikke som »skal tjekkes«, undtagen når retten bruger sig selv", () => {
+    const list = [comp("testsauce", 9, "Testsauce"), ing("pikantsauce", { unitLabel: "portion", amount: 1 }), ing("løg", { itemId: 3 })];
+    assert.equal(unknownCount(list), 1);
+    assert.equal(countSummary(list), "3 ingredienser læst · 1 skal tjekkes");
+    assert.equal(countSummary(list, 9), "3 ingredienser læst · 2 skal tjekkes");
+    assert.equal(countSummary([comp("testsauce", 9, "Testsauce")], 12), "1 ingrediens læst");
+    assert.ok(isSelfComponent(comp("testskål", 12, "Testskål"), 12));
+    assert.ok(!isSelfComponent(comp("testskål", 12, "Testskål"), null));
+});
+
+test("del-opskrift: varekoblinger rører den ikke, og den gemmes ikke som en linje uden vare", () => {
+    const links = new Map([["testsauce", { itemId: 5, itemName: "Testsauce på glas", isStaple: false }]]);
+    const [line] = applyLinks([comp("testsauce", 9, "Testsauce")], links);
+    assert.equal(line.itemId, null);
+    assert.equal(line.componentRecipeId, 9);
+    const saved = savedLinks({ ingredients: [comp("testsauce", 9, "Testsauce"), ing("løg")] });
+    assert.ok(!saved.has("testsauce"));
+    assert.deepEqual(saved.get("løg"), { itemId: null });
+    assert.ok(isComponent(line));
+});
+
+test("del-opskrift: en »portion«-linje uden opskrift får en tekst om navnet", () => {
+    assert.ok(isUnmatchedPortion(ing("pikantsauce", { unitLabel: "portion", amount: 1 })));
+    assert.ok(!isUnmatchedPortion(comp("testsauce", 9, "Testsauce")));
+    assert.ok(!isUnmatchedPortion(ing("pikantsauce", { unitLabel: "portion", amount: 1, itemId: 2 })));
+    assert.ok(!isUnmatchedPortion(ing("løg", { unitLabel: "fed" })));
+    assert.equal(unmatchedPortionText("pikantsauce"),
+        "Ingen opskrift hedder »pikantsauce«. Ret navnet, så det står som på opskriften, eller vælg en vare.");
+});
+
+test("del-opskrift: noten om, hvor trinene havner, i ejefald", () => {
+    assert.equal(possessive("Testsauce"), "Testsauces");
+    assert.equal(possessive("Testtacos"), "Testtacos'");
+    assert.equal(componentStepNote("Testdip"), "Testdips trin kommer lige efter dette trin.");
+});
+
+test("del-opskrift: den gemte trinkobling holder, når linjen skrives med det nye navn", () => {
+    const recipe = {
+        ingredients: [{ ...comp("testsovs", 9, "Testsauce", { rawText: "1 portion testsovs" }), position: 0, stepIndex: 1 }],
+        steps: [{ position: 0, text: "Kog risene." }, { position: 1, text: "Server." }],
+    };
+    // Parseren kobler den nye linje til trin 1, men den var gemt på trin 2
+    const parsed = {
+        ingredients: [comp("Testsauce", 9, "Testsauce", { rawText: "1 portion Testsauce", stepIndex: 0 })],
+        steps: [{ text: "Kog risene." }, { text: "Server." }],
+    };
+    const overrides = overridesFromSaved(recipe, parsed);
+    assert.equal(applyStepOverrides(parsed.ingredients, parsed.steps, overrides).ingredients[0].stepIndex, 1);
+});
+
+// ---------- QA trin 6i ----------
+
+import {
+    isUnmatchedPortion as qaIsUnmatchedPortion, isIntervalComponent, INTERVAL_COMPONENT_TEXT,
+    savedComponents, applySavedComponents,
+} from "../../main/resources/static/js/recipe-text.js";
+
+test("del-opskrift (QA): »1–2 portioner peanutsauce« er et interval, ikke et ukendt opskriftsnavn", () => {
+    // Parseren finder nu opskriften også med interval (IngredientParseService) og kobler ikke varen
+    const line = comp("peanutsauce", 9, "Peanutsauce", { rawText: "1-2 portioner peanutsauce", amountMin: 1, amount: 2 });
+    assert.equal(qaIsUnmatchedPortion(line), false);
+    assert.ok(isIntervalComponent(line));
+    assert.ok(!isIntervalComponent(comp("peanutsauce", 9, "Peanutsauce")));
+    assert.equal(INTERVAL_COMPONENT_TEXT, "En del-opskrift kan ikke have et interval. Skriv fx »1 portion«.");
+    // Den tæller som »skal tjekkes«, og gem sender intervallet med, så serveren svarer ved linjen
+    assert.equal(countSummary([line]), "1 ingrediens læst · 1 skal tjekkes");
+    const body = buildRecipeRequest({ name: "Testskål", servings: 4 }, { ingredients: [line], steps: [], notes: null });
+    assert.equal(body.ingredients[0].componentRecipeId, 9);
+    assert.equal(body.ingredients[0].amountMin, 1);
+});
+
+test("del-opskrift (QA B1): en uændret linje mister aldrig sin gemte del-opskrift, selv om parseren ikke finder den", () => {
+    const recipe = {
+        ingredients: [
+            { ...ing("løg", { rawText: "1 løg", itemId: 3 }), position: 0, group: "Til skålene" },
+            { ...comp("rødløg", 40, "Rødløg, syltede", { rawText: "1 portion rødløg" }), position: 1, group: "Til skålene" },
+        ],
+    };
+    const map = savedComponents(recipe);
+    // Formularen skriver »1 portion Rødløg, syltede«; en parser, der deler ved kommaet, giver »Rødløg« + note
+    const parsed = [
+        ing("løg", { rawText: "1 løg", group: "Til skålene", itemId: 3 }),
+        ing("Rødløg", { rawText: "1 portion Rødløg, syltede", group: "Til skålene", amount: 1, unitLabel: "portion",
+            note: "syltede", itemId: 7, itemName: "Rødløg" }),
+    ];
+    const result = applySavedComponents(parsed, map);
+    assert.equal(result[1].componentRecipeId, 40);
+    assert.equal(result[1].componentRecipeName, "Rødløg, syltede");
+    assert.equal(result[1].itemId, null);
+    assert.equal(result[0], parsed[0]);
+    assert.equal(buildRecipeRequest({ name: "T", servings: 4 }, { ingredients: result, steps: [], notes: null })
+        .ingredients[1].componentRecipeId, 40);
+    // En ændret linje følger parseren
+    const changed = applySavedComponents([{ ...parsed[1], rawText: "2 portioner Rødløg, syltede" }], map);
+    assert.equal(changed[0].componentRecipeId, undefined);
+    assert.equal(changed[0].itemId, 7);
+});
+
+test("del-opskrift (QA B3): trinkoblingen følger del-opskriften, når antallet rettes", () => {
+    const steps = [{ text: "Kog risene." }, { text: "Server." }];
+    const one = [ing("ris", { rawText: "250 g ris" }), comp("testsauce", 9, "Testsauce", { stepIndex: 0 })];
+    const overrides = new Map();
+    const moved = setStepLink(one, steps, overrides, 1, 1);
+    assert.equal(moved[1].stepIndex, 1);
+    // Ny tolkning af »2 portioner testsauce«: parseren kobler til trin 1, men rettelsen holder
+    const two = [ing("ris", { rawText: "250 g ris" }),
+        comp("testsauce", 9, "Testsauce", { rawText: "2 portioner testsauce", amount: 2, stepIndex: 0 })];
+    assert.equal(applyStepOverrides(two, steps, overrides).ingredients[1].stepIndex, 1);
+    // En anden del-opskrift på samme plads får ikke rettelsen
+    const other = [ing("ris", { rawText: "250 g ris" }), comp("testdip", 10, "Testdip", { stepIndex: 0 })];
+    assert.equal(applyStepOverrides(other, steps, overrides).ingredients[1].stepIndex, 0);
+});
+
+test("del-opskrift (QA B1): en gemt linje, som parseren deler i to (»+« i navnet), bliver én del-opskrift igen", () => {
+    const recipe = { ingredients: [{ ...comp("salsa", 41, "Salsa + chili", { rawText: "1 portion salsa" }), position: 0 }] };
+    const written = "1 portion Salsa + chili";
+    assert.equal(recipeToFields(recipe).ingredientsText, written);
+    const parsed = [
+        ing("Salsa", { rawText: "1 portion Salsa", splitFrom: written, amount: 1, unitLabel: "portion", stepIndex: 0 }),
+        ing("chili", { rawText: "chili", splitFrom: written, itemId: 8 }),
+    ];
+    const result = applySavedComponents(parsed, savedComponents(recipe));
+    assert.equal(result.length, 1);
+    assert.equal(result[0].componentRecipeId, 41);
+    assert.equal(result[0].rawText, written);
+    assert.equal(result[0].splitFrom, null);
+    assert.equal(result[0].name, "Salsa + chili");
+    assert.equal(result[0].amount, 1);
+    assert.equal(result[0].stepIndex, 0);
+    assert.equal(result[0].itemId, null);
 });

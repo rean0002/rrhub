@@ -500,7 +500,8 @@ class RecipeServiceTest {
         householdRecipes(); // opskrift 99 er ikke i husstanden
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(
                 request("Testtacos", List.of(), List.of(ingredient("løg", 3, null), componentLine(99, null)))));
-        assertEquals("Opskriften findes ikke.", e.fields().get("ingredients[1].componentRecipeId"));
+        assertEquals("Guacamole findes ikke længere. Ret navnet, eller fjern linjen.",
+                e.fields().get("ingredients[1].componentRecipeId"));
         verify(recipes, never()).saveAndFlush(any());
     }
 
@@ -510,7 +511,7 @@ class RecipeServiceTest {
         when(recipes.findIdsWithComponents(Set.of(30))).thenReturn(List.of(30));
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(
                 request("Testtacos", List.of(), List.of(componentLine(30, null)))));
-        assertEquals("Guacamole bruger selv en del-opskrift og kan ikke bruges her. Der er kun ét niveau.",
+        assertEquals("Guacamole har selv en del-opskrift og kan ikke bruges her. Skriv ingredienserne ind i stedet.",
                 e.fields().get("ingredients[0].componentRecipeId"));
     }
 
@@ -523,8 +524,8 @@ class RecipeServiceTest {
 
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.update(7,
                 request("Gammel ret", List.of(), List.of(componentLine(30, null)))));
-        assertEquals("Retten bruges selv som del-opskrift i Testbowl og Testtacos og kan ikke have del-opskrifter. "
-                + "Der er kun ét niveau.", e.fields().get("ingredients[0].componentRecipeId"));
+        assertEquals("Retten bruges selv i Testbowl og Testtacos og kan derfor ikke have en del-opskrift. "
+                + "Skriv ingredienserne ind i stedet.", e.fields().get("ingredients[0].componentRecipeId"));
         assertEquals("Gammel ret", recipe.getName());
         verify(recipes, never()).flush();
         // Låserækkefølge: retten (FOR UPDATE), derefter del-opskrifterne (FOR SHARE)
@@ -541,7 +542,7 @@ class RecipeServiceTest {
 
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.update(7,
                 request("Gammel ret", List.of(), List.of(componentLine(7, null)))));
-        assertEquals("En opskrift kan ikke bruge sig selv.", e.fields().get("ingredients[0].componentRecipeId"));
+        assertEquals("En ret kan ikke bruge sig selv. Fjern linjen.", e.fields().get("ingredients[0].componentRecipeId"));
         // Retten selv låses ikke igen med FOR SHARE
         verify(recipes, never()).findAllForShare(anyCollection(), anyInt());
     }

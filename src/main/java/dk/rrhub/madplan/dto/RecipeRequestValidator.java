@@ -67,21 +67,32 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             return null;
         }
         if (!seen.add(id)) {
-            return "Del-opskriften står der allerede.";
+            // Navnet er brugerens tekst og sættes ind i en beskedskabelon, så {, }, $ og \ escapes (se template)
+            String name = Texts.capitalized(ingredient.name());
+            return (name == null || name.isEmpty() ? "Del-opskriften" : template(name))
+                    + " står der allerede. Ret antallet på den første linje i stedet.";
         }
         if (ingredient.itemId() != null) {
             return "En del-opskrift kan ikke også være en vare.";
         }
         if (ingredient.unit() != null) {
-            return "En del-opskrift har ingen enhed. Skriv fx \"1 portion\".";
+            return "En del-opskrift har ingen enhed. Skriv fx »1 portion«.";
         }
         if (ingredient.amount() == null) {
-            return "Skriv hvor mange portioner, fx \"1 portion\".";
+            return "Skriv hvor mange portioner, fx »1 portion«.";
         }
         if (ingredient.amountMin() != null) {
-            return "En del-opskrift kan ikke have et interval. Skriv fx \"1 portion\".";
+            return "En del-opskrift kan ikke have et interval. Skriv fx »1 portion«.";
         }
         return null;
+    }
+
+    /**
+     * Brugerens tekst som bogstavelig tekst i en beskedskabelon (Jakarta Validation 6.3.1.1): {@code \}, <code>{</code>,
+     * <code>}</code> og {@code $} escapes, så teksten aldrig tolkes som en parameter eller et EL-udtryk.
+     */
+    static String template(String text) {
+        return text.replaceAll("([\\\\{}$])", "\\\\$1");
     }
 
     private static boolean fail(ConstraintValidatorContext context, int index, String field, String message) {

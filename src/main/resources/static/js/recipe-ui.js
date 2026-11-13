@@ -85,6 +85,48 @@ export function ingredientGroupNodes(groups, amountFor, { unknown = false } = {}
     return nodes;
 }
 
+/** Del-opskriftens farveprøve (trin 6i): en lille flade i dens farve. Dekorativ; navnet står altid ved siden af. */
+export const swatch = () => {
+    const sw = el("span", "sw");
+    sw.setAttribute("aria-hidden", "true");
+    return sw;
+};
+
+/** "GUACAMOLE" med prøve over et trin fra en del-opskrift (opskriften og kogetilstanden). */
+export function fromLabel(component) {
+    const p = el("p", "from");
+    p.append(swatch(), document.createTextNode(component.name));
+    return p;
+}
+
+/**
+ * En del-opskrift som ingrediensgruppe (trin 6i): .grp.cgrp i dens farve med prøve og navn, `meta` ("1 portion ·
+ * hele opskriften") og dens ingredienser. Med `link` er navnet et link til del-opskriften (opskriften); uden
+ * (kogetilstanden) er det tekst.
+ */
+export function componentGroupNode(component, amountFor, meta, { link = false, unknown = false } = {}) {
+    const wrap = el("div", `grp cgrp ${toneClass(component.id)}`);
+    const h = el("h3", "grp-name");
+    h.append(swatch());
+    if (link) {
+        const a = el("a", null, component.name);
+        a.href = `/opskrift.html?id=${encodeURIComponent(component.id)}`;
+        a.append(icon(null, "M9 6l6 6-6 6"));
+        h.append(a);
+    } else {
+        h.append(el("span", "cgrp-title", component.name));
+    }
+    wrap.append(h, el("p", "cgrp-meta", meta));
+    if (component.ingredients.length === 0) {
+        wrap.append(el("p", "cgrp-empty", "Ingen ingredienser."));
+    } else {
+        const ul = el("ul", "ings");
+        for (const i of component.ingredients) ul.append(ingredientRow(i, amountFor(i), { className: "ing", unknown }));
+        wrap.append(ul);
+    }
+    return wrap;
+}
+
 /** Viser en fejl for hele siden og skjuler indholdet. */
 export function showPageError(message) {
     $("loading").hidden = true;

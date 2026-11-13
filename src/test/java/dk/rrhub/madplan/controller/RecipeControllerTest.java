@@ -678,7 +678,7 @@ class RecipeControllerTest {
         mvc.perform(json(post("/api/recipes"), withIngredient(GUACAMOLE_LINE.formatted(",\"amountMin\":0.5")))
                         .with(member()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath(field).value("En del-opskrift kan ikke have et interval. Skriv fx \"1 portion\"."));
+                .andExpect(jsonPath(field).value("En del-opskrift kan ikke have et interval. Skriv fx »1 portion«."));
         mvc.perform(json(post("/api/recipes"), withIngredient(
                         "{\"rawText\":\"portion guacamole\",\"name\":\"guacamole\",\"componentRecipeId\":30}"))
                         .with(member()))
@@ -693,8 +693,19 @@ class RecipeControllerTest {
         mvc.perform(json(post("/api/recipes"), body).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[1].componentRecipeId']")
-                        .value("Del-opskriften står der allerede."))
+                        .value("Guacamole står der allerede. Ret antallet på den første linje i stedet."))
                 .andExpect(jsonPath("$.fields['ingredients[0].componentRecipeId']").doesNotExist());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void navnIFejlenTolkesAldrigSomSkabelon() throws Exception {
+        String line = "{\"rawText\":\"1 portion x\",\"amount\":1,\"unitLabel\":\"portion\","
+                + "\"name\":\"{min} ${1+1} \\\\ sovs\",\"componentRecipeId\":30}";
+        mvc.perform(json(post("/api/recipes"), withIngredient(line + "," + line)).with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['ingredients[1].componentRecipeId']")
+                        .value("{min} ${1+1} \\ sovs står der allerede. Ret antallet på den første linje i stedet."));
         verifyNoInteractions(service);
     }
 

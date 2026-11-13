@@ -3,9 +3,14 @@
  * (src/test/js/recipe-steps.test.mjs). Bruges af opskriften (opskrift.js) og kogetilstanden (cook-mode.js), så
  * de fede mængder og ingredienserne pr. trin er bygget ens begge steder.
  *
+ * Del-opskrifter (trin 6i, withComponents): opskriften og kogetilstanden bruger samme flade trinliste, hvor
+ * del-opskriftens trin er sat ind efter rettens trin, som linjen "1 portion guacamole" er koblet til.
+ *
  * Kogetilstanden har fire visninger: start ("Find frem"), ét trin ad gangen, tips og "Velbekomme".
  * En plads skrives som {view: "start" | "step" | "tips" | "done", n} (n kun for "step", 1..antal trin).
  */
+
+import { formatAmount, formatNumber } from "./amount.js";
 
 export const NBSP = " ";
 
@@ -60,6 +65,108 @@ export function stepParts(step, ingredientsById, amountFor, { bind = false } = {
     }
     if (cursor < text.length) parts.push({ text: text.slice(cursor) });
     return { parts, mentioned };
+}
+
+// ---------- Del-opskrifter (trin 6i) ----------
+
+/**
+ * Retten med sine del-opskrifter (GET /api/recipes/{id}, `components`) som én flad trinliste, så opskriften og
+ * kogetilstanden viser det samme:
+ * - steps: [{position, text, mentions, ingredientIds, component, ingredients, ingredientsById}]. Del-opskriftens trin
+ *   står lige efter rettens trin, som linjen "1 portion guacamole" er koblet til (stepIndex), ellers før trin 1. To
+ *   del-opskrifter på samme trin står i rækkefølgen fra `components`. component er {id, name} på de indsatte trin,
+ *   ellers null. ingredients og ingredientsById er trinnets egen opskrifts ingredienser, så et id fra retten og et
+ *   fra del-opskriften aldrig blandes sammen.
+ * - ingredients: rettens egne ingredienser uden del-opskriftslinjerne (gruppen er linjen).
+ * - components: [{id, name, servings, times, stepIndex, ingredients}]. times er antal gange fra linjen ("½ portion"
+ *   = 0,5), og del-opskriftens ingredienser får componentTimes = times (se viewAmount).
+ * - ingredientsById: rettens egne ingredienser og del-opskrifternes (rettens vinder, hvis et id skulle gå igen).
+ */
+export function withComponents(recipe) {
+    const lines = recipe?.ingredients ?? [];
+    const own = lines.filter((i) => i.componentRecipeId == null);
+    const ownById = new Map(own.map((i) => [i.id, i]));
+    const ownSteps = sortedSteps(recipe?.steps);
+
+    const components = (recipe?.components ?? []).map((c) => {
+        const line = lines.find((i) => i.componentRecipeId === c.recipeId);
+        const times = line?.amount != null && Number(line.amount) > 0 ? Number(line.amount) : 1;
+        const s = line?.stepIndex;
+        const ingredients = (c.ingredients ?? []).map((i) => ({ ...i, componentId: c.recipeId, componentTimes: times }));
+        return {
+            id: c.recipeId,
+            name: c.name,
+            servings: c.servings,
+            times,
+            stepIndex: Number.isInteger(s) && s >= 0 && s < ownSteps.length ? s : null,
+            ingredients,
+            byId: new Map(ingredients.map((i) => [i.id, i])),
+            steps: sortedSteps(c.steps),
+        };
+    });
+
+    const stepsOf = (c) => c.steps.map((step) => ({
+        ...step,
+        component: { id: c.id, name: c.name },
+        ingredients: c.ingredients,
+        ingredientsById: c.byId,
+    }));
+    const steps = [];
+    for (const c of components) if (c.stepIndex == null) steps.push(...stepsOf(c));
+    ownSteps.forEach((step, index) => {
+        steps.push({ ...step, component: null, ingredients: own, ingredientsById: ownById });
+        for (const c of components) if (c.stepIndex === index) steps.push(...stepsOf(c));
+    });
+
+    const ingredientsById = new Map(ownById);
+    for (const c of components) {
+        for (const i of c.ingredients) if (!ingredientsById.has(i.id)) ingredientsById.set(i.id, i);
+    }
+    return {
+        steps,
+        ingredients: own,
+        components: components.map(({ id, name, servings, times, stepIndex, ingredients }) => (
+            { id, name, servings, times, stepIndex, ingredients })),
+        ingredientsById,
+    };
+}
+
+/**
+ * Mængden for en ingrediens på opskriften: rettens egne skaleres med personer / servings, del-opskriftens med
+ * gange × personer / rettens servings (README trin 6h). Del-opskriftens egne portioner bruges ikke.
+ */
+export function viewAmount(ingredient, servings, persons) {
+    return formatAmount(ingredient, servings, persons * (ingredient?.componentTimes ?? 1));
+}
+
+/** Del-opskriftens faktor: hvor mange gange hele opskriften laves (gange × personer / rettens servings). */
+export function componentFactor(times, servings, persons) {
+    if (!servings || !persons) return times;
+    return (times * persons) / servings;
+}
+
+/** "1 portion", "½ portion", "2 portioner": antallet fra linjen, uskaleret. */
+export function portionText(times) {
+    return `${formatNumber(times, null)} ${times > 1 ? "portioner" : "portion"}`;
+}
+
+/**
+ * Faktoren i ord: 1 → "hele opskriften", 2 → "opskriften 2 gange", 1,5 → "opskriften 1½ gang",
+ * 0,5 → "halvdelen af opskriften", ¼ og ¾ som brøk i ord, ellers "opskriften {x} gange" med samme brøkregler som
+ * mængderne.
+ */
+export function factorText(factor) {
+    const x = formatNumber(factor, null);
+    if (x === "1") return "hele opskriften";
+    if (x === "½") return "halvdelen af opskriften";
+    if (x === "¼") return "en fjerdedel af opskriften";
+    if (x === "¾") return "tre fjerdedele af opskriften";
+    return `opskriften ${x} ${x === "1½" ? "gang" : "gange"}`;
+}
+
+/** "1 portion · hele opskriften" under del-opskriftens navn. */
+export function componentMeta(component, servings, persons) {
+    return `${portionText(component.times)} · ${factorText(componentFactor(component.times, servings, persons))}`;
 }
 
 /** Teksten fra stykkerne samlet (til længden og til skærmlæserens annoncering). */

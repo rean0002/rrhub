@@ -84,4 +84,14 @@ public final class Texts {
         String cleaned = multiLine(s);
         return cleaned == null || cleaned.isEmpty() ? null : cleaned;
     }
+
+    /** Første bogstav stort ("guacamole" → "Guacamole"), til navne i fejltekster. Null og tom forbliver som de er. */
+    public static String capitalized(String s) {
+        if (s == null || s.isEmpty()) {
+            return s;
+        }
+        int first = s.codePointAt(0);
+        return new StringBuilder().appendCodePoint(Character.toUpperCase(first))
+                .append(s, Character.charCount(first), s.length()).toString();
+    }
 }

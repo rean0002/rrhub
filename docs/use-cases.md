@@ -46,8 +46,8 @@ flowchart LR
 |---|---|---|---|
 | UC1 | Log ind | Begge | ✅ Bygget (trin 2) |
 | UC2 | Vedligehold varekatalog | Kokken | ✅ Bygget (trin 3) |
-| UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6g), også "Indsæt hele teksten" |
-| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a og 6f). Timeren kommer i trin 10b |
+| UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6g og 6i), også "Indsæt hele teksten" og del-opskrifter |
+| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a, 6f og 6i). Timeren kommer i trin 10b |
 | UC5 | Planlæg ugen | Begge | ✅ Bygget (trin 7a, 7b og 10: "Lav indkøbsliste" åbner ugens liste) |
 | UC6 | Lav indkøbsliste | Kokken | ✅ Bygget (trin 8-10) |
 | UC7 | Kryds af hjemme ("Har vi") | Kokken | ✅ Bygget (trin 10) |
@@ -64,6 +64,8 @@ flowchart LR
 5. Kokken tager eller vælger evt. et billede og gemmer.
 
 **Alternativ:** ukendte varer kan stå ukoblede. Så kommer de på listen som fri tekst.
+
+**Alternativ (trin 6i):** en linje som "1 portion guacamole" bruger en anden opskrift som del-opskrift. Tolkningen viser "Del-opskrift: Guacamole", og trinnet, linjen er koblet til, siger, at guacamolens trin kommer lige efter. På opskriften og i kogetilstanden (UC4) er guacamolen en ingrediensgruppe med link, og dens trin er sat ind og nummereret med resten.
 
 ### UC5 – Planlæg ugen
 **Mål:** søndagens planlægning tager få minutter.

@@ -107,4 +107,12 @@ class TextsTest {
         assertEquals("1 løg\n2 gulerødder", parse.ingredientsText());
         assertEquals("Hak.", parse.stepsText());
     }
+
+    @Test
+    void førsteBogstavBliverStort() {
+        assertEquals("Guacamole", Texts.capitalized("guacamole"));
+        assertEquals("Æblemos", Texts.capitalized("æblemos"));
+        assertEquals("", Texts.capitalized(""));
+        assertNull(Texts.capitalized(null));
+    }
 }

@@ -275,19 +275,19 @@ class RecipeComponentDatabaseTest {
         String field = "ingredients[0].componentRecipeId";
 
         JsonNode error = expect(400, perform(post("/api/recipes"), recipeBody("Testtacos", 2, "1", foreign)));
-        assertEquals("Opskriften findes ikke.", error.get("fields").get(field).asText());
+        assertEquals("Del findes ikke længere. Ret navnet, eller fjern linjen.", error.get("fields").get(field).asText());
 
         int tacos = create(recipeBody("Testtacos", 2, "1", guacamole));
         error = expect(400, perform(put("/api/recipes/" + tacos), recipeBody("Testtacos", 2, "1", tacos)));
-        assertEquals("En opskrift kan ikke bruge sig selv.", error.get("fields").get(field).asText());
+        assertEquals("En ret kan ikke bruge sig selv. Fjern linjen.", error.get("fields").get(field).asText());
 
         // Tacos har en del-opskrift og kan ikke selv bruges som del-opskrift
         error = expect(400, perform(post("/api/recipes"), recipeBody("Testbowl", 2, "1", tacos)));
-        assertTrue(error.get("fields").get(field).asText().startsWith("Testtacos bruger selv en del-opskrift"));
+        assertTrue(error.get("fields").get(field).asText().startsWith("Testtacos har selv en del-opskrift"));
         // Guacamole bruges i tacos og kan ikke få en del-opskrift
         int salsa = recipe("Testsalsa", 2);
         error = expect(400, perform(put("/api/recipes/" + guacamole), recipeBody("Guacamole", 4, "1", salsa)));
-        assertTrue(error.get("fields").get(field).asText().contains("bruges selv som del-opskrift i Testtacos"));
+        assertTrue(error.get("fields").get(field).asText().contains("bruges selv i Testtacos og kan derfor ikke"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM recipe_ingredient WHERE component_recipe_id IS NOT NULL",
                 Integer.class));
         // Uændret efter afvisningen

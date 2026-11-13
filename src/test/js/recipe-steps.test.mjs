@@ -190,3 +190,148 @@ test("skærmlæseren får trinnummer og tekst, tips eller Velbekomme", () => {
     assert.equal(announcement({ view: "done" }, 5), "Velbekomme.");
     assert.equal(announcement({ view: "start" }, 5), "");
 });
+
+// ---------- Del-opskrifter (trin 6i) ----------
+
+import {
+    withComponents, viewAmount, componentFactor, portionText, factorText, componentMeta,
+} from "../../main/resources/static/js/recipe-steps.js";
+
+// En opdigtet skål til 4 med »1 portion testsauce« koblet til trin 2 (index 1)
+const bowl = (lineExtra = {}, components) => ({
+    id: 16, name: "Testskål", servings: 4,
+    ingredients: [
+        ing(1, "ris", 250, "G"),
+        ing(2, "testsauce", 1, null, { unitLabel: "portion", componentRecipeId: 9, componentRecipeName: "Testsauce", stepIndex: 1, ...lineExtra }),
+        ing(3, "majs", 1, "PK"),
+    ],
+    steps: [
+        { position: 0, text: "Kog risene.", ingredientIds: [1], mentions: [{ ingredientId: 1, start: 4, end: 10 }] },
+        { position: 1, text: "Lav saucen.", ingredientIds: [2], mentions: [{ ingredientId: 2, start: 4, end: 10 }] },
+        { position: 2, text: "Server med majs.", ingredientIds: [3], mentions: [] },
+    ],
+    components: components ?? [{
+        recipeId: 9, name: "Testsauce", servings: 2, notes: "Holder i en uge.",
+        ingredients: [ing(1, "jordnøddesmør", 4, "SPSK"), ing(21, "limesaft", 1, "SPSK")],
+        steps: [
+            { position: 1, text: "Smag til.", ingredientIds: [21], mentions: [] },
+            { position: 0, text: "Rør smørret ud.", ingredientIds: [1], mentions: [{ ingredientId: 1, start: 4, end: 11 }] },
+        ],
+    }],
+});
+
+test("del-opskrift: trinene sættes ind lige efter det koblede trin og nummereres fortløbende", () => {
+    const view = withComponents(bowl());
+    assert.deepEqual(view.steps.map((s) => s.text),
+        ["Kog risene.", "Lav saucen.", "Rør smørret ud.", "Smag til.", "Server med majs."]);
+    assert.deepEqual(view.steps.map((s) => s.component?.name ?? null),
+        [null, null, "Testsauce", "Testsauce", null]);
+    assert.deepEqual(view.steps[2].component, { id: 9, name: "Testsauce" });
+    // Selve linjen er ikke en ingrediens på retten; gruppen er linjen
+    assert.deepEqual(view.ingredients.map((i) => i.name), ["ris", "majs"]);
+    assert.equal(view.components.length, 1);
+    assert.equal(view.components[0].times, 1);
+});
+
+test("del-opskrift: uden trinkobling kommer trinene før trin 1, og en ugyldig kobling tæller som ingen", () => {
+    for (const stepIndex of [null, 7]) {
+        const view = withComponents(bowl({ stepIndex }));
+        assert.deepEqual(view.steps.map((s) => s.text).slice(0, 3), ["Rør smørret ud.", "Smag til.", "Kog risene."]);
+    }
+});
+
+test("del-opskrift: to del-opskrifter på samme trin i rækkefølgen fra components; uden trin sættes intet ind", () => {
+    const recipe = bowl({}, [
+        { recipeId: 9, name: "Testsauce", servings: 2, ingredients: [], steps: [{ position: 0, text: "Sauce." }] },
+        { recipeId: 10, name: "Testdip", servings: 4, ingredients: [], steps: [] },
+        { recipeId: 11, name: "Testpickles", servings: 4, ingredients: [], steps: [{ position: 0, text: "Pickles." }] },
+    ]);
+    recipe.ingredients.push(ing(4, "testpickles", 1, null, { unitLabel: "portion", componentRecipeId: 11, stepIndex: 1 }));
+    recipe.ingredients.push(ing(5, "testdip", 1, null, { unitLabel: "portion", componentRecipeId: 10, stepIndex: 1 }));
+    const view = withComponents(recipe);
+    assert.deepEqual(view.steps.map((s) => s.text),
+        ["Kog risene.", "Lav saucen.", "Sauce.", "Pickles.", "Server med majs."]);
+    assert.equal(view.components.length, 3);
+});
+
+test("del-opskrift: samme id i retten og del-opskriften blandes aldrig sammen", () => {
+    // Id 1 er både ris (retten) og jordnøddesmør (sauce) i testdata
+    const view = withComponents(bowl());
+    const amount = (i) => viewAmount(i, 4, 4);
+    const own = stepParts(view.steps[0], view.steps[0].ingredientsById, amount);
+    assert.equal(partsText(own.parts), "Kog 250 g ris.");
+    const sauce = stepParts(view.steps[2], view.steps[2].ingredientsById, amount);
+    assert.equal(partsText(sauce.parts), "Rør 4 spsk jordnøddesmør ud.");
+    assert.deepEqual(linkedIngredients(view.steps[2], view.steps[2].ingredients).map((i) => i.name), ["jordnøddesmør"]);
+    assert.deepEqual(linkedIngredients(view.steps[0], view.steps[0].ingredients).map((i) => i.name), ["ris"]);
+    assert.equal(view.ingredientsById.get(1).name, "ris"); // rettens vinder i det samlede opslag
+    assert.equal(view.ingredientsById.get(21).name, "limesaft");
+    // Ordet "saucen" i rettens eget trin peger på linjen, som ikke er en ingrediens: ikke fed
+    const line = stepParts(view.steps[1], view.steps[1].ingredientsById, amount);
+    assert.equal(line.parts.some((p) => p.strong), false);
+});
+
+test("del-opskrift: faktor = gange × personer / rettens portioner (½ portion og andre personer)", () => {
+    const half = withComponents(bowl({ amount: 0.5 }));
+    const sauce = half.components[0];
+    assert.equal(sauce.times, 0.5);
+    const smør = sauce.ingredients[0];
+    assert.equal(viewAmount(smør, 4, 4), "2 spsk"); // ½ × 4 / 4 = ½ af 4 spsk
+    assert.equal(viewAmount(smør, 4, 6), "3 spsk"); // ½ × 6 / 4 = ¾
+    assert.equal(viewAmount(half.ingredients[0], 4, 6), "375 g"); // rettens egne som før
+    assert.equal(componentFactor(0.5, 4, 6), 0.75);
+    assert.equal(componentMeta(sauce, 4, 4), "½ portion · halvdelen af opskriften");
+    assert.equal(componentMeta(sauce, 4, 6), "½ portion · tre fjerdedele af opskriften");
+
+    const whole = withComponents(bowl()).components[0];
+    assert.equal(viewAmount(whole.ingredients[0], 4, 6), "6 spsk");
+    assert.equal(componentMeta(whole, 4, 4), "1 portion · hele opskriften");
+    assert.equal(componentMeta(whole, 4, 6), "1 portion · opskriften 1½ gang");
+    assert.equal(componentMeta(whole, 4, 8), "1 portion · opskriften 2 gange");
+    assert.equal(componentMeta(whole, 4, 5), "1 portion · opskriften 1¼ gange");
+});
+
+test("del-opskrift: portionerne og faktoren i ord", () => {
+    assert.equal(portionText(1), "1 portion");
+    assert.equal(portionText(0.5), "½ portion");
+    assert.equal(portionText(2), "2 portioner");
+    assert.equal(factorText(1), "hele opskriften");
+    assert.equal(factorText(2), "opskriften 2 gange");
+    assert.equal(factorText(1.5), "opskriften 1½ gang");
+    assert.equal(factorText(0.5), "halvdelen af opskriften");
+    assert.equal(factorText(3.5), "opskriften 3½ gange");
+    assert.equal(factorText(1 / 3), "opskriften 0,3 gange");
+});
+
+test("del-opskrift: en ret uden del-opskrifter er uændret", () => {
+    const view = withComponents({ servings: 4, ingredients, steps: [step], components: [] });
+    assert.equal(view.steps.length, 1);
+    assert.equal(view.steps[0].component, null);
+    assert.equal(view.ingredients.length, ingredients.length);
+    assert.deepEqual(withComponents({}).steps, []);
+});
+
+// ---------- QA trin 6i: kanter fundet i browsertesten ----------
+
+test("del-opskrift (QA): en ret uden egne trin får kun del-opskriftens trin, og en kobling kan ikke pege på et trin", () => {
+    const recipe = { ...bowl({ stepIndex: 0 }), steps: [] };
+    const view = withComponents(recipe);
+    assert.deepEqual(view.steps.map((s) => s.text), ["Rør smørret ud.", "Smag til."]);
+    assert.ok(view.steps.every((s) => s.component?.id === 9));
+    assert.equal(view.components[0].stepIndex, null);
+});
+
+test("del-opskrift (QA): en del-opskrift uden ingredienser og uden trin er stadig en gruppe", () => {
+    const view = withComponents(bowl({}, [{ recipeId: 9, name: "Testsauce", servings: 2, ingredients: [], steps: [] }]));
+    assert.deepEqual(view.steps.map((s) => s.text), ["Kog risene.", "Lav saucen.", "Server med majs."]);
+    assert.equal(view.components.length, 1);
+    assert.deepEqual(view.components[0].ingredients, []);
+});
+
+test("del-opskrift (QA): faktoren i ord ved skæve tal (1½ portion til 6 af 4, 1 portion til 1 af 4)", () => {
+    assert.equal(componentFactor(1.5, 4, 6), 2.25);
+    assert.equal(factorText(componentFactor(1, 4, 1)), "en fjerdedel af opskriften");
+    assert.equal(factorText(componentFactor(0.5, 4, 6)), "tre fjerdedele af opskriften");
+    assert.equal(portionText(1.5), "1½ portioner");
+    assert.equal(portionText(0.5), "½ portion");
+});

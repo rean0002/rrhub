@@ -23,6 +23,10 @@
  * de har indhold), og tolkningen kører som altid. Uden navn får navnefeltet fokus og en kort besked. De linjer, der
  * er sprunget over som intro, kan foldes ud, så man kan se, at intet vigtigt er tabt.
  *
+ * Del-opskrifter (trin 6i): "1 portion guacamole" vises som "Del-opskrift: Guacamole" i guacamolens farve uden
+ * vareknapper, og som en chip på trinnet med en note om, hvor dens trin havner. En "portion"-linje uden opskrift er en
+ * ukendt ingrediens med en tekst om navnet.
+ *
  * "Slet opskrift" står nederst på en gemt opskrift og går til listen bagefter.
  *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
@@ -35,6 +39,8 @@ import {
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
     applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys,
     savedLinks, linkTo, linkAlias, suggestedItem,
+    isComponent, isSelfComponent, portionAmount, savedComponents, applySavedComponents,
+    isIntervalComponent, INTERVAL_COMPONENT_TEXT, isUnmatchedPortion, unmatchedPortionText, SELF_COMPONENT_TEXT, componentStepNote,
     fieldsHaveText, splitToFields, splitResultText, skippedSummary,
 } from "./recipe-text.js";
 
@@ -48,6 +54,7 @@ const state = {
     parsed: null,        // {ingredients, steps, notes} fra parse, med koblinger fra denne formular
     parsedKey: null,     // tekstfelterne, som de var ved seneste tolkning
     parsing: null,       // {key, promise} mens der tolkes
+    savedComponents: new Map(), // linje -> gemt del-opskrift (recipe-text.js: savedComponents)
     links: new Map(),    // navn (små bogstaver) -> kobling rettet her eller gemt (recipe-text.js: applyLinks)
     stepOverrides: new Map(), // trinkoblinger rettet i hånden (recipe-text.js: applyStepOverrides)
     savedRecipe: null,   // den gemte opskrift, indtil den første tolkning har sammenlignet koblingerne
@@ -422,6 +429,8 @@ async function runParse(key) {
     }
     // Et svar på en ældre tekst vises ikke, hvis der er skrevet videre imens
     if (key !== textsKey() && state.parsed) return state.parsed;
+    // Uændrede linjer, der var del-opskrifter ved gem, forbliver det, også hvis parseren ikke finder dem nu
+    parsed.ingredients = applySavedComponents(parsed.ingredients, state.savedComponents);
     parsed.ingredients = applyLinks(parsed.ingredients, state.links);
     if (state.savedRecipe) {
         // Rediger: de gemte trinkoblinger vinder over parserens, hvor linjen og trinnets tekst er uændret
@@ -494,7 +503,7 @@ function renderJump() {
     const jump = $("ing-jump");
     const ingredients = state.parsed?.ingredients ?? [];
     jump.hidden = ingredients.length === 0;
-    jump.textContent = countSummary(ingredients);
+    jump.textContent = countSummary(ingredients, state.recipeId);
 }
 
 function groupNode({ group, entries }) {
@@ -518,7 +527,35 @@ function groupNode({ group, entries }) {
     return wrap;
 }
 
+/**
+ * En del-opskrift ("1 portion guacamole", trin 6i): rækken i del-opskriftens farve med "Del-opskrift: Guacamole" under
+ * navnet og uden vareknapper. Bruger linjen retten selv, står det under.
+ */
+function componentRow(ingredient, index) {
+    const li = el("li", `pv ${toneClass(ingredient.componentRecipeId)}`);
+    li.id = `pv-ing-${index}`;
+    const main = el("div", "main");
+    main.append(el("span", "amt", isIntervalComponent(ingredient)
+        ? formatAmount(ingredient, null, null).replace(/ portion$/u, " portioner") : portionAmount(ingredient.amount)));
+    const name = el("span", "nm", ingredient.name);
+    const why = whyText(ingredient);
+    if (why) name.append(el("span", "why", why));
+    const comp = el("span", "why comp");
+    const sw = el("span", "sw");
+    sw.setAttribute("aria-hidden", "true");
+    comp.append(sw, `Del-opskrift: ${ingredient.componentRecipeName ?? ingredient.name}`);
+    name.append(comp);
+    // Har serveren svaret med en fejl ved linjen, står den under rækken i stedet (ikke to gange)
+    const hint = isSelfComponent(ingredient, state.recipeId) ? SELF_COMPONENT_TEXT
+        : isIntervalComponent(ingredient) ? INTERVAL_COMPONENT_TEXT : null;
+    if (hint && !state.rowErrors.ingredients[index]?.length) name.append(el("span", "why warn", hint));
+    main.append(name);
+    li.append(main);
+    return li;
+}
+
 function ingredientRow({ ingredient, index }) {
+    if (isComponent(ingredient)) return withRowErrors(componentRow(ingredient, index), index);
     const li = el("li", "pv");
     li.id = `pv-ing-${index}`;
     const main = el("div", "main");
@@ -532,6 +569,9 @@ function ingredientRow({ ingredient, index }) {
         name.append(el("span", "why warn", "Mangler et navn. Skriv fx »1 cup mel« i stedet for »1 cup«."));
     } else if (suggestion) {
         name.append(el("span", "why warn", "Ikke koblet til en vare i denne opskrift. Den kommer på listen som fri tekst."));
+    } else if (isUnmatchedPortion(ingredient)) {
+        // "portion" betyder næsten altid en opskrift, så teksten siger, hvordan den findes
+        name.append(el("span", "why warn", unmatchedPortionText(ingredient.name)));
     } else if (ingredient.itemId == null) {
         name.append(el("span", "why warn", "Ukendt vare. Den kommer på listen som fri tekst, indtil du kobler den."));
     }
@@ -575,6 +615,11 @@ function ingredientRow({ ingredient, index }) {
         }
         li.append(acts);
     }
+    return withRowErrors(li, index);
+}
+
+/** Serverens fejl ved linjen (fx "ingredients[3].componentRecipeId") under rækken, rød markering og fokusbar. */
+function withRowErrors(li, index) {
     const errors = state.rowErrors.ingredients[index];
     if (errors?.length) {
         li.classList.add("has-error");
@@ -586,6 +631,10 @@ function ingredientRow({ ingredient, index }) {
 
 /** Chippens tekst: mængde, navn og gruppen i parentes, når samme navn står i flere grupper ("soya (limemayo)"). */
 function chipLabel(node, ingredient, nameCount) {
+    if (isComponent(ingredient)) { // del-opskriften: kun navnet, på dens farve (trin 6i)
+        node.append(ingredient.componentRecipeName ?? ingredient.name);
+        return;
+    }
     const amount = formatAmount(ingredient, null, null);
     if (amount) node.append(el("b", null, amount));
     node.append(ingredient.name || ingredient.rawText);
@@ -616,9 +665,11 @@ function renderSteps() {
 
         const chips = el("ul", "pv-chips");
         chips.setAttribute("aria-label", `Ingredienser i trin ${index + 1}`);
+        const notes = [];
         ingredients.forEach((ingredient, i) => {
             if (ingredient.stepIndex !== index) return;
-            const chip = el("li", "chip");
+            const chip = el("li", isComponent(ingredient) ? `chip ${toneClass(ingredient.componentRecipeId)}` : "chip");
+            if (isComponent(ingredient)) notes.push(componentStepNote(ingredient.componentRecipeName ?? ingredient.name));
             chipLabel(chip, ingredient, nameCount);
             const remove = el("button");
             remove.type = "button";
@@ -641,6 +692,8 @@ function renderSteps() {
         addLi.append(add);
         chips.append(addLi);
         li.append(chips);
+        // Hvor del-opskriftens trin havner i opskriften og kogetilstanden (trin 6i)
+        for (const note of notes) li.append(el("p", "pv-note", note));
         if (open) li.append(pickerNode(index, nameCount));
 
         const errors = state.rowErrors.steps[index];
@@ -1562,6 +1615,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         state.savedName = recipe.name;
         // Gemte koblinger vinder over parserens: en vare koblet uden alias, en skiftet vare og en fjernet kobling
         state.links = savedLinks(recipe);
+        state.savedComponents = savedComponents(recipe);
         fill(recipeToFields(recipe));
         $("form-h").textContent = "Rediger opskrift";
         document.title = `Rediger ${recipe.name} – RRhub`;

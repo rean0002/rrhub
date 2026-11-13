@@ -14,15 +14,20 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Tolker ingredienser mod det indloggede medlems varekatalog. Kataloget (navne og aliasser) hentes én gang
  * pr. kald, og kun for husstanden. Bruges af {@code POST /api/recipes/parse}.
  *
- * <p><b>Del-opskrifter (trin 6h):</b> en linje med "portion"/"portioner" efter en mængde uden interval ("1 portion
- * guacamole", "½ portion peanutsauce"), hvis navn (uden note) er en af husstandens opskrifter, bliver en del-opskrift
- * med {@code componentRecipeId}. Navnene sammenlignes med {@link TextKey} (uden hensyn til store og små bogstaver og
- * mellemrum). Opskriften vinder over en vare med samme navn. Uden match er det en almindelig ukendt ingrediens.
+ * <p><b>Del-opskrifter (trin 6h):</b> en linje med "portion"/"portioner" efter en mængde ("1 portion guacamole",
+ * "½ portion peanutsauce"), hvis tekst er en af husstandens opskrifter, bliver en del-opskrift med
+ * {@code componentRecipeId}. Først prøves hele resten af linjen efter "portion" ("Rødløg, syltede", "Salsa (mild)"),
+ * så et navn med komma eller parentes også findes, og derefter navnet uden note ("guacamole (hjemmelavet)").
+ * Navnene sammenlignes med {@link TextKey} (uden hensyn til store og små bogstaver og mellemrum). Opskriften vinder
+ * over en vare med samme navn. Et interval ("1-2 portioner guacamole") findes også, så gem kan sige "kan ikke have et
+ * interval" ved linjen i stedet for at koble den til en vare. Uden match er det en almindelig ukendt ingrediens.
  * Opskrifternes navne hentes kun, når en linje har "portion".
  */
 @Service
@@ -78,16 +83,48 @@ public class IngredientParseService {
         }
         List<ParsedIngredient> result = new ArrayList<>(parsed.size());
         for (ParsedIngredient ingredient : parsed) {
-            Object[] recipe = mayBeComponent(ingredient) ? byName.get(TextKey.of(ingredient.name())) : null;
-            result.add(recipe == null ? ingredient : ingredient.asComponent((Integer) recipe[0], (String) recipe[1]));
+            result.add(mayBeComponent(ingredient) ? asComponent(ingredient, byName) : ingredient);
         }
         return result;
     }
 
-    /** "portion" efter en mængde uden interval og med et navn. */
+    /**
+     * Linjen som del-opskrift, hvis hele resten efter "portion" eller navnet uden note er en opskrift, ellers uændret.
+     * Ved hele resten bliver den navnet, og noten fjernes ("1 portion Rødløg, syltede" er ikke rødløg med en note).
+     */
+    private static ParsedIngredient asComponent(ParsedIngredient ingredient, Map<String, Object[]> byName) {
+        String rest = textAfterPortion(ingredient.rawText());
+        // Er resten bare navnet, beholdes parserens note (fx "evt." foran mængden)
+        boolean longer = rest != null && !TextKey.of(rest).equals(TextKey.of(ingredient.name()));
+        Object[] recipe = longer ? byName.get(TextKey.of(rest)) : null;
+        if (recipe != null) {
+            return ingredient.asComponent((Integer) recipe[0], (String) recipe[1], rest, null);
+        }
+        recipe = byName.get(TextKey.of(ingredient.name()));
+        return recipe == null ? ingredient : ingredient.asComponent((Integer) recipe[0], (String) recipe[1]);
+    }
+
+    /** "1 portion" eller "1-2 portioner" efterfulgt af mellemrum: det første ord "portion"/"portioner" i linjen. */
+    private static final Pattern AFTER_PORTION =
+            Pattern.compile("^.*?(?<!\\p{L})portion(?:er)?\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** Hele teksten efter "portion"/"portioner" ("Rødløg, syltede"), trimmet, eller null. */
+    static String textAfterPortion(String rawText) {
+        if (rawText == null) {
+            return null;
+        }
+        Matcher m = AFTER_PORTION.matcher(rawText.strip());
+        if (!m.matches()) {
+            return null;
+        }
+        String rest = m.group(1).strip();
+        return rest.isEmpty() ? null : rest;
+    }
+
+    /** "portion" efter en mængde (også et interval, som afvises ved gem) og med et navn. */
     static boolean mayBeComponent(ParsedIngredient ingredient) {
         return IngredientParser.PORTION.equals(ingredient.unitLabel()) && ingredient.unit() == null
-                && ingredient.amount() != null && ingredient.amountMin() == null
+                && ingredient.amount() != null
                 && ingredient.name() != null && !ingredient.name().isBlank();
     }
 

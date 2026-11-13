@@ -1,0 +1,60 @@
+/*
+ * RRhub · v1b · del-opskrifter (trin 6i)
+ *
+ * Bygger på tokens.css, v1b.css og kogetilstand.css. Intet nyt mønster, kun én lille regel:
+ * en del-opskrift bærer sin egen farve (id % 6), og farven betyder »det her kommer fra Guacamole«.
+ * Den vises som en lille prøve (.sw) ved navnet og bag trinnummeret. Teksten bærer altid
+ * betydningen; farven er kun en genkendelse, så kontrasten på prøven er ikke afgørende.
+ */
+
+/* Farveprøven: rettens flade i lille format. Kanten gør den synlig på mørk baggrund */
+.sw {
+  display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px;
+  background: var(--tone, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  vertical-align: -1px;
+}
+
+/* ---------- Opskriften: del-opskriften som ingrediensgruppe ---------- */
+.cgrp .grp-name { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 0; }
+.cgrp .grp-name a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--target);
+  color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.cgrp .grp-name a:hover { text-decoration-thickness: 2px; }
+.cgrp .grp-name a svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cgrp-meta { margin: -6px 0 var(--s-1); font-size: var(--fs-sm); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+/* Trin fra en del-opskrift: nummeret står på del-opskriftens farve, og navnet står over teksten */
+.from {
+  display: flex; align-items: center; gap: 6px; margin-bottom: var(--s-1);
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+}
+
+.step p.from { font-size: var(--fs-xs); line-height: 1.3; max-width: none; }
+
+/* ---------- Formularen ---------- */
+.pv .why.comp { display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
+.pv-note { margin: var(--s-2) 0 0 36px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.pv .err-msg { padding-left: calc(5.25rem + var(--s-3)); }
+
+/* ---------- Kogetilstanden ---------- */
+.cook .from { margin: var(--s-5) 0 0; }
+.cook .from + .step-head { margin-top: var(--s-2); }
+@media (min-width: 900px) { .cook .from { margin: 0 0 var(--s-2); } .cook .from + .step-head { margin-top: 0; } }
+
+/* ---------- Kun i mockuppen: rammer og etiketter ---------- */
+.mk { max-width: 1240px; margin: 0 auto; padding: var(--s-5) var(--s-4) var(--s-7); }
+.mk-intro { max-width: 66ch; }
+.mk-intro h1 { font-family: var(--serif); font-size: clamp(2rem, 6vw, 2.75rem); line-height: 1.05; letter-spacing: -.01em; }
+.mk-intro p { margin-top: var(--s-3); }
+.mk-sec { margin-top: var(--s-7); padding-top: var(--s-4); border-top: 1px solid var(--ink); }
+.mk-sec > h2 { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.mk-sec > .mk-note { margin-top: var(--s-1); max-width: 66ch; font-size: var(--fs-sm); color: var(--ink-soft); }
+.mk-frame { margin-top: var(--s-4); }
+.mk-frame.narrow { max-width: 480px; }
+.mk-cap { margin-top: var(--s-5); font-size: var(--fs-sm); font-weight: 600; }
+.mk-cap span { font-weight: 400; color: var(--ink-soft); }
+.mk .cook { min-height: 0; padding: 0; margin: var(--s-4) 0 0; }
+.mk .nav-static { margin-top: var(--s-5); }
+@media (min-width: 900px) { .mk .cook { max-width: none; } }

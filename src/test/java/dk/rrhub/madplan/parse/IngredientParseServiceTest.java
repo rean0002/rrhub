@@ -145,18 +145,63 @@ class IngredientParseServiceTest {
     }
 
     @Test
-    void intervalUdenMængdeOgAndreOrdGiverIngenDelOpskrift() {
+    void intervalFindesSomDelOpskriftMenUdenMængdeOgAndreOrdIkke() {
         householdWithRecipes();
 
         List<ParsedIngredient> result = service.parse("1-2 portioner guacamole\nportion guacamole\nguacamole");
 
+        // Intervallet findes (og afvises ved gem ved linjen), og den kobles ikke til varen med samme navn
         assertEquals(new BigDecimal("1"), result.get(0).amountMin());
-        assertNull(result.get(0).componentRecipeId());
+        assertEquals(30, result.get(0).componentRecipeId());
+        assertNull(result.get(0).itemId());
         // Uden mængde er "portion" ikke et ord for antal, og "guacamole" alene er varen
         assertNull(result.get(1).unitLabel());
         assertNull(result.get(1).componentRecipeId());
         assertNull(result.get(2).componentRecipeId());
         assertEquals(12, result.get(2).itemId());
+    }
+
+    @Test
+    void navnMedKommaEllerParentesFindesSomHeleLinjen() {
+        householdWithRecipes();
+        when(recipes.findIdsAndNames(HOUSEHOLD)).thenReturn(List.of(
+                new Object[]{40, "Rødløg, syltede"}, new Object[]{41, "Salsa (mild)"}, new Object[]{42, "Rødløg"}));
+
+        List<ParsedIngredient> result = service.parse(
+                "1 portion Rødløg, syltede\n½ portion salsa  (MILD)\n1 portion rødløg, hakket\nevt. 1 portion rødløg");
+
+        // Hele resten vinder over navnet uden note, og noten fjernes
+        assertEquals(40, result.get(0).componentRecipeId());
+        assertEquals("Rødløg, syltede", result.get(0).name());
+        assertNull(result.get(0).note());
+        assertEquals(41, result.get(1).componentRecipeId());
+        assertEquals("salsa (MILD)", result.get(1).name()); // mellemrummene samles af parseren
+        // Ellers navnet uden note, som før, med noten bevaret
+        assertEquals(42, result.get(2).componentRecipeId());
+        assertEquals("hakket", result.get(2).note());
+        assertEquals(42, result.get(3).componentRecipeId());
+        assertEquals("evt.", result.get(3).note());
+    }
+
+    @Test
+    void omdøbtDelOpskriftFindesIgenFraDenGenskabteLinje() {
+        // Formularen skriver "1 portion <navnet nu>" ved genåbning (recipe-text.js); omdøbt med komma skal det virke
+        householdWithRecipes();
+        when(recipes.findIdsAndNames(HOUSEHOLD)).thenReturn(List.<Object[]>of(new Object[]{40, "Rødløg, syltede"}));
+
+        ParsedIngredient p = service.parse("1 portion Rødløg, syltede").get(0);
+
+        assertEquals(40, p.componentRecipeId());
+        assertEquals("Rødløg, syltede", p.componentRecipeName());
+    }
+
+    @Test
+    void tekstenEfterPortion() {
+        assertEquals("Rødløg, syltede", IngredientParseService.textAfterPortion(" 1 portion Rødløg, syltede "));
+        assertEquals("guacamole", IngredientParseService.textAfterPortion("1-2 PORTIONER guacamole"));
+        assertNull(IngredientParseService.textAfterPortion("1 portion"));
+        assertNull(IngredientParseService.textAfterPortion("1 portionsanretning"));
+        assertNull(IngredientParseService.textAfterPortion(null));
     }
 
     @Test

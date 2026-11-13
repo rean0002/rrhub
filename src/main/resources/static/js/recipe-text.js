@@ -3,7 +3,13 @@
  * titelreglen "| 4 personer", tekstfelterne genskabt fra en gemt opskrift, forhåndsvisningens grupper og tekster,
  * trinkoblinger rettet i hånden, forespørgslen til POST/PUT, serverens feltstier ("ingredients[3].name") og
  * "Indsæt hele teksten" (POST /api/recipes/split).
+ *
+ * Del-opskrifter (trin 6i): en linje som "1 portion guacamole", hvis navn er en af husstandens opskrifter, har
+ * componentRecipeId og componentRecipeName fra parseren. Den er hverken en vare eller ukendt, og formularens
+ * varekoblinger rører den ikke.
  */
+import { formatNumber } from "./amount.js";
+
 
 export const MIN_SERVINGS = 1;
 export const MAX_SERVINGS = 50;
@@ -42,12 +48,59 @@ const VAGUE = /^(lidt|en smule)\b/iu;
  * igen med "+", ellers forsvinder den ved næste tolkning.
  */
 export function ingredientLine(ingredient) {
+    if (ingredient.componentRecipeId != null) return componentLine(ingredient);
     const line = (ingredient.rawText ?? "").trim();
     const lower = line.toLocaleLowerCase("da");
     const parts = (ingredient.note ?? "").split(", ").map((part) => part.trim());
     const first = parts.findIndex((part) => VAGUE.test(part) && !lower.includes(part.toLocaleLowerCase("da")));
     return first < 0 ? line : `${line} + ${parts.slice(first).join(", ")}`;
 }
+
+/** En del-opskrift ved del-opskriftens navn nu ("1 portion Guacamole"), så linjen findes igen, også efter omdøbning. */
+function componentLine(ingredient) {
+    const name = ingredient.componentRecipeName ?? ingredient.name ?? "";
+    const note = ingredient.note ? `, ${ingredient.note}` : "";
+    return `${portionAmount(ingredient.amount)} ${name}${note}`;
+}
+
+/** "1 portion", "½ portion", "2 portioner" for en del-opskrifts antal gange (uden antal: 1). */
+export function portionAmount(amount) {
+    const times = amount != null ? Number(amount) : 1;
+    return `${formatNumber(times, null)} ${times > 1 ? "portioner" : "portion"}`;
+}
+
+/** Om linjen er en del-opskrift ("1 portion guacamole"). */
+export const isComponent = (ingredient) => ingredient?.componentRecipeId != null;
+
+/** Ejefald til noten under trinnet: "Guacamoles", "Tacos'" (efter s, x og z kun apostrof). */
+export function possessive(name) {
+    const n = (name ?? "").trim();
+    return /[sxz]$/iu.test(n) ? `${n}'` : `${n}s`;
+}
+
+/** "Guacamoles trin kommer lige efter dette trin." under trinnet, del-opskriften er koblet til. */
+export const componentStepNote = (name) => `${possessive(name)} trin kommer lige efter dette trin.`;
+
+/** "Ingen opskrift hedder »pikantsauce«. …": en "portion"-linje uden en opskrift med navnet. */
+export function isUnmatchedPortion(ingredient) {
+    return ingredient.componentRecipeId == null && ingredient.itemId == null
+        && (ingredient.unitLabel ?? "").toLocaleLowerCase("da") === "portion" && !!(ingredient.name ?? "").trim();
+}
+
+export const unmatchedPortionText = (name) =>
+    `Ingen opskrift hedder »${name}«. Ret navnet, så det står som på opskriften, eller vælg en vare.`;
+
+export const SELF_COMPONENT_TEXT = "En ret kan ikke bruge sig selv. Fjern linjen.";
+
+/** Samme tekst som serveren (RecipeRequestValidator), allerede i tolkningen. */
+export const INTERVAL_COMPONENT_TEXT = "En del-opskrift kan ikke have et interval. Skriv fx »1 portion«.";
+
+/** Om linjen er en del-opskrift med et interval ("1-2 portioner guacamole"), som afvises ved gem. */
+export const isIntervalComponent = (ingredient) => isComponent(ingredient) && ingredient.amountMin != null;
+
+/** Om linjen bruger retten selv som del-opskrift (`recipeId` er opskriften, der rettes; null for en ny). */
+export const isSelfComponent = (ingredient, recipeId) =>
+    recipeId != null && ingredient.componentRecipeId != null && ingredient.componentRecipeId === recipeId;
 
 /**
  * De tre tekstfelter og de andre felter for en gemt opskrift (GET /api/recipes/{id}):
@@ -100,6 +153,7 @@ const matchOf = (i) => ({
  */
 export function applyLinks(ingredients, links) {
     return ingredients.map((i) => {
+        if (isComponent(i)) return i; // en del-opskrift vinder over en vare med samme navn (som i parseren)
         const link = links.get(nameKey(i.name));
         if (!link || i.itemId === (link.itemId ?? null)) return i; // ingen rettelse, eller parseren er enig
         const parserItem = i.parserItem !== undefined ? i.parserItem : (i.itemId != null ? matchOf(i) : null);
@@ -126,7 +180,7 @@ export function applyLinks(ingredients, links) {
 export function savedLinks(recipe) {
     const links = new Map();
     for (const i of recipe.ingredients ?? []) {
-        if (!(i.name ?? "").trim()) continue;
+        if (!(i.name ?? "").trim() || isComponent(i)) continue; // en del-opskrift er ikke en (manglende) vare
         links.set(nameKey(i.name), i.itemId != null
             ? { itemId: i.itemId, itemName: i.itemName ?? null, isStaple: !!i.isStaple }
             : { itemId: null });
@@ -220,16 +274,21 @@ export function whyText(ingredient) {
     return parts.join(" · ");
 }
 
-/** Antal ukendte varer (uden itemId) blandt ingredienser med et navn. */
-export function unknownCount(ingredients) {
-    return ingredients.filter((i) => i.itemId == null && (i.name ?? "").trim()).length;
+/**
+ * Antal linjer, der skal tjekkes: ukendte varer (uden itemId) blandt ingredienser med et navn. En del-opskrift tæller
+ * ikke, undtagen hvis den er retten selv (`recipeId`, opskriften der rettes).
+ */
+export function unknownCount(ingredients, recipeId = null) {
+    return ingredients.filter((i) => (isComponent(i)
+        ? isSelfComponent(i, recipeId) || isIntervalComponent(i)
+        : i.itemId == null && (i.name ?? "").trim())).length;
 }
 
 /** "20 ingredienser læst · 1 skal tjekkes" (eller uden den sidste del, når alt er kendt). */
-export function countSummary(ingredients) {
+export function countSummary(ingredients, recipeId = null) {
     const n = ingredients.length;
     const read = n === 1 ? "1 ingrediens læst" : `${n} ingredienser læst`;
-    const unknown = unknownCount(ingredients);
+    const unknown = unknownCount(ingredients, recipeId);
     return unknown ? `${read} · ${unknown} skal tjekkes` : read;
 }
 
@@ -256,9 +315,80 @@ function nthKeys(texts) {
     });
 }
 
-/** En nøgle pr. ingrediens: gruppe, linje og nummer blandt ens linjer i samme gruppe. */
+/**
+ * En nøgle pr. ingrediens: gruppe, linje og nummer blandt ens linjer i samme gruppe. En del-opskrift har nøglen
+ * gruppe + del-opskriftens id i stedet for linjen, så trinkoblingen holder, når antallet rettes ("1 portion" →
+ * "2 portioner"), eller når linjen skrives med det nye navn efter en omdøbning.
+ */
 export function ingredientKeys(ingredients) {
+    return nthKeys(ingredients.map((i) => `${(i.group ?? "").trim()}${SEP}${isComponent(i)
+        ? `${SEP}del-opskrift ${i.componentRecipeId}` : (i.rawText ?? "").trim()}`));
+}
+
+/** En nøgle pr. linje, som den står (gruppe, tekst og nummer blandt ens linjer), uanset del-opskrift. */
+function lineKeys(ingredients) {
     return nthKeys(ingredients.map((i) => `${(i.group ?? "").trim()}${SEP}${(i.rawText ?? "").trim()}`));
+}
+
+/** Samme gruppe og linje, som recipeToFields skriver (en linje uden gruppe efter en gruppe hører til gruppen over). */
+function asWrittenGroups(savedIngredients) {
+    let group = null;
+    return savedIngredients.map((i) => {
+        group = i.group ?? group;
+        return isComponent(i) ? { ...i, group, rawText: componentLine(i) } : { ...i, group };
+    });
+}
+
+/**
+ * De gemte del-opskrifter pr. linje, som recipeToFields skriver dem ("1 portion Guacamole"): Map fra linjens nøgle til
+ * {componentRecipeId, componentRecipeName}. Den gemte opskrift er sandheden for en uændret linje, så en del-opskrift
+ * aldrig forsvinder stille ved gem, hvis parseren ikke længere finder den (fx efter en omdøbning til et navn, den ikke
+ * kan læse). Ændres linjen, passer nøglen ikke, og parserens tolkning gælder.
+ */
+export function savedComponents(recipe) {
+    const saved = [...(recipe.ingredients ?? [])].sort((a, b) => a.position - b.position);
+    const written = asWrittenGroups(saved);
+    const result = new Map();
+    lineKeys(written).forEach((key, i) => {
+        if (isComponent(saved[i])) {
+            result.set(key, {
+                componentRecipeId: saved[i].componentRecipeId,
+                componentRecipeName: saved[i].componentRecipeName ?? saved[i].name,
+            });
+        }
+    });
+    return result;
+}
+
+/**
+ * Sætter de gemte del-opskrifter (savedComponents) på uændrede linjer, som parseren ikke fandt som del-opskrift. Har
+ * parseren delt linjen i flere dele (fx et navn med "+"), bliver delene til én del-opskrift igen med hele linjen.
+ */
+export function applySavedComponents(ingredients, components) {
+    if (!components?.size) return ingredients;
+    // Linjerne, som de står: dele af samme linje (samme splitFrom lige efter hinanden) hører sammen
+    const lines = [];
+    for (const i of ingredients) {
+        const last = lines[lines.length - 1];
+        if (i.splitFrom != null && last && last.splitFrom === i.splitFrom && last.group === (i.group ?? null)) {
+            last.parts.push(i);
+        } else {
+            lines.push({ splitFrom: i.splitFrom ?? null, group: i.group ?? null, parts: [i] });
+        }
+    }
+    const keys = nthKeys(lines.map((l) => `${(l.group ?? "").trim()}${SEP}${(l.splitFrom ?? l.parts[0].rawText ?? "").trim()}`));
+    return lines.flatMap((line, index) => {
+        const saved = components.get(keys[index]);
+        if (!saved || line.parts.some(isComponent)) return line.parts;
+        const first = line.parts[0];
+        const restored = {
+            ...first, ...saved, itemId: null, itemName: null, isStaple: false, matchedAliasId: null, matchedAlias: null,
+        };
+        if (line.parts.length > 1) {
+            Object.assign(restored, { rawText: line.splitFrom, splitFrom: null, name: saved.componentRecipeName, note: null });
+        }
+        return [restored];
+    });
 }
 
 /** En nøgle pr. trin: teksten og nummer blandt trin med samme tekst. */
@@ -325,12 +455,8 @@ export function overridesFromSaved(recipe, parsed) {
     const savedSteps = [...(recipe.steps ?? [])].sort((a, b) => a.position - b.position);
     const savedStepKeys = stepKeys(savedSteps);
     const savedTarget = new Map();
-    // Samme gruppe, som recipeToFields skriver: en linje uden gruppe efter en gruppe kommer med i gruppen over
-    let group = null;
-    const asWritten = savedIngredients.map((i) => {
-        group = i.group ?? group;
-        return { ...i, group };
-    });
+    // Samme gruppe og linje, som recipeToFields skriver; en del-opskrift har nøglen ud fra sit id
+    const asWritten = asWrittenGroups(savedIngredients);
     ingredientKeys(asWritten).forEach((key, i) => {
         const s = savedIngredients[i].stepIndex;
         savedTarget.set(key, s == null ? null : savedStepKeys[s] ?? null);
@@ -443,6 +569,8 @@ export function buildRecipeRequest({ name, servings, sourceUrl, tips }, parsed) 
             note: i.note ?? null,
             itemId: i.itemId ?? null,
             stepIndex: i.stepIndex ?? null,
+            // En linje koblet til en vare er ikke (længere) en del-opskrift
+            componentRecipeId: i.itemId == null ? (i.componentRecipeId ?? null) : null,
         })),
     };
 }

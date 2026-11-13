@@ -1194,3 +1194,53 @@ body.cooking-done { background: var(--tone); }
   .list ~ .dock .dock-inner { max-width: 720px; }
 }
 @media (prefers-reduced-motion: reduce) { .tick { transition: none; } .line.settling { animation: none; } }
+
+/* ---------- Del-opskrifter (trin 6i, design/v1b/del-opskrift.css) ----------
+ * En del-opskrift bærer sin egen farve (t1-t6 ud fra dens id) som en lille prøve ved navnet og bag trinnummeret.
+ * Navnet står der altid, så farven er kun genkendelse. */
+.sw {
+  display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px;
+  background: var(--tone, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  vertical-align: -1px;
+}
+
+/* Opskriften og "Find frem": del-opskriften som ingrediensgruppe efter rettens egne */
+/* Prøven står ved første linje, også når et langt navn brydes (align-items: flex-start). Navnet står i en 44 px
+ * høj række: 14 px luft over en linje på 16 px, og prøven (12 px) 2 px nede i den linje */
+.cgrp .grp-name {
+  display: flex; align-items: flex-start; gap: var(--s-2); margin-bottom: 0; min-height: var(--target); line-height: 16px;
+}
+.cgrp .grp-name > .sw { margin-top: 16px; }
+.cgrp .grp-name > .cgrp-title { padding: 14px 0; }
+.cgrp .grp-name a {
+  display: inline-flex; align-items: flex-start; gap: 6px; min-height: var(--target); padding: 14px 0; box-sizing: border-box;
+  color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.cgrp .grp-name a:hover { text-decoration-thickness: 2px; }
+.cgrp .grp-name a svg { margin-top: 1px; width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cgrp-meta { margin: -6px 0 var(--s-1); font-size: var(--fs-sm); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.cgrp-empty { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+
+/* Trin fra en del-opskrift: navnet over teksten (opskriften og kogetilstanden) */
+.step .from, .cook .from {
+  display: flex; align-items: flex-start; gap: 6px; margin-bottom: var(--s-1);
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; overflow-wrap: anywhere;
+  line-height: 16px;
+}
+.step p.from { font-size: var(--fs-xs); line-height: 16px; max-width: none; }
+.from > .sw { margin-top: 2px; }
+
+/* Formularen */
+.pv .why.comp { display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
+.pv-note { margin: var(--s-2) 0 0 36px; font-size: var(--fs-sm); color: var(--ink-soft); }
+.pv .err-msg { padding-left: calc(5.25rem + var(--s-3)); }
+.split .pv .err-msg { padding-left: calc(5.25rem - 20px + var(--s-3)); }
+
+/* Kogetilstanden: etiketten over "Trin 4 af 7" */
+.cook .from { margin: var(--s-5) 0 0; }
+.cook .from + .step-head { margin-top: var(--s-2); }
+@media (min-width: 900px) {
+  .cook .from { margin: 0 0 var(--s-2); }
+  .cook .from + .step-head { margin-top: 0; }
+}

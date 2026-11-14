@@ -346,6 +346,10 @@ function setUpCooking() {
             window.scrollTo(0, scrollY);
             $("start-cooking").focus({ preventScroll: true });
         },
+        // Beskeden "Tiden er gået" over ▶ Start gør docken højere: mere plads i bunden af opskriften
+        onTimerBanner(shown) {
+            $("recipe").classList.toggle("with-timer-banner", shown);
+        },
     });
     const start = $("start-cooking");
     start.hidden = false;

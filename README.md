@@ -72,7 +72,7 @@ docker run --rm --network rrhub-test -e RRHUB_TEST_DATABASE_URL=jdbc:postgresql:
 docker stop rrhub-test-db && docker network rm rrhub-test
 ```
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js` og indkøbslistens logik i `js/shopping-list.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js`, indkøbslistens logik i `js/shopping-list.js` og timerne i kogetilstanden i `js/step-timers.js` og `js/cook-timers.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -90,7 +90,19 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
-## Hvad der virker nu (trin 10, 6h og 6i)
+## Hvad der virker nu (trin 10b, 10, 6h og 6i)
+
+### Trin 10b: timer i kogetilstanden
+
+En tid i et trin kan startes med ét tryk, mens man laver mad.
+
+- **Tider i teksten** bliver til en lille fersken-markering med et ur: "35 min", "5-6 minutter", "2-3 min.", "ca. 20 min", "et kvarter", "tre kvarter", "en halv time", "1 time", "1½ time", "halvanden time", "1 time og 15 min", "1 t. 15 min", "ca.20 min", "30 sek", "10-15 sek" og engelske "10 minutes" eller "1 hour". "45 minutter til 1 time" og "15 min. – 20 min." er ét interval. "t" for time tæller kun lige efter et tal ("t.eks." gør ikke). Grader ("225 °C"), mængder ("200 g"), mål ("2 cm"), "Trin 2" og klokkeslæt ("kl. 18.30") bliver aldrig til en tid. Det virker også i del-opskrifternes trin, og de fede mængder er uændrede. Har et trin en tid, er linjerne mindst 44 px høje, så hver tid kan rammes på hele linjens højde, og to tider på hver sin linje aldrig overlapper.
+- **Et tryk** starter en nedtælling i bunden over Tilbage/Næste: "Trin 3 · 35 min", tiden tilbage (`34:10`, over en time `1:14:58`), **+1 min** og **×** (stop). Har trinnet flere tider, får navnet de to ord før tiden med ("Trin 1 · 8-10 min · kog pasta"). Flere timere kan køre ad gangen (højst 4). Er der allerede 4, erstatter en ny tid den ældste færdige timer (det står over timerne); kører alle fire, står der "Der kører allerede 4 timere. Stop en, før du starter en ny." Et nyt tryk på en tid, der kører, starter ikke en til. Mens timeren kører, er tiden i teksten fyldt fersken.
+- **Et interval** ("5-6 minutter") starter på den laveste tid, fordi maden altid kan få et minut mere med +1 min, men ikke kan koge mindre. Skærmlæseren hører "start timer på 5 minutter".
+- **Timerne kører videre** på tværs af trin, portionsarket, Tips og Velbekomme, og også hvis man lukker kogetilstanden (de står i bunden igen, når den åbnes). Går en timer, mens kogetilstanden er lukket, står "Tiden er gået: Trin 1 · 3 min" med **Åbn kogetilstand** over ▶ Start på opskriften. Tiden regnes ud fra sluttidspunktet, ikke ved at tælle sekunder, så den passer, når telefonen har været låst. Timerne gemmes i fanen (sessionStorage), så en genindlæsning beholder dem.
+- **Når tiden er gået:** rækken bliver fersken med "Færdig" og **OK**, telefonen vibrerer, der lyder tre korte bip, og skærmlæseren siger "Tiden er gået: Trin 3 · 35 min.". Beskeden gentages efter et halvt minut, højst tre gange, indtil man trykker OK. +1 min på en færdig timer giver et minut mere.
+- **Kendte grænser:** er appen i baggrunden eller telefonen låst, holder browseren uret tilbage, så bippet kan komme for sent (tiden passer igen, så snart appen vises). Lyden låses op ved første tryk i appen (iOS kræver det), og en iPhone på lydløs kan tie den. Safari på iOS kan ikke vibrere, og Chrome vibrerer først, når der er trykket i siden (ikke lige efter en genindlæsning). Notifikationer er ikke med i v1.
+- Logikken ligger i `js/step-timers.js` (find tider) og `js/cook-timers.js` (timerne) og er testet (se "Tests"). Visningen, lyden og vibrationen ligger i `js/cook-timer-ui.js`.
 
 ### Trin 6i: del-opskrifter i formularen, på opskriften og i kogetilstanden
 
@@ -224,7 +236,7 @@ En opskrift kan laves fra start til slut i kogetilstanden: ét trin ad gangen i 
 - **Telefonens tilbage-knap** går et trin tilbage, og × eller Esc går tilbage til opskriften. Adressen er `opskrift.html?id=N#koge`, `#koge-trin-3`, `#koge-tips` eller `#koge-velbekomme`, så en genindlæsning bliver på samme trin. Et trinnummer, der ikke findes, giver det nærmeste trin.
 - **Skærmen holdes tændt** med Screen Wake Lock, mens man laver mad ("Skærmen holdes tændt" står øverst). Låsen hentes igen, når man vender tilbage til appen, og slippes ved "Velbekomme" og når man forlader kogetilstanden. Kan browseren ikke, står der en rolig note på "Find frem", og der vises aldrig en fejl undervejs. Kræver HTTPS (eller localhost).
 - Skærmlæsere får hvert trinskift læst op ("Trin 3 af 5. …"), og fokus bliver på knappen, man trykkede på. Med "reducer bevægelse" skifter trinene uden at glide.
-- Ingen timere eller oplæsning endnu (v2).
+- Timere kom i trin 10b (se ovenfor). Oplæsning er v2.
 - Logikken (trinenes tekst og ingredienser, navigation, knappernes tekst, adressen og swipe) ligger i `js/recipe-steps.js` og er testet (se "Tests"). Opskriften og kogetilstanden bruger den samme kode til de fede mængder.
 
 ## Fra trin 6e

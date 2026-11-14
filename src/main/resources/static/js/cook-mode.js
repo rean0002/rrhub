@@ -18,28 +18,36 @@
  * kunne fås uden en brugerhandling. Den slippes ved "Velbekomme" og når man forlader kogetilstanden. Kan browseren
  * ikke, står en rolig note på start; der vises aldrig en fejl midt i madlavningen.
  *
+ * Timere (trin 10b): en tid i trinteksten ("35 min", "5-6 minutter", "et kvarter") bliver til en knap, der starter en
+ * nedtælling (step-timers.js finder tiderne, cook-timers.js og cook-timer-ui.js står for timerne). Timerne står
+ * øverst i docken og kører videre på tværs af trin, portionsarket, Tips og Velbekomme.
+ *
  * Sikkerhed: al tekst fra serveren sættes med textContent eller som tekstnoder, aldrig innerHTML.
  */
 import {
-    $, el, icon, persText, stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, toneClass,
+    $, el, icon, persText, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, toneClass,
 } from "./recipe-ui.js";
 import {
     groupsOf, componentMeta, stepParts, partsText, linkedIngredients, stepTextSize, tipLines, hasTips,
     nextPos, prevPos, direction, navLabels, hashFor, parseHash, samePos, swipeAction, announcement,
 } from "./recipe-steps.js";
+import { splitDurations, durationText, contextBefore } from "./step-timers.js";
+import { timerKey, timerLabel } from "./cook-timers.js";
+import { createTimers } from "./cook-timer-ui.js";
 
 const ICON = {
     x: ["M6 6l12 12", "M18 6L6 18"],
     left: ["M19 12H5", "M11 6l-6 6 6 6"],
     right: ["M5 12h14", "M13 6l6 6-6 6"],
     down: ["M6 9l6 6 6-6"],
+    clock: ["M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0z", "M12 7.5V12l3 2"],
     screen: ["M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z", "M11 17.5h2"],
 };
 const svg = (name) => icon(null, ...ICON[name]);
 
 /**
  * ctx: {recipe, view (withComponents i recipe-steps.js: flad trinliste med del-opskrifternes trin), amountFor(ingredient),
- * getPersons(), setPersons(n), limits() -> {min, max}, onOpen(), onClose()}.
+ * getPersons(), setPersons(n), limits() -> {min, max}, onOpen(), onClose(), onTimerBanner(shown)}.
  *
  * Del-opskrifter (trin 6i): trinene tælles samlet ("Trin 4 af 7"). Et trin fra en del-opskrift har dens navn over
  * overskriften, og "Til dette trin" og de resterende streger i fremskridtet står på dens farve. "Find frem" viser
@@ -137,8 +145,25 @@ export function createCookMode(ctx) {
 
     const dockParts = buildDock();
 
+    // Timerne: står i docken på alle skærme og kører videre, også når kogetilstanden lukkes
+    const timers = createTimers({
+        recipeId: recipe.id,
+        list: dockParts.timers,
+        note: dockParts.timerNote,
+        live: $("cook-timer-live"),
+        onChange: () => { syncTimerButtons(); renderTimerBanner(); },
+        focusFallback: () => (dockParts.row.hidden ? $("cook-h") : dockParts.next)?.focus({ preventScroll: true }),
+    });
+
     function buildDock() {
         const inner = $("cook-dock-inner");
+
+        // Kort besked over timerne, fx når der allerede kører fire (cook-timer-ui.js)
+        const timerNote = el("p", "tm-note");
+        timerNote.hidden = true;
+        const timerList = el("ul", "cook-timers");
+        timerList.setAttribute("aria-label", "Timere");
+        timerList.hidden = true;
 
         const startStack = el("div", "dock-stack");
         const wakeNote = el("p", "wake-note");
@@ -166,8 +191,8 @@ export function createCookMode(ctx) {
         again.addEventListener("click", () => { keepAwake(); navigate({ view: "step", n: 1 }, "forward"); });
         doneStack.append(toRecipe, again);
 
-        inner.replaceChildren(startStack, hint, row, doneStack);
-        return { startStack, wakeNote, go, hint, row, back, next: nextBtn, doneStack, toRecipe };
+        inner.replaceChildren(timerNote, timerList, startStack, hint, row, doneStack);
+        return { timers: timerList, timerNote, startStack, wakeNote, go, hint, row, back, next: nextBtn, doneStack, toRecipe };
     }
 
     function renderDock() {
@@ -339,7 +364,7 @@ export function createCookMode(ctx) {
         refresh = () => {
             fillPersButton();
             const { parts } = stepParts(step, step.ingredientsById, ctx.amountFor, { bind: true });
-            const p = stepTextNode("p", "step-text", parts);
+            const p = stepTextWithTimers(parts, pos.n);
             p.id = "cook-step-text";
             const size = stepTextSize(partsText(parts).length);
             if (size) p.classList.add(size);
@@ -358,6 +383,94 @@ export function createCookMode(ctx) {
                 linkedSlot.replaceChildren(el("p", "no-ing", "Ingen nye ingredienser i dette trin."));
             }
         };
+    }
+
+    // ---------- Tider i trinteksten ----------
+
+    /**
+     * Trinteksten som i stepTextNode, men tiderne i de almindelige tekststykker bliver til knapper, der starter en
+     * timer. De fede mængder røres ikke. Nøglen er trinnets nummer og tidens nummer i trinnet.
+     * Har trinnet flere tider, får timerens navn de to ord før tiden med ("Trin 6 · 2-3 min · kog saucen"), så
+     * rækkerne i docken kan skelnes; ellers "(2)".
+     */
+    function stepTextWithTimers(parts, n) {
+        const pieces = [];
+        for (const part of parts) {
+            if (part.strong) pieces.push(part);
+            else pieces.push(...splitDurations(part.text));
+        }
+        const several = pieces.filter((x) => x.duration).length > 1;
+        const p = el("p", "step-text");
+        let index = 0;
+        let before = "";
+        for (const piece of pieces) {
+            if (piece.strong) p.append(el("strong", null, piece.text));
+            else if (!piece.duration) p.append(document.createTextNode(piece.text));
+            else {
+                const context = several ? (contextBefore(before) || `(${index + 1})`) : "";
+                p.append(timerButton(piece.duration, n, index++, context));
+            }
+            before += piece.text;
+        }
+        syncTimerButtons(p);
+        return p;
+    }
+
+    function timerButton(duration, n, index, context) {
+        const key = timerKey(n, index);
+        const label = timerLabel(n, duration.text) + (context ? ` · ${context}` : "");
+        const b = button("step-timer");
+        b.dataset.timer = key;
+        b.dataset.text = duration.text;
+        // Et interval starter på den laveste tid; skærmlæseren får det at vide, øjet ser det i docken
+        b.dataset.from = duration.range ? ` på ${durationText(duration.seconds)}` : "";
+        // Knappen fylder hele linjens højde (trykfeltet); den synlige markering er kun om teksten
+        const pill = el("span", "pill");
+        pill.append(svg("clock"), document.createTextNode(duration.text));
+        b.append(pill);
+        b.addEventListener("click", () => {
+            timers.start({ key, label, seconds: duration.seconds });
+        });
+        return b;
+    }
+
+    // ---------- På opskriften: en timer er gået, mens kogetilstanden er lukket ----------
+
+    const timerBanner = buildTimerBanner();
+
+    function buildTimerBanner() {
+        const start = $("start-cooking");
+        if (!start) return null;
+        const box = el("div", "timer-banner");
+        box.hidden = true;
+        const text = el("p", "timer-banner-text");
+        const open = button("btn-sec", "timer-banner-open", "Åbn kogetilstand");
+        open.addEventListener("click", enter);
+        box.append(text, open);
+        start.before(box);
+        return { box, text };
+    }
+
+    /** "Tiden er gået: Trin 5 · en halv time" med "Åbn kogetilstand" over ▶ Start, kun mens kogetilstanden er lukket. */
+    function renderTimerBanner() {
+        if (!timerBanner) return;
+        const labels = pos ? [] : timers.doneLabels();
+        const wasHidden = timerBanner.box.hidden;
+        timerBanner.box.hidden = labels.length === 0;
+        if (labels.length) timerBanner.text.textContent = `Tiden er gået: ${labels.join(", ")}`;
+        if (wasHidden !== timerBanner.box.hidden) ctx.onTimerBanner?.(!timerBanner.box.hidden);
+    }
+
+    /** Knapperne i trinteksten følger timerne: "kører" eller "færdig" ses og høres på knappen. */
+    function syncTimerButtons(root = main) {
+        for (const b of root.querySelectorAll(".step-timer")) {
+            const state = timers.stateOf(b.dataset.timer);
+            b.classList.toggle("running", state === "running");
+            b.classList.toggle("done", state === "done");
+            const what = state === "running" ? "timeren kører" : state === "done" ? "tiden er gået, start igen"
+                : `start timer${b.dataset.from}`;
+            b.setAttribute("aria-label", `${b.dataset.text}, ${what}`);
+        }
     }
 
     function viewTips(dir) {
@@ -499,6 +612,7 @@ export function createCookMode(ctx) {
 
         if (view === "done") letSleep();
         else keepAwake();
+        if (!from) renderTimerBanner();
     }
 
     function close() {
@@ -514,6 +628,7 @@ export function createCookMode(ctx) {
         live.textContent = "";
         ctx.onClose();
         setScrollRestoration("auto");
+        renderTimerBanner();
     }
 
     /** Viser det, adressen siger: kogetilstanden (#koge…) eller opskriften. Kaldes ved indlæsning og ved popstate. */
@@ -584,5 +699,6 @@ export function createCookMode(ctx) {
         else if (action === "back") previous();
     }, { passive: true });
 
+    renderTimerBanner(); // en timer, der gik, mens siden var lukket eller kogetilstanden lukket
     return { enter, route };
 }

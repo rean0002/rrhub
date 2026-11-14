@@ -47,7 +47,7 @@ flowchart LR
 | UC1 | Log ind | Begge | ✅ Bygget (trin 2) |
 | UC2 | Vedligehold varekatalog | Kokken | ✅ Bygget (trin 3) |
 | UC3 | Opret opskrift fra tekst | Kokken | ✅ Bygget (trin 4a-6g og 6i), også "Indsæt hele teksten" og del-opskrifter |
-| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a, 6f og 6i). Timeren kommer i trin 10b |
+| UC4 | Se opskrift og lav mad (▶ kogetilstand) | Kokken | ✅ Bygget (trin 6a, 6f, 6i og 10b med timer) |
 | UC5 | Planlæg ugen | Begge | ✅ Bygget (trin 7a, 7b og 10: "Lav indkøbsliste" åbner ugens liste) |
 | UC6 | Lav indkøbsliste | Kokken | ✅ Bygget (trin 8-10) |
 | UC7 | Kryds af hjemme ("Har vi") | Kokken | ✅ Bygget (trin 10) |

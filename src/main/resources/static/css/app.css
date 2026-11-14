@@ -828,6 +828,69 @@ a.btn-primary { text-decoration: none; }
 .nav-row svg, .cook-dock .btn-primary svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .kbd-hint { display: none; }
 
+/* ---------- Timere (trin 10b, cook-timer-ui.js) ----------
+ * En tid i trinteksten er en rolig fersken-markering (.pill) i tekstens egen størrelse. Selve knappen er gennemsigtig
+ * og fylder hele linjens højde, så trykfeltet er så højt som linjen, og to tider på hver sin linje aldrig overlapper.
+ * Har trinnet en tid, er linjerne mindst 44 px høje (trykfeltet), ellers samme linjeafstand som før.
+ * Kører timeren, er markeringen fyldt fersken; er tiden gået, i blæk.
+ */
+.cook .step-text:has(.step-timer) { line-height: max(44px, 1.32em); } /* vinder over .short/.long, også på computer */
+.step-timer {
+  display: inline-block; padding: 0 2px; margin: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 650; letter-spacing: inherit; line-height: inherit; vertical-align: baseline;
+  white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.step-timer .pill {
+  padding: .04em .22em; border-radius: var(--r-sm); background: var(--peach-soft); box-shadow: inset 0 -2px 0 var(--peach);
+}
+.step-timer svg { width: .72em; height: .72em; margin-right: .18em; vertical-align: -.06em; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.step-timer:hover .pill { background: color-mix(in srgb, var(--peach) 40%, var(--peach-soft)); }
+.step-timer:focus-visible { outline: none; }
+.step-timer:focus-visible .pill { outline: 2px solid var(--focus); outline-offset: 2px; }
+.step-timer.running .pill { background: var(--peach); color: var(--on-peach); box-shadow: none; }
+.step-timer.done .pill { background: var(--ink); color: var(--bg); box-shadow: none; }
+
+/* Kort besked over timerne (fx "Der kører allerede 4 timere …"): samme rolige tekst som Wake Lock-noten */
+.tm-note { margin: 0 0 var(--s-2); font-size: var(--fs-sm); line-height: 1.4; color: var(--ink); }
+.tm-note[hidden] { display: none; }
+
+/* Timerne øverst i docken: én række pr. timer med navn, tid tilbage, +1 min og stop (OK, når tiden er gået) */
+.cook-timers { display: grid; gap: 6px; margin: 0 0 var(--s-2); padding: 0; list-style: none; }
+.cook-timers[hidden] { display: none; }
+.cook-timer {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--s-1);
+  min-height: 56px; padding: 4px 4px 4px var(--s-4); border-radius: var(--r-md);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.tm-text { display: flex; flex-direction: column; min-width: 0; }
+.tm-label { font-size: var(--fs-xs); line-height: 1.3; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-left { font-size: 1.375rem; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; }
+.tm-add, .tm-stop {
+  display: grid; place-items: center; min-width: var(--target); min-height: var(--target); padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink);
+  font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+}
+.tm-stop { padding: 0; }
+.tm-add:hover, .tm-stop:hover { background: var(--line); }
+.tm-stop svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.cook-timer.done { background: var(--peach); color: var(--on-peach); box-shadow: none; animation: tm-done 1.6s var(--ease) 3; }
+.cook-timer.done .tm-label { color: var(--on-peach); }
+.cook-timer.done .tm-add, .cook-timer.done .tm-stop { background: var(--surface); color: var(--ink); }
+.cook-timer.done .tm-stop { padding: 0 var(--s-4); }
+@keyframes tm-done { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--peach) 45%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cook-timer.done { animation: none; } }
+
+/* På opskriften: en timer er gået, mens kogetilstanden er lukket. Står over ▶ Start i docken */
+.timer-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap;
+  margin-bottom: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-md); background: var(--peach-soft);
+}
+.timer-banner[hidden] { display: none; }
+.timer-banner-text { margin: 0; flex: 1 1 12rem; font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.timer-banner .btn-sec { flex: none; }
+.app.with-action.with-timer-banner { padding-bottom: calc(220px + env(safe-area-inset-bottom)); }
+
 /* ---------- Start ---------- */
 .start-flat {
   margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4) var(--s-5);
@@ -888,7 +951,8 @@ body.cooking-done { background: var(--tone); }
 /* ---------- Computer og tablet: tekst til venstre, ingredienser til højre ---------- */
 @media (min-width: 900px) {
   .cook { max-width: 1040px; padding-bottom: calc(var(--cook-dock-h, 80px) + var(--s-7)); }
-  .cook-dock-inner { max-width: 1040px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-5); }
+  .cook-dock-inner { max-width: 1040px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3) var(--s-5); }
+  .cook-timers { flex: 1 0 100%; margin: 0; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
   .nav-row { width: 420px; }
   .kbd-hint:not([hidden]) { display: block; margin: 0; font-size: var(--fs-sm); color: var(--ink-soft); }
   .kbd-hint kbd {

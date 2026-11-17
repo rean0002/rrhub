@@ -2,3 +2,5 @@ target/
 .idea/
 .git/
 .env
+.env.prod
+backups/

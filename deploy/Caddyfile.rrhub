@@ -1,0 +1,24 @@
+# RRhub: indsæt blokken i den eksisterende Caddyfile (det andet projekts Caddy) og ret mad.example.dk
+# til jeres underdomæne. Caddy henter selv et HTTPS-certifikat, når DNS peger på serveren.
+# Caddy skal være på Docker-netværket "web" for at finde rrhub-app (se docs/deploy.md).
+mad.example.dk {
+	# Højst 2 MiB pr. request, samme grænse som appen (spring.servlet.multipart.max-request-size=2MB er 2 MiB).
+	# Sender browseren Content-Length (det gør den ved upload), afviser Caddy en for stor request med 413, før appen
+	# får noget. Uden Content-Length (chunked) sendes de første 2 MiB videre, og så afbrydes requesten.
+	request_body {
+		max_size 2MiB
+	}
+
+	encode zstd gzip
+
+	reverse_proxy rrhub-app:8082 {
+		# Spring Security sætter selv X-Content-Type-Options: nosniff, X-Frame-Options: DENY og
+		# Cache-Control på API-svar, og HSTS når requesten kom via https. De to nedenfor erstatter
+		# (ikke tilføjer) appens værdi, så hvert header kun står én gang.
+		header_down Strict-Transport-Security "max-age=31536000"
+		header_down Referrer-Policy "strict-origin-when-cross-origin"
+		# Ingen Content-Security-Policy endnu: Clerks login henter scripts, billeder og bot-tjek fra
+		# flere domæner (clerk.mad.example.dk, img.clerk.com, challenges.cloudflare.com), og en for
+		# stram politik bryder login. Kan tilføjes senere, når den er afprøvet mod produktionsinstansen.
+	}
+}

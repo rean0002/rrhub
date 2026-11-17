@@ -90,6 +90,10 @@ Kun brugere på `HOUSEHOLD_MEMBERS` har adgang. Andre, der er logget ind i Clerk
 
 Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authentication → Access mode i Clerk-dashboardet), så ingen selv kan oprette en konto, og invitér medlemmerne manuelt.
 
+## Deploy
+
+RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt), med `docker-compose.prod.yml` og `.env.prod` (se `.env.prod.example`). Hele fremgangsmåden står trin for trin i [docs/deploy.md](docs/deploy.md): DNS, Clerks produktionsinstans, det fælles netværk med Caddy, overførsel af koden, flytning af data fra dev-databasen med skift af Clerk-id'er (`deploy/remap-clerk-ids.sql`), firewall, hukommelse og opdateringer.
+
 ## Hvad der virker nu (trin 10b, 10, 6h og 6i)
 
 ### Trin 10b: timer i kogetilstanden

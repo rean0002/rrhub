@@ -1,0 +1,84 @@
+# RRhub i drift på serveren (se docs/deploy.md). Selvstændig fil, bruges sådan:
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Forskelle fra docker-compose.yml (lokal udvikling):
+# - Ingen porte åbnes på serveren. Databasen nås kun af appen, og appen nås kun af Caddy via netværket "web".
+# - Kun database/schema.sql køres i en ny database, aldrig seed-dev.sql.
+# - Eget projektnavn og volume, så intet blandes sammen med det lokale "rrhub"-projekt.
+# Alle værdier kommer fra .env.prod (se .env.prod.example). Der står ingen hemmeligheder her.
+name: rrhub-prod
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Opret .env.prod, se .env.prod.example}
+      POSTGRES_USER: ${POSTGRES_USER:?Opret .env.prod, se .env.prod.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Opret .env.prod, se .env.prod.example}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Køres kun første gang, når databasen er tom
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      retries: 20
+    mem_limit: ${DB_MEM_LIMIT:-256m}
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+
+  # Tjenesten hedder rrhub-app og ikke app: på netværket "web" kan Caddy så ikke forveksle den med
+  # det andet projekts "app". Caddy finder den som rrhub-app:8082.
+  rrhub-app:
+    build: .
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?Sæt CLERK_PUBLISHABLE_KEY (pk_live_...) i .env.prod}
+      CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:?Sæt CLERK_AUTHORIZED_PARTIES (fx https://mad.example.dk) i .env.prod}
+      HOUSEHOLD_MEMBERS: ${HOUSEHOLD_MEMBERS:?Sæt HOUSEHOLD_MEMBERS (user_xxx:A,user_yyy:B) i .env.prod}
+      # Appen står bag Caddy. Tomcat stoler på X-Forwarded-Proto/-For fra private adresser (Docker-netværket),
+      # så appen ved, at brugeren kom via https.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Javas heap må højst fylde 65 % af containerens hukommelse (mem_limit). Resten går til JVM'ens egen
+      # hukommelse (klasser, tråde, buffere), så containeren ikke bliver stoppet for at bruge for meget.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65
+    expose:
+      - "8082"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # curl følger med base-imaget eclipse-temurin:21-jre. Skiftes base-imaget, så tjek at curl stadig findes.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8082/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    mem_limit: ${APP_MEM_LIMIT:-640m}
+    logging: *logging
+    networks:
+      - default
+      - web
+
+volumes:
+  db-data:
+
+networks:
+  # Kun db og rrhub-app
+  default:
+  # Fælles med det andet projekts Caddy. Oprettes én gang med: docker network create web
+  # Kun Caddy og rrhub-app må være på det. Kommer det andet projekts app eller database også på, kan navne som
+  # "db" og "app" pege på to containere, og db skal aldrig kunne nås fra andre end rrhub-app.
+  web:
+    name: ${WEB_NETWORK:-web}
+    external: true

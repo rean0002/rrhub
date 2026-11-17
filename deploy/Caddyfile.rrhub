@@ -5,6 +5,7 @@ mad.example.dk {
 	# Højst 2 MiB pr. request, samme grænse som appen (spring.servlet.multipart.max-request-size=2MB er 2 MiB).
 	# Sender browseren Content-Length (det gør den ved upload), afviser Caddy en for stor request med 413, før appen
 	# får noget. Uden Content-Length (chunked) sendes de første 2 MiB videre, og så afbrydes requesten.
+	# Ældre Caddy (fx 2.7.6) afviser ikke før appen; så er det appens egen grænse på 1 MB, der gælder.
 	request_body {
 		max_size 2MiB
 	}

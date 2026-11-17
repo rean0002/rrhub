@@ -205,6 +205,22 @@ docker compose exec -w /etc/caddy caddy caddy reload --config /etc/caddy/Caddyfi
 
 Åbn `https://mad.example.dk` på begge telefoner, log ind, og tjek at opskrifter med billeder, ugeplanen og indkøbslisten er der. Kryds en vare af på den ene telefon og se, at den bliver krydset af på den anden.
 
+## Erfaringer fra første deploy (17. nov. 2026)
+
+- **Clerks udviklingsinstans først.** Man kan starte med de nøgler, man allerede har (`pk_test_…`), og sætte `CLERK_AUTHORIZED_PARTIES` til `https://mad.example.dk`. Så er bruger-id'erne de samme, trin 2 springes over, og i trin 7 køres kun restore, ikke remap. Clerk viser et lille "Development mode"-mærke. Skift til produktion senere med trin 2 og remap-scriptet fra trin 7.
+- **Caddy kan forbindes uden genstart.** `docker network connect web <caddy-container>` kobler den kørende Caddy på `web` med det samme, så det andet site ikke er nede. Ret alligevel det andet projekts compose (trin 3), så det holder, næste gang containeren bliver oprettet igen.
+- **Ældre Caddy afviser ikke store uploads før appen.** Med `caddy:2.7.6` giver testen med 3 MB `401` (eller appens egen fejl) i stedet for `413`. Appens egen grænse på 1 MB virker stadig. Opdatér det andet projekts Caddy-image, hvis I vil have afvisningen allerede i Caddy.
+- **DNS med wildcard.** Har domænet et wildcard-record hos udbyderen (fx en parkeringsside), har resolvere måske gemt det gamle svar i op til en time. Browseren viser så "Din forbindelse er ikke privat", fordi parkeringssiden ikke har et certifikat til underdomænet. Klik ikke forbi advarslen. Prøv på telefonen uden wifi, eller vent, til svaret udløber (`dig mad.example.dk` viser, hvor mange sekunder der er tilbage).
+- **1 GB RAM.** Byg og to Java-apps kan ikke være der uden swap. Sådan oprettes 2 GB swap (som root):
+
+  ```
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
+  ```
+
+  Det første byg på serveren tager flere minutter, fordi Maven henter alle afhængigheder.
+
 ## Firewall
 
 DigitalOcean Cloud Firewall: indgående kun **22, 80 og 443** (443 UDP også, hvis I vil have HTTP/3). 5432 og 8082 skal **ikke** åbnes. RRhub publicerer ingen porte, så de kan ikke nås udefra. Tjek:

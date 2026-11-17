@@ -8,12 +8,30 @@
  */
 
 let clerkPromise = null;
+let clerkFailed = false;
 
-/** Indlæser Clerk én gang og returnerer window.Clerk, når den er klar. */
+/**
+ * Indlæser Clerk én gang og returnerer window.Clerk, når den er klar.
+ * Fejler det (fx uden net, når siden kom fra service workerens cache), glemmes forsøget, så næste kald prøver igen,
+ * og siden genindlæses af sig selv, når der er net igen, eller appen vises igen (iOS-appen på hjemmeskærmen har
+ * ingen genindlæs-knap). Siden kan ikke have noget, der går tabt, for uden Clerk er der ikke hentet data.
+ */
 function loadClerk() {
     clerkPromise ??= (async () => {
-        const response = await fetch("/api/clerk-config");
-        const { publishableKey } = response.ok ? await response.json() : {};
+        let response;
+        try {
+            response = await fetch("/api/clerk-config");
+        } catch {
+            // Uden net (fx en side fra service workerens cache, trin 12) i stedet for browserens "Failed to fetch"
+            throw new Error(navigator.onLine === false
+                ? "Du er offline. Indkøbslisten og opskrifterne kræver net."
+                : "Kunne ikke kontakte serveren. Tjek internetforbindelsen.");
+        }
+        if (!response.ok) {
+            // Fx 502 fra Caddy, mens appen genstarter efter en deploy
+            throw new Error("Kunne ikke kontakte serveren. Prøv igen om lidt.");
+        }
+        const { publishableKey } = await response.json();
         if (!publishableKey) {
             throw new Error("Login er ikke sat op endnu (CLERK_PUBLISHABLE_KEY mangler på serveren).");
         }
@@ -24,10 +42,23 @@ function loadClerk() {
         await loadScript(`https://${frontendApi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`,
             { "data-clerk-publishable-key": publishableKey });
         await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+        clerkFailed = false;
         return window.Clerk;
-    })();
+    })().catch((err) => {
+        clerkPromise = null;
+        clerkFailed = true;
+        throw err;
+    });
     return clerkPromise;
 }
+
+function reloadAfterFailedLoad() {
+    if (clerkFailed && navigator.onLine !== false) location.reload();
+}
+window.addEventListener("online", reloadAfterFailedLoad);
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") reloadAfterFailedLoad();
+});
 
 function loadScript(src, attributes = {}) {
     return new Promise((resolve, reject) => {

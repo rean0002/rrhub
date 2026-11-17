@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Ingen forbindelse – RRhub</title>
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#f6f0e8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1e1915" media="(prefers-color-scheme: dark)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="RRhub">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<!-- Vises af service workeren (sw.js), når der ikke er net eller serveren svarer med 5xx, og siden ikke ligger i cachen. Ingen scripts. -->
+<main class="page">
+    <h1>Ingen forbindelse</h1>
+    <p role="status">Du er offline, eller serveren svarer ikke. Indkøbslisten og opskrifterne kræver net.</p>
+    <!-- Et tomt href genindlæser den side, man prøvede at åbne -->
+    <p><a class="link" href="">Prøv igen</a></p>
+</main>
+</body>
+</html>

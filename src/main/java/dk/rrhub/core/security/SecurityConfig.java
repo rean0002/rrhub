@@ -27,7 +27,9 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/login.html", "/varer.html",
                                 "/opskrifter.html", "/opskrift.html", "/opskrift-formular.html", "/ugeplan.html",
                                 "/indkoebsliste.html",
-                                "/css/**", "/js/**", "/fonts/**", "/favicon.ico", "/manifest.webmanifest").permitAll()
+                                "/css/**", "/js/**", "/fonts/**", "/favicon.ico").permitAll()
+                        // PWA-skallen (trin 12): manifest, ikoner, service worker og offline-siden. Ingen data.
+                        .requestMatchers("/manifest.webmanifest", "/sw.js", "/offline.html", "/icons/**").permitAll()
                         // Det offentlige API
                         .requestMatchers(HttpMethod.GET, "/api/health", "/api/clerk-config").permitAll()
                         // Springs egen fejlside

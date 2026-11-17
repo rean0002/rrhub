@@ -72,7 +72,7 @@ docker run --rm --network rrhub-test -e RRHUB_TEST_DATABASE_URL=jdbc:postgresql:
 docker stop rrhub-test-db && docker network rm rrhub-test
 ```
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js`, indkøbslistens logik i `js/shopping-list.js` og timerne i kogetilstanden i `js/step-timers.js` og `js/cook-timers.js`) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js`, indkøbslistens logik i `js/shopping-list.js`, timerne i kogetilstanden i `js/step-timers.js` og `js/cook-timers.js` og service workerens regler i `sw.js`) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -96,7 +96,18 @@ RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt)
 
 Backup: hver nat krypteres et `pg_dump` med age og uploades til Backblaze B2 (14 dages opbevaring). Opsætning, gendannelsestest på Mac'en (`deploy/backup/restore-local.sh`) og gendannelse til produktion står i [docs/backup.md](docs/backup.md).
 
-## Hvad der virker nu (trin 10b, 10, 6h og 6i)
+## Hvad der virker nu (trin 12, 10b, 10, 6h og 6i)
+
+### Trin 12: appen på hjemmeskærmen (PWA)
+
+RRhub kan installeres på telefonens hjemmeskærm og åbner uden browserbjælke.
+
+- **Installér:** på iPhone i Safari: Del → "Føj til hjemmeskærm". På Android i Chrome: menuen → "Installér app". Det kræver https (eller localhost).
+- **Manifest og ikoner:** `manifest.webmanifest` (navn "RRhub", start på `/`, standalone, farver fra `css/app.css`) og ikonet, en skål i appens farver. Kilderne er SVG i `design/icons/`, og PNG'erne (192, 512, maskable 512, apple-touch-icon 180, favicon) laves med `docker run --rm -v "$PWD":/app -w /app alpine:3.20 sh scripts/generate-icons.sh`. Samme kilde giver samme filer.
+- **Service worker** (`sw.js`, registreres af `js/pwa.js` på alle sider) cacher kun app-skallen: siderne, CSS, JavaScript, fonte, ikoner og manifestet. Aldrig `/api/*` (data, billeder), aldrig Clerk eller andre domæner, kun GET uden Authorization. Sider, CSS og JS hentes fra nettet først, så en ny version kommer med det samme efter en deploy. Cachen bruges kun, når nettet svigter, serveren svarer 5xx (fx under en deploy), eller et sideskift tager over 4 sekunder. Kommer en side fra cachen, tages dens CSS og JS også fra cachen, så gammel HTML ikke får ny JavaScript. Fonte og ikoner tages fra cachen først. Hæv `CACHE_VERSION` i `sw.js`, når listen eller et ikon ændres; den gamle cache slettes.
+- **Uden net:** en side, der har været åbnet, vises fra cachen med "Kunne ikke kontakte serveren" (eller "Du er offline. Indkøbslisten og opskrifterne kræver net."), og andre sider viser `offline.html`. Siden genindlæser sig selv, når der er net igen, eller appen vises igen (`js/clerk.js`), så appen på hjemmeskærmen ikke hænger fast. Afkrydsning uden net kommer i v2.
+- **Serveren:** manifestet, `sw.js`, ikonerne og offline-siden er offentlige (ingen data). Manifestet sendes som `application/manifest+json`, og `sw.js` med `Cache-Control: no-cache` (se `core.web.PwaWebConfig`).
+- **iPhone:** `viewport-fit=cover` på alle sider og statuslinjen "default", så indholdet starter under uret. De faste knapper i bunden, kogetilstanden og timerne holder afstand til hjemmeindikatoren, og liggende holder siderne og bjælkerne afstand til notchen (`env(safe-area-inset-*)`).
 
 ### Trin 10b: timer i kogetilstanden
 
@@ -254,7 +265,7 @@ En ret kan få et billede fra telefonen eller computeren, og det vises på rette
 - **I listen** står billedet øverst på kortet og navnet under det på rettens farve. Billederne hentes først, når kortet er tæt på skærmen, og højst tre ad gangen. Uden billede, eller hvis det ikke kan hentes, er kortet farvefladen som før.
 - **Browseren gør billedet klar**, før det sendes: den længste side bliver højst 1200 px, og det gemmes som JPEG med kvalitet 0,8 (0,7, 0,6 eller 0,5, hvis filen ellers er over 900 KB). Et telefonbillede på 4032x3024 bliver 1200x900 og typisk 100-300 KB. Canvas tager hverken EXIF eller GPS med, og et billede taget på højkant vender rigtigt, fordi browseren drejer det efter EXIF-orienteringen. Kan billedet ikke blive lille nok, eller kan browseren ikke læse det, vises en dansk besked i stedet for at sende.
 - Serverens beskeder (413, 415, 400) vises ved billedet. Svarer serveren 503 (den omkoder andre billeder), prøver browseren selv én gang mere efter `Retry-After`.
-- Billedet hentes med login (`fetch` med token) og `?v=imageVersion` og vises som et blob-URL, der frigives, når billedet skiftes, eller siden lukkes. Der er endnu ingen service worker (PWA kommer senere); når den kommer, må den ikke cache `/api/`.
+- Billedet hentes med login (`fetch` med token) og `?v=imageVersion` og vises som et blob-URL, der frigives, når billedet skiftes, eller siden lukkes. Service workeren (trin 12) cacher aldrig `/api/`, så billedet ligger aldrig i en cache.
 - Hjælperne (størrelse, kvalitet, adresse, ventetid og begrænsning på tre samtidige kald) ligger i `js/recipe-image.js` og er testet (se "Tests").
 
 ## Fra trin 6d

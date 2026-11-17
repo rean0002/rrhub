@@ -117,9 +117,10 @@ button, input, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* Liggende iPhone (viewport-fit=cover): sidemargenen er mindst lige så bred som notchen (safe-area-inset-left/right) */
 .page {
   max-width: 480px; margin: 0 auto; min-height: 100dvh;
-  padding: var(--s-6) var(--s-4);
+  padding: var(--s-6) max(var(--s-4), env(safe-area-inset-right)) var(--s-6) max(var(--s-4), env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: var(--s-4);
 }
 .page h1 {
@@ -234,7 +235,8 @@ button, input, select { font: inherit; color: inherit; }
 /* Fast knap i bunden, inden for tommelfingerens rækkevidde */
 .dock {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  padding: var(--s-3) 0 calc(var(--s-3) + env(safe-area-inset-bottom)); background: var(--bg);
+  padding: var(--s-3) env(safe-area-inset-right) calc(var(--s-3) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  background: var(--bg);
 }
 .dock-inner { max-width: 480px; margin: 0 auto; padding: 0 var(--s-4); }
 .btn-primary {
@@ -343,6 +345,7 @@ select.input { padding-right: var(--s-2); }
 .app {
   max-width: 480px; margin: 0 auto; min-height: 100dvh;
   padding: 0 var(--s-4) calc(96px + env(safe-area-inset-bottom));
+  padding-left: max(var(--s-4), env(safe-area-inset-left)); padding-right: max(var(--s-4), env(safe-area-inset-right));
 }
 .app .state { margin-top: var(--s-5); }
 .topbar.spread { justify-content: space-between; }
@@ -746,6 +749,7 @@ a.btn-primary { text-decoration: none; }
   /* Plads til den faste dock: dens målte højde (--cook-dock-h, sat i cook-mode.js) + luft. Højden skifter med
      Wake Lock-noten og på Velbekomme */
   padding: 0 var(--s-4) calc(var(--cook-dock-h, calc(80px + env(safe-area-inset-bottom))) + var(--s-5));
+  padding-left: max(var(--s-4), env(safe-area-inset-left)); padding-right: max(var(--s-4), env(safe-area-inset-right));
   overflow-x: clip; /* glidet ved trinskift må ikke give vandret scroll */
 }
 .cook-bar {
@@ -814,7 +818,10 @@ a.btn-primary { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .cook .from-right, .cook .from-left { animation: none; } }
 
 /* ---------- Bunden: Tilbage og Næste i tommelfingerens rækkevidde ---------- */
-.cook-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--bg); padding: var(--s-3) 0 calc(var(--s-3) + env(safe-area-inset-bottom)); }
+.cook-dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--bg);
+  padding: var(--s-3) env(safe-area-inset-right) calc(var(--s-3) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
 .cook-dock.on-tone { background: var(--tone); }
 .cook-dock-inner { max-width: 480px; margin: 0 auto; padding: 0 var(--s-4); }
 .nav-row { display: grid; grid-template-columns: 1fr 1.6fr; gap: var(--s-2); }

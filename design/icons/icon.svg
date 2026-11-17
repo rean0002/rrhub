@@ -1,0 +1,10 @@
+<!-- RRhub-ikon, fuld flade (maskable, apple-touch-icon). Motivet holder sig inden for den sikre cirkel (40 % af bredden fra midten).
+     PNG'erne laves med scripts/generate-icons.sh. Farver fra css/app.css: peach, bg og ink. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#f2a27c"/>
+  <g transform="translate(0 -9)">
+    <path d="M156 236a100 100 0 0 1 200 0z" fill="#f6f0e8"/>
+    <path d="M116 236h280a140 140 0 0 1-280 0z" fill="#2b201a"/>
+    <rect x="206" y="372" width="100" height="22" rx="11" fill="#2b201a"/>
+  </g>
+</svg>

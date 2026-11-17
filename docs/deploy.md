@@ -133,7 +133,7 @@ ls -l backups/rrhub-til-server.dump
 scp backups/rrhub-til-server.dump bruger@1.2.3.4:~/rrhub/backups/
 ```
 
-Ret ikke mere lokalt herefter. Fra nu af er serveren den rigtige. **Gem dumpet på Mac'en**, indtil den natlige backup (trin 11b) er sat op og afprøvet. Det er indtil da jeres eneste kopi uden for serveren.
+Ret ikke mere lokalt herefter. Fra nu af er serveren den rigtige. **Gem dumpet på Mac'en**, indtil den natlige backup ([backup.md](backup.md)) er sat op og afprøvet. Det er indtil da jeres eneste kopi uden for serveren.
 
 På serveren: stop appen, læs dumpet ind og skift id'erne. `map` er `gammelt:nyt` for hvert medlem:
 
@@ -221,6 +221,10 @@ docker compose exec -w /etc/caddy caddy caddy reload --config /etc/caddy/Caddyfi
 
   Det første byg på serveren tager flere minutter, fordi Maven henter alle afhængigheder.
 
+## Backup
+
+Natlig, krypteret backup til Backblaze B2 med gendannelsestest: se [backup.md](backup.md).
+
 ## Firewall
 
 DigitalOcean Cloud Firewall: indgående kun **22, 80 og 443** (443 UDP også, hvis I vil have HTTP/3). 5432 og 8082 skal **ikke** åbnes. RRhub publicerer ingen porte, så de kan ikke nås udefra. Tjek:
@@ -254,7 +258,7 @@ Fra Mac'en, når ændringen er på `main`. `src` og `database` slettes først, s
 git archive --format=tar main | ssh bruger@1.2.3.4 'cd ~/rrhub && rm -rf src database deploy docs && tar -x -C ~/rrhub'
 ```
 
-På serveren. Har ændringen en ny migration i `database/migrations/`, så tag en backup og kør den først (se README):
+På serveren. Har ændringen en ny migration i `database/migrations/`, så tag en backup og kør den først (se README). Er den natlige backup sat op, kan `sudo systemctl start rrhub-backup.service` bruges i stedet for `pg_dump`-linjen nedenfor; så bliver backuppen også krypteret og lagt i B2:
 
 ```
 cd ~/rrhub

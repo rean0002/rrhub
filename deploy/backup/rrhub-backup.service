@@ -1,0 +1,28 @@
+# Natlig backup af RRhub. Startes af rrhub-backup.timer. Se docs/backup.md.
+# Kopiér til /etc/systemd/system/ og scriptet til /usr/local/sbin/rrhub-backup.sh.
+[Unit]
+Description=RRhub: krypteret backup af databasen
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Root, fordi scriptet skal bruge Docker (adgang til Docker svarer alligevel til root)
+User=root
+ExecStart=/usr/local/sbin/rrhub-backup.sh
+# Lav prioritet for scriptets egne processer (age, rclone). pg_dump kører inde i db-containeren
+# (startet af Docker, ikke af denne tjeneste) og får ikke denne prioritet.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+# Begrænsninger: scriptet må kun skrive i backup-mappen og sin egen cache
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/rrhub
+CacheDirectory=rrhub-backup
+Environment=RCLONE_CACHE_DIR=/var/cache/rrhub-backup
+Environment=HOME=/var/cache/rrhub-backup

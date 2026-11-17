@@ -1,0 +1,46 @@
+# Midlertidig kopi af RRhub til at afprøve en backup på jeres Mac. Bruges af restore-local.sh, ikke direkte.
+# Eget projektnavn (rrhub-restore), egne containere og eget volume, så den lokale dev-database (rrhub-db-1)
+# og produktionen aldrig røres. Portene er kun åbne på 127.0.0.1, så det faste kodeord er kun til denne kopi.
+name: rrhub-restore
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: rrhub
+      POSTGRES_USER: rrhub
+      POSTGRES_PASSWORD: rrhub_restore
+    ports:
+      - "127.0.0.1:${RESTORE_DB_PORT:-5435}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rrhub -d rrhub"]
+      interval: 2s
+      retries: 30
+
+  app:
+    build: ../..
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/rrhub
+      POSTGRES_USER: rrhub
+      POSTGRES_PASSWORD: rrhub_restore
+      # Fra jeres lokale .env (samme Clerk-app som lokalt)
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      CLERK_AUTHORIZED_PARTIES: http://localhost:${RESTORE_APP_PORT:-8083}
+      HOUSEHOLD_MEMBERS: ${HOUSEHOLD_MEMBERS:-}
+    ports:
+      - "127.0.0.1:${RESTORE_APP_PORT:-8083}:8082"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Så restore-local.sh (up --wait) først er færdig, når appen svarer
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8082/api/health"]
+      interval: 3s
+      start_period: 120s
+      retries: 40
+    profiles: [app]
+
+volumes:
+  db-data:

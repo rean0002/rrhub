@@ -1,0 +1,12 @@
+# Starter rrhub-backup.service hver nat kl. 03:15 dansk tid. Se docs/backup.md.
+[Unit]
+Description=RRhub: natlig backup kl. 03:15 dansk tid
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Europe/Copenhagen
+# Var serveren slukket kl. 03:15, køres backuppen, så snart den er tændt igen
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

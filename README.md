@@ -94,6 +94,8 @@ Sæt Clerk-appen til **Access mode = Invite-only** (Configure → User & authent
 
 RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt), med `docker-compose.prod.yml` og `.env.prod` (se `.env.prod.example`). Hele fremgangsmåden står trin for trin i [docs/deploy.md](docs/deploy.md): DNS, Clerks produktionsinstans, det fælles netværk med Caddy, overførsel af koden, flytning af data fra dev-databasen med skift af Clerk-id'er (`deploy/remap-clerk-ids.sql`), firewall, hukommelse og opdateringer.
 
+Backup: hver nat krypteres et `pg_dump` med age og uploades til Backblaze B2 (14 dages opbevaring). Opsætning, gendannelsestest på Mac'en (`deploy/backup/restore-local.sh`) og gendannelse til produktion står i [docs/backup.md](docs/backup.md).
+
 ## Hvad der virker nu (trin 10b, 10, 6h og 6i)
 
 ### Trin 10b: timer i kogetilstanden

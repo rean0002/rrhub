@@ -4,7 +4,11 @@
  * de fede mængder og ingredienserne pr. trin er bygget ens begge steder.
  *
  * Del-opskrifter (trin 6i, withComponents): opskriften og kogetilstanden bruger samme flade trinliste, hvor
- * del-opskriftens trin er sat ind efter rettens trin, som linjen "1 portion guacamole" er koblet til.
+ * del-opskriftens trin er sat ind efter det første af rettens trin, som linjen "1 portion guacamole" er koblet til.
+ *
+ * Samme ingrediens ved flere trin ("skær løget", "kom løget i gryden"): mængden står kun ved det første trin. Ved de
+ * senere trin står kun navnet, og ordet i teksten er fedt uden mængde, så det ikke ligner den dobbelte mængde
+ * (step.repeatIds fra withComponents, stepAmountFor).
  *
  * Kogetilstanden har fire visninger: start ("Find frem"), ét trin ad gangen, tips og "Velbekomme".
  * En plads skrives som {view: "start" | "step" | "tips" | "done", n} (n kun for "step", 1..antal trin).
@@ -44,7 +48,8 @@ export function bindAmount(amount, name) {
  * ("800 g hakket oksekød", ikke "800 g oksekødet"). En ingrediens uden mængde ("salt") bliver stående som tekst.
  * Ugyldige eller overlappende mentions springes over. `amountFor(ingredient)` giver mængden som tekst ("" = ingen).
  * Med `bind: true` (kogetilstanden) bindes mængden med hårde mellemrum (se bindAmount).
- * Returnerer også id'erne på de nævnte ingredienser.
+ * En ingrediens med mængde, der allerede er brugt i et tidligere trin (step.repeatIds), står fed som skrevet
+ * ("løget") uden mængde. Returnerer også id'erne på de nævnte ingredienser.
  */
 export function stepParts(step, ingredientsById, amountFor, { bind = false } = {}) {
     const text = step?.text ?? "";
@@ -57,10 +62,15 @@ export function stepParts(step, ingredientsById, amountFor, { bind = false } = {
         if (!ingredient || m.start < cursor || m.end <= m.start || m.end > text.length) continue;
         mentioned.add(m.ingredientId);
         const amount = amountFor(ingredient);
-        if (!amount) continue;
+        if (!amount) continue; // uden mængde ("salt") står ordet som almindelig tekst, også ved senere trin
+        const repeat = step?.repeatIds?.has(m.ingredientId) ?? false;
         if (m.start > cursor) parts.push({ text: text.slice(cursor, m.start) });
-        const name = ingredient.name || text.slice(m.start, m.end);
-        parts.push({ text: bind ? bindAmount(amount, name) : `${amount} ${name}`, strong: true });
+        if (repeat) {
+            parts.push({ text: text.slice(m.start, m.end), strong: true });
+        } else {
+            const name = ingredient.name || text.slice(m.start, m.end);
+            parts.push({ text: bind ? bindAmount(amount, name) : `${amount} ${name}`, strong: true });
+        }
         cursor = m.end;
     }
     if (cursor < text.length) parts.push({ text: text.slice(cursor) });
@@ -69,16 +79,44 @@ export function stepParts(step, ingredientsById, amountFor, { bind = false } = {
 
 // ---------- Del-opskrifter (trin 6i) ----------
 
+/** Det første trin i `stepIndexes` (GET /api/recipes/{id}) inden for 0..count-1, eller null. */
+export function firstStep(stepIndexes, count) {
+    const valid = (Array.isArray(stepIndexes) ? stepIndexes : []).filter((s) => Number.isInteger(s) && s >= 0 && s < count);
+    return valid.length ? Math.min(...valid) : null;
+}
+
+/**
+ * Sætter repeatIds på hvert trin: id'erne på trinnets ingredienser (steps[].ingredientIds), som allerede er koblet
+ * til et tidligere trin i samme opskrift. Trinene skal stå i rækkefølge. Ændrer ikke de givne trin.
+ */
+function markRepeats(steps) {
+    const seen = new Set();
+    return steps.map((step) => {
+        const ids = step.ingredientIds ?? [];
+        const repeatIds = new Set(ids.filter((id) => seen.has(id)));
+        for (const id of ids) seen.add(id);
+        return { ...step, repeatIds };
+    });
+}
+
+/** Mængden ved trinnet: tom for en ingrediens, der allerede er brugt i et tidligere trin (kun navnet vises). */
+export function stepAmountFor(step, amountFor) {
+    return (ingredient) => (step?.repeatIds?.has(ingredient.id) ? "" : amountFor(ingredient));
+}
+
 /**
  * Retten med sine del-opskrifter (GET /api/recipes/{id}, `components`) som én flad trinliste, så opskriften og
  * kogetilstanden viser det samme:
- * - steps: [{position, text, mentions, ingredientIds, component, ingredients, ingredientsById}]. Del-opskriftens trin
- *   står lige efter rettens trin, som linjen "1 portion guacamole" er koblet til (stepIndex), ellers før trin 1. To
+ * - steps: [{position, text, mentions, ingredientIds, repeatIds, component, ingredients, ingredientsById}].
+ *   repeatIds er de af trinnets ingredienser, der også står ved et tidligere trin i samme opskrift (kun navnet vises
+ *   dér). Del-opskriftens trin står lige efter det første af rettens trin, som linjen "1 portion guacamole" er koblet
+ *   til (stepIndexes), ellers før trin 1. To
  *   del-opskrifter på samme trin står i rækkefølgen fra `components`. component er {id, name} på de indsatte trin,
  *   ellers null. ingredients og ingredientsById er trinnets egen opskrifts ingredienser, så et id fra retten og et
  *   fra del-opskriften aldrig blandes sammen.
  * - ingredients: rettens egne ingredienser uden del-opskriftslinjerne (gruppen er linjen).
- * - components: [{id, name, servings, times, stepIndex, ingredients}]. times er antal gange fra linjen ("½ portion"
+ * - components: [{id, name, servings, times, stepIndex, ingredients}]. stepIndex er det første af rettens trin, linjen
+ *   er koblet til, eller null. times er antal gange fra linjen ("½ portion"
  *   = 0,5), og del-opskriftens ingredienser får componentTimes = times (se viewAmount).
  * - ingredientsById: rettens egne ingredienser og del-opskrifternes (rettens vinder, hvis et id skulle gå igen).
  */
@@ -86,22 +124,21 @@ export function withComponents(recipe) {
     const lines = recipe?.ingredients ?? [];
     const own = lines.filter((i) => i.componentRecipeId == null);
     const ownById = new Map(own.map((i) => [i.id, i]));
-    const ownSteps = sortedSteps(recipe?.steps);
+    const ownSteps = markRepeats(sortedSteps(recipe?.steps));
 
     const components = (recipe?.components ?? []).map((c) => {
         const line = lines.find((i) => i.componentRecipeId === c.recipeId);
         const times = line?.amount != null && Number(line.amount) > 0 ? Number(line.amount) : 1;
-        const s = line?.stepIndex;
         const ingredients = (c.ingredients ?? []).map((i) => ({ ...i, componentId: c.recipeId, componentTimes: times }));
         return {
             id: c.recipeId,
             name: c.name,
             servings: c.servings,
             times,
-            stepIndex: Number.isInteger(s) && s >= 0 && s < ownSteps.length ? s : null,
+            stepIndex: firstStep(line?.stepIndexes, ownSteps.length),
             ingredients,
             byId: new Map(ingredients.map((i) => [i.id, i])),
-            steps: sortedSteps(c.steps),
+            steps: markRepeats(sortedSteps(c.steps)),
         };
     });
 

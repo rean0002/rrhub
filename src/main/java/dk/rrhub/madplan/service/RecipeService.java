@@ -11,6 +11,7 @@ import dk.rrhub.madplan.dto.RecipeDetail;
 import dk.rrhub.madplan.dto.RecipeIngredientRequest;
 import dk.rrhub.madplan.dto.RecipeIngredientResponse;
 import dk.rrhub.madplan.dto.RecipeRequest;
+import dk.rrhub.madplan.dto.RecipeRequestValidator;
 import dk.rrhub.madplan.dto.RecipeStepResponse;
 import dk.rrhub.madplan.dto.RecipeSummary;
 import dk.rrhub.madplan.dto.StepRequest;
@@ -139,8 +140,8 @@ public class RecipeService {
     }
 
     /**
-     * @throws InvalidInputException (400) hvis en vare eller del-opskrift ikke hører til husstanden, et stepIndex
-     *                               ikke findes, eller en del-opskrift ville give to niveauer
+     * @throws InvalidInputException (400) hvis en vare eller del-opskrift ikke hører til husstanden, et trin i
+     *                               stepIndexes ikke findes, eller en del-opskrift ville give to niveauer
      */
     @Transactional
     public RecipeDetail create(RecipeRequest request) {
@@ -152,7 +153,7 @@ public class RecipeService {
         Recipe recipe = new Recipe(households.getReferenceById(householdId), request.name(),
                 request.servings().shortValue(), request.sourceUrl(), request.notes());
         List<RecipeStep> steps = addSteps(recipe, request);
-        // Trinene gemmes først, så ingredienserne kan indsættes med step_id med det samme
+        // Trinene gemmes først, så ingrediensernes trinkoblinger (step_ingredient) kan indsættes med det samme
         recipes.saveAndFlush(recipe);
         addIngredients(recipe, request, itemsById, components, steps);
         recipes.flush();
@@ -178,7 +179,7 @@ public class RecipeService {
         // De gamle trin skal slettes, før de nye indsættes, ellers rammer de UNIQUE (recipe_id, position)
         recipes.flush();
         List<RecipeStep> steps = addSteps(recipe, request);
-        // Trinene gemmes før ingredienserne, så step_id indsættes med det samme
+        // Trinene gemmes før ingredienserne, så trinkoblingerne (step_ingredient) indsættes med det samme
         recipes.flush();
         addIngredients(recipe, request, itemsById, components, steps);
         recipes.flush();
@@ -225,7 +226,7 @@ public class RecipeService {
 
     /**
      * Varerne, som ingredienserne peger på, hentet i ét opslag. En vare fra en anden husstand (eller en, der ikke
-     * findes) giver en fejl ved feltet, fx {@code ingredients[3].itemId}. stepIndex tjekkes også her, selv om
+     * findes) giver en fejl ved feltet, fx {@code ingredients[3].itemId}. stepIndexes tjekkes også her, selv om
      * Bean Validation allerede gør det, så servicen aldrig gemmer en ingrediens ved et forkert trin.
      */
     private Map<Integer, Item> checkedItems(RecipeRequest request, Integer householdId, Map<String, String> errors) {
@@ -241,9 +242,8 @@ public class RecipeService {
             if (ingredient.itemId() != null && !found.containsKey(ingredient.itemId())) {
                 errors.put("ingredients[" + i + "].itemId", "Varen findes ikke.");
             }
-            Integer stepIndex = ingredient.stepIndex();
-            if (stepIndex != null && (stepIndex < 0 || stepIndex >= stepCount)) {
-                errors.put("ingredients[" + i + "].stepIndex", "Trinnet findes ikke.");
+            if (!RecipeRequestValidator.validStepIndexes(ingredient.stepIndexes(), stepCount)) {
+                errors.put("ingredients[" + i + "].stepIndexes", "Trinnet findes ikke.");
             }
         }
         return found;
@@ -319,7 +319,7 @@ public class RecipeService {
         return String.join(", ", names.subList(0, names.size() - 1)) + " og " + names.get(names.size() - 1);
     }
 
-    /** Lægger trinene på opskriften i rækkefølge og giver dem, så stepIndex kan slås op. */
+    /** Lægger trinene på opskriften i rækkefølge og giver dem, så stepIndexes kan slås op. */
     private static List<RecipeStep> addSteps(Recipe recipe, RecipeRequest request) {
         List<RecipeStep> steps = new ArrayList<>();
         for (StepRequest step : request.steps()) {
@@ -329,17 +329,20 @@ public class RecipeService {
     }
 
     /**
-     * Lægger ingredienserne på opskriften i rækkefølge. stepIndex bliver til det tilsvarende trin og componentRecipeId
-     * til den låste del-opskrift.
+     * Lægger ingredienserne på opskriften i rækkefølge. stepIndexes bliver til de tilsvarende trin (samme index to
+     * gange giver én kobling) og componentRecipeId til den låste del-opskrift.
      */
     private static void addIngredients(Recipe recipe, RecipeRequest request, Map<Integer, Item> itemsById,
                                        Map<Integer, Recipe> components, List<RecipeStep> steps) {
         for (RecipeIngredientRequest ingredient : request.ingredients()) {
             Item item = ingredient.itemId() == null ? null : itemsById.get(ingredient.itemId());
-            RecipeStep step = ingredient.stepIndex() == null ? null : steps.get(ingredient.stepIndex());
+            Set<RecipeStep> usedIn = new LinkedHashSet<>();
+            for (int index : new TreeSet<>(ingredient.stepIndexes())) {
+                usedIn.add(steps.get(index));
+            }
             Recipe component = ingredient.componentRecipeId() == null ? null
                     : components.get(ingredient.componentRecipeId());
-            recipe.addIngredient(ingredient.toData(), item, step, component);
+            recipe.addIngredient(ingredient.toData(), item, usedIn, component);
         }
     }
 
@@ -391,12 +394,12 @@ public class RecipeService {
     private static Content content(Recipe recipe, Map<Integer, List<String>> catalog) {
         List<RecipeStep> steps = recipe.getSteps();
         List<RecipeIngredient> ingredients = recipe.getIngredients();
-        List<Integer> stepIndexes = new ArrayList<>();
+        List<List<Integer>> stepIndexes = new ArrayList<>();
         List<RecipeIngredientResponse> ingredientResponses = new ArrayList<>();
         for (RecipeIngredient ingredient : ingredients) {
-            Integer stepIndex = stepIndex(ingredient, steps);
-            stepIndexes.add(stepIndex);
-            ingredientResponses.add(RecipeIngredientResponse.of(ingredient, stepIndex));
+            List<Integer> indexes = stepIndexes(ingredient, steps);
+            stepIndexes.add(indexes);
+            ingredientResponses.add(RecipeIngredientResponse.of(ingredient, indexes));
         }
 
         // Samme navne som trinkoblingen (regel 11): varens navn og aliasser, og alle kendte navne i kataloget
@@ -414,7 +417,7 @@ public class RecipeService {
             List<Integer> ingredientIds = new ArrayList<>();
             List<IngredientMentions.Target> targets = new ArrayList<>();
             for (int i = 0; i < ingredients.size(); i++) {
-                if (Integer.valueOf(s).equals(stepIndexes.get(i))) {
+                if (stepIndexes.get(i).contains(s)) {
                     RecipeIngredient ingredient = ingredients.get(i);
                     Item item = ingredient.getItem();
                     ingredientIds.add(ingredient.getId());
@@ -434,21 +437,28 @@ public class RecipeService {
     }
 
     /**
-     * Trinnets index i opskriften. Sammenlignes også på id, fordi en ingrediens hentet fra databasen kan pege på
-     * en Hibernate-proxy for trinnet i stedet for selve objektet i listen.
+     * Index på de trin i opskriften, ingrediensen bruges i, stigende. Sammenlignes også på id, fordi en ingrediens
+     * hentet fra databasen kan pege på en Hibernate-proxy for trinnet i stedet for selve objektet i listen.
      */
-    private static Integer stepIndex(RecipeIngredient ingredient, List<RecipeStep> steps) {
-        RecipeStep step = ingredient.getStep();
-        if (step == null) {
-            return null;
+    static List<Integer> stepIndexes(RecipeIngredient ingredient, List<RecipeStep> steps) {
+        Set<RecipeStep> linked = ingredient.getSteps();
+        if (linked.isEmpty()) {
+            return List.of();
         }
-        for (int s = 0; s < steps.size(); s++) {
-            RecipeStep candidate = steps.get(s);
-            if (candidate == step || (candidate.getId() != null && candidate.getId().equals(step.getId()))) {
-                return s;
+        Set<Integer> linkedIds = new HashSet<>();
+        for (RecipeStep step : linked) {
+            if (step.getId() != null) {
+                linkedIds.add(step.getId());
             }
         }
-        return null;
+        List<Integer> indexes = new ArrayList<>();
+        for (int s = 0; s < steps.size(); s++) {
+            RecipeStep candidate = steps.get(s);
+            if (linked.contains(candidate) || (candidate.getId() != null && linkedIds.contains(candidate.getId()))) {
+                indexes.add(s);
+            }
+        }
+        return indexes;
     }
 
     /** Opskriften med rækken låst til transaktionen slutter, så samtidige ændringer kommer efter hinanden. */

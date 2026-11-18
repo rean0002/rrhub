@@ -310,8 +310,11 @@ class DanskeFremgangsmaaderTest {
 
     // ---------- Hjælpere ----------
 
-    /** Resultatet af hele kæden for én opskrift. */
-    record Run(List<ParsedIngredient> ingredients, ParsedSteps parsed, List<Integer> links) {
+    /**
+     * Resultatet af hele kæden for én opskrift. En ingrediens kan være koblet til flere trin; forventningerne og
+     * scoren gælder det første trin, hvor kokken tager den frem (og hvor mængden vises).
+     */
+    record Run(List<ParsedIngredient> ingredients, ParsedSteps parsed, List<List<Integer>> links) {
 
         List<String> steps() {
             return parsed.steps();
@@ -326,9 +329,15 @@ class DanskeFremgangsmaaderTest {
             throw new AssertionError("ingen ingrediens med nøglen " + key + " i " + ingredients);
         }
 
-        /** Teksten på det trin, ingrediensen er koblet til, eller null. */
+        /** Det første trin, ingrediensen er koblet til, eller null. */
+        Integer firstStep(int index) {
+            List<Integer> linked = links.get(index);
+            return linked.isEmpty() ? null : linked.get(0);
+        }
+
+        /** Teksten på det første trin, ingrediensen er koblet til, eller null. */
         String stepOf(String key) {
-            Integer s = links.get(index(key));
+            Integer s = firstStep(index(key));
             return s == null ? null : steps().get(s);
         }
 
@@ -346,7 +355,7 @@ class DanskeFremgangsmaaderTest {
             String text = steps().get(step);
             List<IngredientMentions.Target> targets = new ArrayList<>();
             for (int i = 0; i < ingredients.size(); i++) {
-                if (Integer.valueOf(step).equals(links.get(i))) {
+                if (links.get(i).contains(step)) {
                     targets.add(new IngredientMentions.Target(i, ingredients.get(i).name(), ingredients.get(i).itemName()));
                 }
             }
@@ -364,7 +373,7 @@ class DanskeFremgangsmaaderTest {
             int wrong = 0;
             int missing = 0;
             for (Map.Entry<String, String> e : expected.entrySet()) {
-                Integer actual = links.get(index(e.getKey()));
+                Integer actual = firstStep(index(e.getKey()));
                 Integer want = e.getValue() == null ? null : stepStartingWith(e.getValue());
                 if (java.util.Objects.equals(actual, want)) {
                     correct++;
@@ -556,9 +565,19 @@ class DanskeFremgangsmaaderTest {
         @Test
         void fedeOrdMedÆøåOgToOrdsnavn() {
             assertEquals(List.of("gryderet/smør=smørret"), run.mentions(run.stepStartingWith("Smelt smørret")));
-            assertEquals(List.of("gryderet/salt=salt", "gryderet/peber=peber",
+            // Risene koges i et tidligere trin, men "server … med ris" nævner dem igen, så de er også koblet her
+            assertEquals(List.of("gryderet/salt=salt", "gryderet/peber=peber", "til servering/ris=ris",
                             "til servering/frisk koriander=frisk koriander"),
                     run.mentions(run.stepStartingWith("Smag til")));
+        }
+
+        @Test
+        void sammeIngrediensVedAlleTrinDerNævnerDen() {
+            List<Integer> kylling = run.links().get(run.index("gryderet/kyllingebryst"));
+            assertEquals(List.of(run.stepStartingWith("Skær kyllingen"), run.stepStartingWith("Smelt smørret"),
+                    run.stepStartingWith("Tilsæt kokosmælk")), kylling);
+            assertEquals(List.of(run.stepStartingWith("Imens koges"), run.stepStartingWith("Smag til")),
+                    run.links().get(run.index("til servering/ris")));
         }
 
         @Test

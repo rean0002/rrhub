@@ -39,6 +39,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,9 +75,9 @@ class RecipeControllerTest {
              "steps": [{"text": " Hak løget. "}, {"text": "Kom fløden i."}],
              "ingredients": [
                {"rawText": "1 løg", "group": " Gryde ", "amount": 1, "unit": "STK", "name": "løg",
-                "itemId": 3, "stepIndex": 0},
+                "itemId": 3, "stepIndexes": [0, 1]},
                {"rawText": "3-4 gulerødder", "amountMin": 3, "amount": 4, "unit": "STK", "name": "gulerødder",
-                "stepIndex": 1},
+                "stepIndexes": [1]},
                {"rawText": "1 bundt persille", "amount": 1, "unit": "PK", "unitLabel": "bundt", "name": "persille"},
                {"rawText": "2 fed hvidløg", "amount": 2, "unitLabel": "fed", "name": "hvidløg", "group": ""}
              ]}""";
@@ -106,9 +108,9 @@ class RecipeControllerTest {
 
     private static RecipeDetail detail() {
         RecipeIngredientResponse loeg = new RecipeIngredientResponse(11, 0, "Gryde", "1 løg", "løg", 3, "Løg", false,
-                null, new BigDecimal("1"), Unit.STK, null, null, 0, null, null);
+                null, new BigDecimal("1"), Unit.STK, null, null, List.of(0, 1), null, null);
         RecipeIngredientResponse persille = new RecipeIngredientResponse(12, 1, null, "1 bundt persille", "persille",
-                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, null, null, null);
+                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, List.of(), null, null);
         RecipeStepResponse step = new RecipeStepResponse(0, "Hak løget.", List.of(11),
                 List.of(new MentionResponse(11, 4, 9)));
         return new RecipeDetail(7, "Testgryde", 4, "https://example.com/gryde", "Tip til sidst", true, null,
@@ -158,7 +160,7 @@ class RecipeControllerTest {
     @Test
     void parseSenderNavnetTilbageOgServingsNull() throws Exception {
         LinkedIngredient vand = new LinkedIngredient("Vand til at dække", null, "Gryde", null, null, null, null,
-                "Vand", "til at dække", null, 1, "Vand", true, 0, 30, "vand");
+                "Vand", "til at dække", null, 1, "Vand", true, List.of(0, 2), 30, "vand");
         LinkedIngredient cup = new LinkedIngredient("1 cup mel", null, null, null, new BigDecimal("237"), Unit.ML,
                 null, "mel", null, "1 cup", null, null, false, null);
         when(service.parse("ingredienser", "trin")).thenReturn(new RecipeParseResult(List.of(vand, cup),
@@ -172,14 +174,14 @@ class RecipeControllerTest {
                 .andExpect(jsonPath("$.ingredients[0].isStaple").value(true))
                 .andExpect(jsonPath("$.ingredients[0].itemName").value("Vand"))
                 .andExpect(jsonPath("$.ingredients[0].group").value("Gryde"))
-                .andExpect(jsonPath("$.ingredients[0].stepIndex").value(0))
+                .andExpect(jsonPath("$.ingredients[0].stepIndexes", contains(0, 2)))
                 .andExpect(jsonPath("$.ingredients[0].splitFrom").value((Object) null))
                 .andExpect(jsonPath("$.ingredients[0].matchedAliasId").value(30))
                 .andExpect(jsonPath("$.ingredients[0].matchedAlias").value("vand"))
                 .andExpect(jsonPath("$.ingredients[1].matchedAliasId").value((Object) null))
                 .andExpect(jsonPath("$.ingredients[1].convertedFrom").value("1 cup"))
                 .andExpect(jsonPath("$.ingredients[1].amount").value(237))
-                .andExpect(jsonPath("$.ingredients[1].stepIndex").value((Object) null))
+                .andExpect(jsonPath("$.ingredients[1].stepIndexes", empty()))
                 .andExpect(jsonPath("$.steps[0].text").value("Kog vandet."))
                 .andExpect(jsonPath("$.notes").value("Tip"))
                 .andExpect(jsonPath("$.unknownCount").value(1));
@@ -291,7 +293,8 @@ class RecipeControllerTest {
                 .andExpect(jsonPath("$.ingredients[0].isStaple").value(false))
                 .andExpect(jsonPath("$.ingredients[0].amount").value(1))
                 .andExpect(jsonPath("$.ingredients[0].unit").value("STK"))
-                .andExpect(jsonPath("$.ingredients[0].stepIndex").value(0))
+                .andExpect(jsonPath("$.ingredients[0].stepIndexes", contains(0, 1)))
+                .andExpect(jsonPath("$.ingredients[1].stepIndexes", empty()))
                 .andExpect(jsonPath("$.ingredients[1].unitLabel").value("bundt"))
                 .andExpect(jsonPath("$.ingredients[1].itemId").value((Object) null))
                 .andExpect(jsonPath("$.steps[0].position").value(0))
@@ -318,6 +321,9 @@ class RecipeControllerTest {
         assertNull(request.notes());
         assertEquals("Hak løget.", request.steps().get(0).text());
         assertEquals("Gryde", request.ingredients().get(0).group());
+        assertEquals(List.of(0, 1), request.ingredients().get(0).stepIndexes());
+        assertEquals(List.of(1), request.ingredients().get(1).stepIndexes());
+        assertEquals(List.of(), request.ingredients().get(2).stepIndexes()); // mangler: intet trin
         assertNull(request.ingredients().get(3).group());
         assertEquals("bundt", request.ingredients().get(2).unitLabel());
         assertEquals(new BigDecimal("3"), request.ingredients().get(1).amountMin());
@@ -391,32 +397,77 @@ class RecipeControllerTest {
     // ---------- Validering ----------
 
     @Test
-    void ugyldigStepIndexGiver400MedFeltsti() throws Exception {
+    void ugyldigeStepIndexesGiver400MedFeltsti() throws Exception {
         String body = """
-                {"name": "Testret", "servings": 2, "steps": [{"text": "Bland alt."}],
+                {"name": "Testret", "servings": 2, "steps": [{"text": "Hak løget."}, {"text": "Steg løget."}],
                  "ingredients": [
-                   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "stepIndex": 0},
-                   {"rawText": "salt", "name": "salt", "stepIndex": 1},
-                   {"rawText": "peber", "name": "peber", "stepIndex": -1}
+                   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "stepIndexes": [0, 1, 1]},
+                   {"rawText": "salt", "name": "salt", "stepIndexes": [0, 2]},
+                   {"rawText": "peber", "name": "peber", "stepIndexes": [-1]},
+                   {"rawText": "olie", "name": "olie", "stepIndexes": [null]},
+                   {"rawText": "vand", "name": "vand", "stepIndexes": []}
                  ]}""";
         mvc.perform(json(post("/api/recipes"), body).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Ret de markerede felter."))
-                .andExpect(jsonPath("$.fields['ingredients[1].stepIndex']").value("Trinnet findes ikke."))
-                .andExpect(jsonPath("$.fields['ingredients[2].stepIndex']").value("Trinnet findes ikke."))
-                .andExpect(jsonPath("$.fields['ingredients[0].stepIndex']").doesNotExist());
+                .andExpect(jsonPath("$.fields['ingredients[1].stepIndexes']").value("Trinnet findes ikke."))
+                .andExpect(jsonPath("$.fields['ingredients[2].stepIndexes']").value("Trinnet findes ikke."))
+                .andExpect(jsonPath("$.fields['ingredients[3].stepIndexes']").value("Trinnet findes ikke."))
+                // Samme trin to gange er ikke en fejl; det tæller som ét (RecipeService)
+                .andExpect(jsonPath("$.fields['ingredients[0].stepIndexes']").doesNotExist())
+                .andExpect(jsonPath("$.fields['ingredients[4].stepIndexes']").doesNotExist());
         verifyNoInteractions(service);
     }
 
     @Test
-    void stepIndexUdenTrinGiver400() throws Exception {
+    void stepIndexesUdenTrinGiver400() throws Exception {
         String body = """
                 {"name": "Testret", "servings": 2,
-                 "ingredients": [{"rawText": "salt", "name": "salt", "stepIndex": 0}]}""";
+                 "ingredients": [{"rawText": "salt", "name": "salt", "stepIndexes": [0]}]}""";
         mvc.perform(json(put("/api/recipes/7"), body).with(member()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fields['ingredients[0].stepIndex']").exists());
+                .andExpect(jsonPath("$.fields['ingredients[0].stepIndexes']").exists());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void stepIndexesMedDecimaltalEllerEtEnkeltTalGiver400() throws Exception {
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"rawText": "salt", "name": "salt", "stepIndexes": [0.5]}""")).with(member()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"rawText": "salt", "name": "salt", "stepIndexes": 0}""")).with(member()))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void detGamleFeltStepIndexAfvisesMedEnSamletBesked() throws Exception {
+        // En side åbnet før opdateringen sender stepIndex; koblingerne må ikke forsvinde stille
+        for (String legacy : List.of("\"stepIndex\": 0", "\"stepIndex\": null")) {
+            mvc.perform(json(post("/api/recipes"), withIngredient("""
+                            {"rawText": "salt", "name": "salt", %s}""".formatted(legacy))).with(member()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Siden er forældet. Genindlæs og prøv igen."))
+                    .andExpect(jsonPath("$.fields").doesNotExist()); // ingen feltfejl: beskeden står øverst
+            mvc.perform(json(put("/api/recipes/7"), withIngredient("""
+                            {"rawText": "salt", "name": "salt", "stepIndexes": [0], %s}""".formatted(legacy)))
+                            .with(member()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Siden er forældet. Genindlæs og prøv igen."));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void udenDetGamleFeltGemmesSomFør() throws Exception {
+        when(service.create(any())).thenReturn(detail());
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"rawText": "salt", "name": "salt", "stepIndexes": [0]}""")).with(member()))
+                .andExpect(status().isCreated());
+        ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+        verify(service).create(captor.capture());
+        assertNull(captor.getValue().ingredients().get(0).legacyStepIndex());
     }
 
     @Test
@@ -638,9 +689,9 @@ class RecipeControllerTest {
         assertEquals(30, captor.getValue().ingredients().get(0).componentRecipeId());
 
         RecipeIngredientResponse line = new RecipeIngredientResponse(13, 0, null, "1 portion guacamole", "guacamole",
-                null, null, false, null, BigDecimal.ONE, null, "portion", null, null, 30, "Guacamole");
+                null, null, false, null, BigDecimal.ONE, null, "portion", null, List.of(0), 30, "Guacamole");
         RecipeIngredientResponse avocado = new RecipeIngredientResponse(300, 0, null, "3 avocado", "avocado",
-                null, null, false, null, new BigDecimal("3"), Unit.STK, null, null, 0, null, null);
+                null, null, false, null, new BigDecimal("3"), Unit.STK, null, null, List.of(0), null, null);
         RecipeComponentResponse component = new RecipeComponentResponse(30, "Guacamole", 4, List.of(avocado),
                 List.of(new RecipeStepResponse(0, "Mos avocadoen.", List.of(300), List.of())), "Tip");
         when(service.get(7)).thenReturn(new RecipeDetail(7, "Testtacos", 2, null, null, false, null, List.of(line),

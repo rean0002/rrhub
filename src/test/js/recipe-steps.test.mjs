@@ -194,7 +194,7 @@ test("skærmlæseren får trinnummer og tekst, tips eller Velbekomme", () => {
 // ---------- Del-opskrifter (trin 6i) ----------
 
 import {
-    withComponents, viewAmount, componentFactor, portionText, factorText, componentMeta,
+    withComponents, viewAmount, componentFactor, portionText, factorText, componentMeta, firstStep, stepAmountFor,
 } from "../../main/resources/static/js/recipe-steps.js";
 
 // En opdigtet skål til 4 med »1 portion testsauce« koblet til trin 2 (index 1)
@@ -202,7 +202,7 @@ const bowl = (lineExtra = {}, components) => ({
     id: 16, name: "Testskål", servings: 4,
     ingredients: [
         ing(1, "ris", 250, "G"),
-        ing(2, "testsauce", 1, null, { unitLabel: "portion", componentRecipeId: 9, componentRecipeName: "Testsauce", stepIndex: 1, ...lineExtra }),
+        ing(2, "testsauce", 1, null, { unitLabel: "portion", componentRecipeId: 9, componentRecipeName: "Testsauce", stepIndexes: [1], ...lineExtra }),
         ing(3, "majs", 1, "PK"),
     ],
     steps: [
@@ -234,8 +234,8 @@ test("del-opskrift: trinene sættes ind lige efter det koblede trin og nummerere
 });
 
 test("del-opskrift: uden trinkobling kommer trinene før trin 1, og en ugyldig kobling tæller som ingen", () => {
-    for (const stepIndex of [null, 7]) {
-        const view = withComponents(bowl({ stepIndex }));
+    for (const stepIndexes of [[], [7], undefined, null]) {
+        const view = withComponents(bowl({ stepIndexes }));
         assert.deepEqual(view.steps.map((s) => s.text).slice(0, 3), ["Rør smørret ud.", "Smag til.", "Kog risene."]);
     }
 });
@@ -246,8 +246,8 @@ test("del-opskrift: to del-opskrifter på samme trin i rækkefølgen fra compone
         { recipeId: 10, name: "Testdip", servings: 4, ingredients: [], steps: [] },
         { recipeId: 11, name: "Testpickles", servings: 4, ingredients: [], steps: [{ position: 0, text: "Pickles." }] },
     ]);
-    recipe.ingredients.push(ing(4, "testpickles", 1, null, { unitLabel: "portion", componentRecipeId: 11, stepIndex: 1 }));
-    recipe.ingredients.push(ing(5, "testdip", 1, null, { unitLabel: "portion", componentRecipeId: 10, stepIndex: 1 }));
+    recipe.ingredients.push(ing(4, "testpickles", 1, null, { unitLabel: "portion", componentRecipeId: 11, stepIndexes: [1] }));
+    recipe.ingredients.push(ing(5, "testdip", 1, null, { unitLabel: "portion", componentRecipeId: 10, stepIndexes: [1] }));
     const view = withComponents(recipe);
     assert.deepEqual(view.steps.map((s) => s.text),
         ["Kog risene.", "Lav saucen.", "Sauce.", "Pickles.", "Server med majs."]);
@@ -314,7 +314,7 @@ test("del-opskrift: en ret uden del-opskrifter er uændret", () => {
 // ---------- QA trin 6i: kanter fundet i browsertesten ----------
 
 test("del-opskrift (QA): en ret uden egne trin får kun del-opskriftens trin, og en kobling kan ikke pege på et trin", () => {
-    const recipe = { ...bowl({ stepIndex: 0 }), steps: [] };
+    const recipe = { ...bowl({ stepIndexes: [0] }), steps: [] };
     const view = withComponents(recipe);
     assert.deepEqual(view.steps.map((s) => s.text), ["Rør smørret ud.", "Smag til."]);
     assert.ok(view.steps.every((s) => s.component?.id === 9));
@@ -334,4 +334,76 @@ test("del-opskrift (QA): faktoren i ord ved skæve tal (1½ portion til 6 af 4, 
     assert.equal(factorText(componentFactor(0.5, 4, 6)), "tre fjerdedele af opskriften");
     assert.equal(portionText(1.5), "1½ portioner");
     assert.equal(portionText(0.5), "½ portion");
+});
+
+// ---------- Samme ingrediens ved flere trin ----------
+
+// En opdigtet gryde til 4: løget hakkes i trin 1 og steges i trin 2; fløden kommer i trin 2; salt (uden mængde) to gange
+const mention = (text, ingredientId, word) => ({ ingredientId, start: text.indexOf(word), end: text.indexOf(word) + word.length });
+const potTexts = ["Hak løget, og smag til med salt.", "Steg løget, og hæld fløden i.", "Server med salt."];
+const pot = () => ({
+    id: 20, name: "Testgryde", servings: 4,
+    ingredients: [
+        ing(1, "løg", 1, "STK", { stepIndexes: [0, 1] }),
+        ing(2, "fløde", 2, "DL", { stepIndexes: [1] }),
+        ing(3, "salt", null, null, { stepIndexes: [0, 2] }),
+        ing(4, "persille", 1, "PK", { unitLabel: "bundt", stepIndexes: [0, 2] }),
+    ],
+    steps: [
+        { position: 0, text: potTexts[0], ingredientIds: [1, 3, 4],
+            mentions: [mention(potTexts[0], 1, "løget"), mention(potTexts[0], 3, "salt")] },
+        { position: 1, text: potTexts[1], ingredientIds: [1, 2],
+            mentions: [mention(potTexts[1], 1, "løget"), mention(potTexts[1], 2, "fløden")] },
+        { position: 2, text: potTexts[2], ingredientIds: [3, 4], mentions: [mention(potTexts[2], 3, "salt")] },
+    ],
+    components: [],
+});
+
+test("flere trin: mængden står kun ved det første trin; senere er ordet fedt uden mængde", () => {
+    const view = withComponents(pot());
+    const amount = (i) => viewAmount(i, 4, 4);
+    const [first, second, third] = view.steps.map((s) => stepParts(s, s.ingredientsById, amount).parts);
+    assert.deepEqual(first, [
+        { text: "Hak " }, { text: "1 løg", strong: true }, { text: ", og smag til med salt." },
+    ]);
+    assert.deepEqual(second, [
+        { text: "Steg " }, { text: "løget", strong: true }, { text: ", og hæld " },
+        { text: "2 dl fløde", strong: true }, { text: " i." },
+    ]);
+    // Uden mængde står ordet som tekst ved alle trin
+    assert.deepEqual(third, [{ text: "Server med salt." }]);
+    // Også i kogetilstanden (bind)
+    assert.equal(partsText(stepParts(view.steps[1], view.steps[1].ingredientsById, amount, { bind: true }).parts),
+        "Steg løget, og hæld 2\u00a0dl\u00a0fløde i.");
+});
+
+test("flere trin: listen under trinnet og »Til dette trin« viser kun navnet ved et senere trin", () => {
+    const view = withComponents(pot());
+    const amount = (i) => viewAmount(i, 4, 8);
+    assert.deepEqual([...view.steps[0].repeatIds], []);
+    assert.deepEqual([...view.steps[1].repeatIds], [1]);
+    assert.deepEqual([...view.steps[2].repeatIds].sort(), [3, 4]);
+    const at = (n) => linkedIngredients(view.steps[n], view.steps[n].ingredients)
+        .map((i) => [i.name, stepAmountFor(view.steps[n], amount)(i)]);
+    assert.deepEqual(at(0), [["løg", "2"], ["salt", ""], ["persille", "2 bundt"]]);
+    assert.deepEqual(at(1), [["løg", ""], ["fløde", "4 dl"]]);
+    assert.deepEqual(at(2), [["salt", ""], ["persille", ""]]);
+    // Indkøb og ingredienslisten øverst bruger stadig hele mængden én gang
+    assert.equal(amount(view.ingredients[0]), "2");
+});
+
+test("flere trin: en del-opskrift koblet til flere trin sættes ind efter det første", () => {
+    const view = withComponents(bowl({ stepIndexes: [2, 0] }));
+    assert.deepEqual(view.steps.map((s) => s.text),
+        ["Kog risene.", "Rør smørret ud.", "Smag til.", "Lav saucen.", "Server med majs."]);
+    assert.equal(view.components[0].stepIndex, 0);
+    assert.equal(firstStep([3, 1, 2], 3), 1);
+    assert.equal(firstStep([5, -1, 1.5, null], 3), null);
+    assert.equal(firstStep(undefined, 3), null);
+});
+
+test("flere trin: gentagelser gælder kun inden for samme opskrift, ikke mellem retten og del-opskriften", () => {
+    // Id 1 er både ris (retten, trin 1) og jordnøddesmør (saucen); saucens trin har ingen gentagelser
+    const view = withComponents(bowl());
+    assert.deepEqual(view.steps.map((s) => [...s.repeatIds]), [[], [], [], [], []]);
 });

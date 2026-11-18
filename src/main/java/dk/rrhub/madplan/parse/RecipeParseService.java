@@ -34,7 +34,7 @@ public class RecipeParseService {
         IngredientParseService.WithCatalog parsed = ingredientParseService.parseWithCatalog(ingredientsText);
         List<ParsedIngredient> ingredients = parsed.ingredients();
         ParsedSteps parsedSteps = stepParser.parse(stepsText);
-        List<Integer> stepIndexes = StepLinker.link(ingredients, parsedSteps.steps(), parsed.namesByItemId());
+        List<List<Integer>> stepIndexes = StepLinker.link(ingredients, parsedSteps.steps(), parsed.namesByItemId());
 
         List<LinkedIngredient> linked = new ArrayList<>();
         int unknown = 0;

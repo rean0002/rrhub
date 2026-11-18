@@ -22,7 +22,9 @@ import {
 } from "./recipe-ui.js";
 import { createPageCache, showFromCache } from "./page-cache.js";
 import { prepareImage, uploadImage, fetchImageUrl, cachedImageUrl, THUMB } from "./recipe-image.js";
-import { groupsOf, stepParts, linkedIngredients, withComponents, viewAmount, componentMeta } from "./recipe-steps.js";
+import {
+    groupsOf, stepParts, linkedIngredients, withComponents, viewAmount, componentMeta, stepAmountFor,
+} from "./recipe-steps.js";
 import { createCookMode } from "./cook-mode.js";
 
 const MIN_PERSONS = 1;
@@ -278,7 +280,7 @@ function renderIngredients() {
 
 /**
  * Hvert trin med de nævnte mængder i fed (stepParts i recipe-steps.js). Koblede ingredienser, som teksten ikke
- * nævner, står lige under trinnet.
+ * nævner, står lige under trinnet. En ingrediens, der også står ved et tidligere trin, har kun mængden dér.
  */
 function renderSteps() {
     $("no-steps").hidden = steps.length > 0;
@@ -294,7 +296,8 @@ function renderSteps() {
         if (rest.length) {
             const ul = el("ul", "also");
             ul.setAttribute("aria-label", `Også i trin ${index + 1}`);
-            for (const i of rest) ul.append(ingredientRow(i, amountFor(i)));
+            const amountHere = stepAmountFor(step, amountFor);
+            for (const i of rest) ul.append(ingredientRow(i, amountHere(i)));
             body.append(ul);
         }
         li.append(body);

@@ -96,9 +96,14 @@ class RecipeServiceTest {
         return entity;
     }
 
+    /** En ingrediens ved højst ét trin ({@code stepIndex} null: intet trin). */
     private static RecipeIngredientRequest ingredient(String name, Integer itemId, Integer stepIndex) {
+        return ingredientAt(name, itemId, stepIndex == null ? List.of() : List.of(stepIndex));
+    }
+
+    private static RecipeIngredientRequest ingredientAt(String name, Integer itemId, List<Integer> stepIndexes) {
         return new RecipeIngredientRequest("1 " + name, null, null, new BigDecimal("1"), Unit.STK, null, name, null,
-                itemId, stepIndex, null);
+                itemId, stepIndexes, null);
     }
 
     private static RecipeRequest request(String name, List<String> steps, List<RecipeIngredientRequest> ingredients) {
@@ -125,16 +130,16 @@ class RecipeServiceTest {
         assertEquals(3, steps.size());
         assertEquals(List.of(0, 1, 2), steps.stream().map(s -> (int) s.getPosition()).toList());
         List<RecipeIngredient> ingredients = recipe.getIngredients();
-        assertSame(steps.get(1), ingredients.get(0).getStep());
-        assertSame(steps.get(0), ingredients.get(1).getStep());
-        assertNull(ingredients.get(2).getStep());
-        assertSame(steps.get(2), ingredients.get(3).getStep());
+        assertEquals(Set.of(steps.get(1)), ingredients.get(0).getSteps());
+        assertEquals(Set.of(steps.get(0)), ingredients.get(1).getSteps());
+        assertTrue(ingredients.get(2).getSteps().isEmpty());
+        assertEquals(Set.of(steps.get(2)), ingredients.get(3).getSteps());
         assertSame(floede, ingredients.get(0).getItem());
         assertEquals(List.of(0, 1, 2, 3), ingredients.stream().map(i -> (int) i.getPosition()).toList());
 
-        assertEquals(1, detail.ingredients().get(0).stepIndex());
-        assertEquals(0, detail.ingredients().get(1).stepIndex());
-        assertNull(detail.ingredients().get(2).stepIndex());
+        assertEquals(List.of(1), detail.ingredients().get(0).stepIndexes());
+        assertEquals(List.of(0), detail.ingredients().get(1).stepIndexes());
+        assertEquals(List.of(), detail.ingredients().get(2).stepIndexes());
         assertEquals("Piskefløde", detail.ingredients().get(0).itemName());
         assertTrue(detail.ingredients().get(3).isStaple());
         assertEquals(1, detail.unknownCount());
@@ -174,7 +179,7 @@ class RecipeServiceTest {
         RecipeIngredientRequest bundt = new RecipeIngredientRequest("1 bundt persille", "Desuden", null,
                 new BigDecimal("1"), Unit.PK, "bundt", "persille", null, null, null, null);
         RecipeIngredientRequest interval = new RecipeIngredientRequest("3-4 gulerødder", "Desuden",
-                new BigDecimal("3"), new BigDecimal("4"), Unit.STK, null, "gulerødder", "ca.", null, 0, null);
+                new BigDecimal("3"), new BigDecimal("4"), Unit.STK, null, "gulerødder", "ca.", null, List.of(0), null);
         RecipeDetail detail = service.create(new RecipeRequest("Testsalat", 2, "https://example.com/salat",
                 "Tip: server kold.", List.of(new StepRequest("Skær gulerødderne.")), List.of(bundt, interval)));
 
@@ -206,10 +211,30 @@ class RecipeServiceTest {
 
     @Test
     void stepIndexUdenforTrinneneAfvisesOgsåIServicen() {
-        RecipeRequest request = request("Testgryde", List.of("Hak løget."), List.of(ingredient("løg", 3, 1)));
+        RecipeRequest request = request("Testgryde", List.of("Hak løget."),
+                List.of(ingredientAt("løg", 3, List.of(0, 1))));
         InvalidInputException e = assertThrows(InvalidInputException.class, () -> service.create(request));
-        assertEquals("Trinnet findes ikke.", e.fields().get("ingredients[0].stepIndex"));
+        assertEquals("Trinnet findes ikke.", e.fields().get("ingredients[0].stepIndexes"));
         verify(recipes, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void sammeIngrediensVedFlereTrinGemmesOgVisesVedAlle() {
+        // Samme trin to gange og en anden rækkefølge giver de samme to koblinger, sorteret efter trin
+        RecipeDetail detail = service.create(request("Testgryde",
+                List.of("Hak løget.", "Kom fløden i.", "Steg løget i fløden."),
+                List.of(ingredientAt("løg", 3, List.of(2, 0, 0)), ingredientAt("fløde", 4, List.of(1, 2)))));
+
+        Recipe recipe = savedRecipe();
+        List<RecipeStep> steps = recipe.getSteps();
+        assertEquals(Set.of(steps.get(0), steps.get(2)), recipe.getIngredients().get(0).getSteps());
+        assertEquals(Set.of(steps.get(1), steps.get(2)), recipe.getIngredients().get(1).getSteps());
+        assertEquals(List.of(0, 2), detail.ingredients().get(0).stepIndexes());
+        assertEquals(List.of(1, 2), detail.ingredients().get(1).stepIndexes());
+        // De fede ord findes ved alle trin, ingrediensen er koblet til
+        assertEquals(1, detail.steps().get(0).mentions().size());
+        assertEquals(1, detail.steps().get(1).mentions().size());
+        assertEquals(2, detail.steps().get(2).mentions().size());
     }
 
     // ---------- Ret ----------
@@ -245,7 +270,7 @@ class RecipeServiceTest {
         assertEquals(0, recipe.getSteps().get(0).getPosition());
         assertEquals(1, recipe.getIngredients().size());
         assertSame(floede, recipe.getIngredients().get(0).getItem());
-        assertSame(recipe.getSteps().get(0), recipe.getIngredients().get(0).getStep());
+        assertEquals(Set.of(recipe.getSteps().get(0)), recipe.getIngredients().get(0).getSteps());
         assertEquals(0, detail.unknownCount());
         assertEquals(List.of("Kom fløden i."), detail.steps().stream().map(RecipeStepResponse::text).toList());
         // Der flushes efter sletningen (UNIQUE recipe_id, position), efter de nye trin og efter ingredienserne
@@ -305,7 +330,7 @@ class RecipeServiceTest {
                 new MentionResponse(700, text.indexOf("fløden"), text.indexOf("fløden") + "fløden".length()),
                 new MentionResponse(702, text.indexOf("salt"), text.indexOf("salt") + 4)), second.mentions());
         assertEquals(1, detail.unknownCount());
-        assertEquals(1, detail.ingredients().get(0).stepIndex());
+        assertEquals(List.of(1), detail.ingredients().get(0).stepIndexes());
         assertEquals(700, detail.ingredients().get(0).id());
         verify(items).findAllWithAliases(HOUSEHOLD);
     }
@@ -418,7 +443,7 @@ class RecipeServiceTest {
 
     private static RecipeIngredientRequest componentLine(Integer recipeId, Integer stepIndex) {
         return new RecipeIngredientRequest("1 portion guacamole", null, null, new BigDecimal("1"), null, "portion",
-                "guacamole", null, null, stepIndex, recipeId);
+                "guacamole", null, null, stepIndex == null ? List.of() : List.of(stepIndex), recipeId);
     }
 
     /** findAllForShare giver de af husstandens opskrifter, der er bedt om. */
@@ -470,9 +495,9 @@ class RecipeServiceTest {
         guacamole();
         Recipe recipe = withId(new Recipe(household, "Testbowl", (short) 2, null, null), 7);
         withId(recipe.addIngredient(new RecipeIngredient.Data(null, "½ portion peanutsauce", "peanutsauce", null,
-                new BigDecimal("0.5"), null, "portion", null), null, null, peanut), 700);
+                new BigDecimal("0.5"), null, "portion", null), null, List.of(), peanut), 700);
         withId(recipe.addIngredient(new RecipeIngredient.Data(null, "1 portion guacamole", "guacamole", null,
-                BigDecimal.ONE, null, "portion", null), null, null, guacamole), 701);
+                BigDecimal.ONE, null, "portion", null), null, List.of(), guacamole), 701);
         when(recipes.findWithIngredients(7, HOUSEHOLD)).thenReturn(Optional.of(recipe));
         householdRecipes(guacamole, peanut);
 

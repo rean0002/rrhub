@@ -50,9 +50,9 @@ class RecipeParseServiceTest {
         assertEquals("mayo", mayo.name());
         assertEquals("Mayonnaise", mayo.itemName());
         assertEquals("Dip", mayo.group());
-        assertEquals(0, mayo.stepIndex());
-        assertNull(result.ingredients().get(1).stepIndex());
-        assertEquals(2, result.ingredients().get(2).stepIndex());
+        assertEquals(List.of(0), mayo.stepIndexes());
+        assertEquals(List.of(), result.ingredients().get(1).stepIndexes());
+        assertEquals(List.of(2), result.ingredients().get(2).stepIndexes());
         assertTrue(result.ingredients().get(2).isStaple());
         assertEquals(1, result.unknownCount());
     }
@@ -62,7 +62,16 @@ class RecipeParseServiceTest {
         String ingredientsText = "2 dl piskefløde";
         when(ingredientParseService.parseWithCatalog(ingredientsText)).thenReturn(parsed(ingredientsText));
         RecipeParseResult result = service.parse(ingredientsText, "Pisk fløden stiv.");
-        assertEquals(0, result.ingredients().get(0).stepIndex());
+        assertEquals(List.of(0), result.ingredients().get(0).stepIndexes());
+    }
+
+    @Test
+    void ingrediensKoblesTilAlleTrinDerNævnerDen() {
+        String ingredientsText = "1 løg\n2 dl piskefløde";
+        when(ingredientParseService.parseWithCatalog(ingredientsText)).thenReturn(parsed(ingredientsText));
+        RecipeParseResult result = service.parse(ingredientsText, "1. Hak løget.\n2. Steg løget.\n3. Tilsæt fløden.");
+        assertEquals(List.of(0, 1), result.ingredients().get(0).stepIndexes());
+        assertEquals(List.of(2), result.ingredients().get(1).stepIndexes());
     }
 
     @Test
@@ -121,7 +130,7 @@ class RecipeParseServiceTest {
         assertNull(component.matchedAliasId());
         assertNull(component.matchedAlias());
         // Trinnet nævner del-opskriften, så kogetilstanden (trin 6i) kan sætte dens trin ind efter det
-        assertEquals(0, component.stepIndex());
+        assertEquals(List.of(0), component.stepIndexes());
         assertEquals(1, result.unknownCount());
     }
 }

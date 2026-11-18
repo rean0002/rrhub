@@ -94,22 +94,22 @@ Content-Type: application/json
 
 {"text": "Gem den her til en travl hverdag 📌\n\nTESTGRYDE – 4 personer\n\nDu skal bruge:\n1 løg\n2 fed hvidløg\n1 dåse hakkede tomater\nSalt\n\nSådan gør du\n1. Hak løget og hvidløget.\n2. Kom tomaterne i, og lad det simre i 20 minutter.\n\nVelbekomme! #aftensmad @nogen"}
 
-### Opret -> 201 med Location. Ukendte varer (itemId null) er tilladt. stepIndex peger på et trin i "steps" (0 = første).
+### Opret -> 201 med Location. Ukendte varer (itemId null) er tilladt. stepIndexes peger på de trin i "steps", ingrediensen bruges i (0 = første); samme ingrediens kan stå ved flere trin.
 # Brug itemId'er fra GET /api/items. Med den lokale seed er typisk Løg 4 og Piskefløde 9 (tjek listen).
 POST http://localhost:8082/api/recipes
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"name": "Testgryde", "servings": 4, "sourceUrl": "https://example.com/testgryde", "notes": "Kan fryses.",
- "steps": [{"text": "Hak løget."}, {"text": "Kom fløden i, og lad det simre."}],
+ "steps": [{"text": "Hak løget."}, {"text": "Steg løget, og kom fløden i."}],
  "ingredients": [
-   {"rawText": "1 løg", "group": "Gryde", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndex": 0},
-   {"rawText": "1 dl fløde", "group": "Gryde", "amount": 1, "unit": "DL", "name": "fløde", "itemId": 9, "stepIndex": 1},
+   {"rawText": "1 løg", "group": "Gryde", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndexes": [0, 1]},
+   {"rawText": "1 dl fløde", "group": "Gryde", "amount": 1, "unit": "DL", "name": "fløde", "itemId": 9, "stepIndexes": [1]},
    {"rawText": "3-4 gulerødder", "group": "Gryde", "amountMin": 3, "amount": 4, "unit": "STK", "name": "gulerødder"},
    {"rawText": "1 bundt persille", "group": "Desuden", "amount": 1, "unit": "PK", "unitLabel": "bundt", "name": "persille"}
  ]}
 
-### Ugyldig -> 400 med feltstier, fx ingredients[0].stepIndex (trinnet findes ikke), ingredients[1].amountMin
+### Ugyldig -> 400 med feltstier, fx ingredients[0].stepIndexes (trinnet findes ikke), ingredients[1].amountMin
 # (skal være mindre end amount), ingredients[2].unitLabel (enhed + ord kun ved PK) og sourceUrl (kun http/https)
 POST http://localhost:8082/api/recipes
 Authorization: Bearer {{token}}
@@ -118,7 +118,7 @@ Content-Type: application/json
 {"name": "Ugyldig", "servings": 2, "sourceUrl": "javascript:alert(1)",
  "steps": [{"text": "Bland alt."}],
  "ingredients": [
-   {"rawText": "salt", "name": "salt", "stepIndex": 5},
+   {"rawText": "salt", "name": "salt", "stepIndexes": [5]},
    {"rawText": "4-4 æg", "amountMin": 4, "amount": 4, "unit": "STK", "name": "æg"},
    {"rawText": "2 dl fed", "amount": 2, "unit": "DL", "unitLabel": "fed", "name": "hvidløg"},
    {"rawText": "1 cup", "amount": 237, "unit": "ML", "name": ""}
@@ -132,7 +132,7 @@ Authorization: Bearer {{token}}
 GET http://localhost:8082/api/recipes?q=gryde&favorite=true
 Authorization: Bearer {{token}}
 
-### Hele opskriften: ingredienser med stepIndex, trin med ingredientIds og mentions (hvor teksten nævner dem).
+### Hele opskriften: ingredienser med stepIndexes, trin med ingredientIds og mentions (hvor teksten nævner dem).
 # Et id fra en anden husstand (eller et, der ikke findes) -> 404.
 GET http://localhost:8082/api/recipes/3
 Authorization: Bearer {{token}}
@@ -145,8 +145,8 @@ Content-Type: application/json
 {"name": "Testgryde med pasta", "servings": 2, "sourceUrl": null, "notes": null,
  "steps": [{"text": "Hak løget."}, {"text": "Kog pastaen."}, {"text": "Bland det hele."}],
  "ingredients": [
-   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndex": 0},
-   {"rawText": "200 g pasta", "amount": 200, "unit": "G", "name": "pasta", "stepIndex": 1}
+   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "itemId": 4, "stepIndexes": [0]},
+   {"rawText": "200 g pasta", "amount": 200, "unit": "G", "name": "pasta", "stepIndexes": [1]}
  ]}
 
 ### ---------- Del-opskrifter (trin 6h) ----------
@@ -160,8 +160,8 @@ Content-Type: application/json
 
 {"name": "Testguacamole", "servings": 4, "steps": [{"text": "Mos avocadoerne med lime og salt."}],
  "ingredients": [
-   {"rawText": "3 avocadoer", "amount": 3, "unit": "STK", "name": "avocadoer", "stepIndex": 0},
-   {"rawText": "1 lime", "amount": 1, "unit": "STK", "name": "lime", "stepIndex": 0}
+   {"rawText": "3 avocadoer", "amount": 3, "unit": "STK", "name": "avocadoer", "stepIndexes": [0]},
+   {"rawText": "1 lime", "amount": 1, "unit": "STK", "name": "lime", "stepIndexes": [0]}
  ]}
 
 ### Forhåndsvisning: "1 portion testguacamole" giver componentRecipeId og componentRecipeName (ikke en ukendt vare)
@@ -181,7 +181,7 @@ Content-Type: application/json
 {"name": "Testtacos", "servings": 2, "steps": [{"text": "Server med testguacamolen."}],
  "ingredients": [
    {"rawText": "1 portion testguacamole", "amount": 1, "unitLabel": "portion", "name": "testguacamole",
-    "componentRecipeId": 4, "stepIndex": 0}
+    "componentRecipeId": 4, "stepIndexes": [0]}
  ]}
 
 ### Slet en del-opskrift, der bruges -> 409 "Testguacamole bruges i Testtacos. Fjern den derfra først."

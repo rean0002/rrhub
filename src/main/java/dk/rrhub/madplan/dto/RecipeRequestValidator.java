@@ -10,18 +10,24 @@ import java.util.Set;
 
 /**
  * Reglerne for en ingrediens, der går på tværs af felter, så fejlen står ved det rigtige felt, fx
- * {@code ingredients[3].stepIndex}. Samme regler som CHECK på recipe_ingredient i schema.sql:
+ * {@code ingredients[3].stepIndexes}. Samme regler som CHECK på recipe_ingredient i schema.sql:
  * <ul>
  *   <li>et interval kræver en mængde, og den laveste værdi skal være mindre end mængden ("3-4");</li>
  *   <li>en enhed kræver en mængde;</li>
  *   <li>enhed og ord (unitLabel) sammen kun ved pakker: "1 bundt" er PK + "bundt", men "2 dl fed" er ugyldigt;</li>
- *   <li>stepIndex er null eller et af opskriftens trin (0 til antal trin - 1);</li>
+ *   <li>hvert tal i stepIndexes er et af opskriftens trin (0 til antal trin - 1); samme tal to gange er tilladt og
+ *       tæller som ét (RecipeService);</li>
  *   <li>en del-opskrift (componentRecipeId) har et antal gange og ingen vare, enhed eller interval, og samme
  *       del-opskrift står højst én gang. Fejlen står ved {@code ingredients[i].componentRecipeId}.</li>
  * </ul>
- * At del-opskriften findes i husstanden, ikke er retten selv og kun giver ét niveau, tjekkes af RecipeService.
+ * Sender en forældet side det gamle felt {@code stepIndex} (før 18. nov. hørte en ingrediens til højst ét trin), afvises
+ * hele opskriften med én samlet besked ({@link #STALE_PAGE}) i stedet for feltfejl, så trinkoblingerne aldrig går
+ * tabt stille. Den står uden felt, så ApiExceptionHandler bruger den som svarets besked.
+ * <p>At del-opskriften findes i husstanden, ikke er retten selv og kun giver ét niveau, tjekkes af RecipeService.
  */
 public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, RecipeRequest> {
+
+    public static final String STALE_PAGE = "Siden er forældet. Genindlæs og prøv igen.";
 
     @Override
     public boolean isValid(RecipeRequest recipe, ConstraintValidatorContext context) {
@@ -33,6 +39,10 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
         boolean valid = true;
         Set<Integer> components = new HashSet<>();
         context.disableDefaultConstraintViolation();
+        if (ingredients.stream().anyMatch(i -> i != null && i.legacyStepIndex() != null)) {
+            context.buildConstraintViolationWithTemplate(STALE_PAGE).addConstraintViolation();
+            return false;
+        }
         for (int i = 0; i < ingredients.size(); i++) {
             RecipeIngredientRequest ingredient = ingredients.get(i);
             if (ingredient == null) {
@@ -48,9 +58,8 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             if (ingredient.unit() != null && ingredient.unitLabel() != null && ingredient.unit() != Unit.PK) {
                 valid = fail(context, i, "unitLabel", "Et ord som \"fed\" kan ikke stå sammen med en enhed.");
             }
-            Integer stepIndex = ingredient.stepIndex();
-            if (stepIndex != null && (stepIndex < 0 || stepIndex >= stepCount)) {
-                valid = fail(context, i, "stepIndex", "Trinnet findes ikke.");
+            if (!validStepIndexes(ingredient.stepIndexes(), stepCount)) {
+                valid = fail(context, i, "stepIndexes", "Trinnet findes ikke.");
             }
             String component = componentError(ingredient, components);
             if (component != null) {
@@ -58,6 +67,16 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             }
         }
         return valid;
+    }
+
+    /** Alle tal er et af opskriftens trin (ingen null). Bruges også af RecipeService. */
+    public static boolean validStepIndexes(List<Integer> stepIndexes, int stepCount) {
+        for (Integer index : stepIndexes) {
+            if (index == null || index < 0 || index >= stepCount) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Fejlen ved en del-opskrift, eller null. {@code seen} er del-opskrifterne på linjerne før. */

@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS recipe_step (
 -- ---------------------------------------------------------------------
 -- recipe_ingredient: en ingrediens. item_id NULL = ukendt vare (kan kobles senere).
 -- Interval "3-4" giver amount_min 3 og amount 4. "1 bundt koriander": unit PK og unit_label 'bundt'.
--- step_id: det trin, ingrediensen bruges i (højst ét).
+-- Trinene, ingrediensen bruges i, står i step_ingredient (en ingrediens kan stå ved flere trin).
 -- component_recipe_id (trin 6h): linjen er en del-opskrift ("1 portion guacamole"). amount er antal gange (1, 0,5, 2),
 -- unit er NULL og unit_label 'portion'. Kun ét niveau (tjekkes i RecipeService). RESTRICT: en del-opskrift i brug kan
 -- ikke slettes (RecipeService giver 409 først). Ændringer her kommer også som migration i database/migrations/.
@@ -117,7 +117,6 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient (
                CHECK (unit IN ('G', 'KG', 'ML', 'DL', 'L', 'SPSK', 'TSK', 'STK', 'PK')),
     unit_label VARCHAR(20)   NULL,                 -- "fed", "skiver", "knivspids", "dåse"
     note       VARCHAR(100)  NULL,
-    step_id    INTEGER       NULL REFERENCES recipe_step(id) ON DELETE SET NULL,
     component_recipe_id INTEGER NULL REFERENCES recipe(id) ON DELETE RESTRICT,
     CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
     CHECK (unit IS NULL OR amount IS NOT NULL),
@@ -133,6 +132,19 @@ CREATE INDEX IF NOT EXISTS recipe_ingredient_item_idx ON recipe_ingredient (item
 CREATE UNIQUE INDEX IF NOT EXISTS recipe_ingredient_component_uq ON recipe_ingredient (recipe_id, component_recipe_id)
     WHERE component_recipe_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS recipe_ingredient_component_idx ON recipe_ingredient (component_recipe_id);
+
+-- ---------------------------------------------------------------------
+-- step_ingredient: hvilke trin en ingrediens bruges i. En ingrediens kan stå ved flere trin ("skær løget" og
+-- "kom løget i gryden"), og et trin kan have flere ingredienser. Trin og ingrediens hører til samme opskrift
+-- (tjekkes i Recipe.addIngredient). Slettes trinnet eller ingrediensen, forsvinder koblingen (CASCADE).
+-- Erstatter recipe_ingredient.step_id (migration 2026-11-18-ingrediens-flere-trin.sql).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS step_ingredient (
+    step_id       INTEGER NOT NULL REFERENCES recipe_step(id) ON DELETE CASCADE,
+    ingredient_id INTEGER NOT NULL REFERENCES recipe_ingredient(id) ON DELETE CASCADE,
+    PRIMARY KEY (step_id, ingredient_id)
+);
+CREATE INDEX IF NOT EXISTS step_ingredient_ingredient_idx ON step_ingredient (ingredient_id);
 
 -- ---------------------------------------------------------------------
 -- recipe_image: rettens ene billede (trin 6d). Altid en JPEG, som serveren selv har omkodet, så der

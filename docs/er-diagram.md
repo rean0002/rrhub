@@ -15,7 +15,8 @@ erDiagram
     household ||--o{ recipe : "har opskrifter"
     recipe ||--o{ recipe_step : "trin"
     recipe ||--o{ recipe_ingredient : "ingredienser"
-    recipe_step |o--o{ recipe_ingredient : "bruges i"
+    recipe_step ||--o{ step_ingredient : "har"
+    recipe_ingredient ||--o{ step_ingredient : "bruges i"
     item |o--o{ recipe_ingredient : "er (null = ukendt)"
     recipe |o--o{ recipe_ingredient : "del-opskrift"
     recipe ||--o| recipe_image : "billede"
@@ -90,8 +91,11 @@ erDiagram
         varchar unit
         varchar unit_label "fed, dåse"
         varchar note
-        int step_id FK "SET NULL"
         int component_recipe_id FK "del-opskrift, RESTRICT"
+    }
+    step_ingredient {
+        int step_id PK,FK "slettes med trinnet"
+        int ingredient_id PK,FK "slettes med ingrediensen"
     }
     recipe_image {
         int recipe_id PK,FK "slettes med opskriften"

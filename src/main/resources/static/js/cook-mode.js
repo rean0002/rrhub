@@ -28,7 +28,7 @@ import {
     $, el, icon, persText, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, toneClass,
 } from "./recipe-ui.js";
 import {
-    groupsOf, componentMeta, stepParts, partsText, linkedIngredients, stepTextSize, tipLines, hasTips,
+    groupsOf, componentMeta, stepParts, partsText, linkedIngredients, stepTextSize, tipLines, hasTips, stepAmountFor,
     nextPos, prevPos, direction, navLabels, hashFor, parseHash, samePos, swipeAction, announcement,
 } from "./recipe-steps.js";
 import { splitDurations, durationText, contextBefore } from "./step-timers.js";
@@ -376,7 +376,9 @@ export function createCookMode(ctx) {
                 const bh = el("h2", null, "Til dette trin");
                 bh.id = "cook-for-h";
                 const ul = el("ul");
-                for (const i of linked) ul.append(ingredientRow(i, ctx.amountFor(i)));
+                // Står ingrediensen også ved et tidligere trin, vises kun navnet (mængden stod dér)
+                const amountHere = stepAmountFor(step, ctx.amountFor);
+                for (const i of linked) ul.append(ingredientRow(i, amountHere(i)));
                 box.append(bh, ul);
                 linkedSlot.replaceChildren(box);
             } else {

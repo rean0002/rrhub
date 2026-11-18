@@ -47,6 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * Del-opskrifter (trin 6h) mod en rigtig PostgreSQL: gem og hent med {@code components}, forhåndsvisningen,
  * indkøbslisten med rester, 409 ved sletning, databasens regler og to samtidige PUT, der ellers ville give to niveauer.
+ * Desuden samme ingrediens ved flere trin (tabellen step_ingredient): gem, hent, ret og slet.
  *
  * <p><b>Kører kun mod en engangsdatabase</b>, når {@code RRHUB_TEST_DATABASE_URL} er sat (se README og
  * ShoppingListDatabaseTest). Testen sletter planer, opskrifter og varer. Alle data er opdigtede.
@@ -179,7 +180,7 @@ class RecipeComponentDatabaseTest {
         for (int component : components) {
             lines.add("""
                     {"rawText": "%s portion del", "amount": %s, "unitLabel": "portion", "name": "del",
-                     "componentRecipeId": %d, "stepIndex": 0}""".formatted(times, times, component));
+                     "componentRecipeId": %d, "stepIndexes": [0]}""".formatted(times, times, component));
         }
         return """
                 {"name": "%s", "servings": %d, "steps": [{"text": "Server med delen."}],
@@ -199,6 +200,88 @@ class RecipeComponentDatabaseTest {
             }
         }
         return null;
+    }
+
+    // ---------- Samme ingrediens ved flere trin (step_ingredient) ----------
+
+    @Test
+    void ingrediensVedFlereTrinGemmesRettesOgSlettesMedSineKoblinger() throws Exception {
+        String body = """
+                {"name": "Testgryde", "servings": 2,
+                 "steps": [{"text": "Hak testavocadoen."}, {"text": "Steg testavocadoen med testlime."}],
+                 "ingredients": [
+                   {"rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
+                    "stepIndexes": [1, 0, 1]},
+                   {"rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
+                    "stepIndexes": [1]}
+                 ]}""".formatted(avocado, lime);
+        int gryde = create(body);
+        String links = """
+                SELECT count(*) FROM step_ingredient si JOIN recipe_ingredient ri ON ri.id = si.ingredient_id
+                WHERE ri.recipe_id = ?""";
+        assertEquals(3, jdbc.queryForObject(links, Integer.class, gryde)); // samme trin to gange er én kobling
+
+        JsonNode detail = expect(200, perform(get("/api/recipes/" + gryde), null));
+        JsonNode avocadoLine = detail.get("ingredients").get(0);
+        assertEquals("[0,1]", avocadoLine.get("stepIndexes").toString());
+        assertEquals("[1]", detail.get("ingredients").get(1).get("stepIndexes").toString());
+        int avocadoId = avocadoLine.get("id").asInt();
+        assertEquals("[" + avocadoId + "]", detail.get("steps").get(0).get("ingredientIds").toString());
+        assertEquals(2, detail.get("steps").get(1).get("ingredientIds").size());
+        // De fede ord findes ved begge trin
+        assertEquals(1, detail.get("steps").get(0).get("mentions").size());
+        assertEquals(2, detail.get("steps").get(1).get("mentions").size());
+
+        // PUT erstatter trin og koblinger i én transaktion
+        String changed = """
+                {"name": "Testgryde", "servings": 2,
+                 "steps": [{"text": "Hak testavocadoen."}, {"text": "Pres testlimen."}, {"text": "Bland det hele."}],
+                 "ingredients": [
+                   {"rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
+                    "stepIndexes": [0, 2]},
+                   {"rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
+                    "stepIndexes": []}
+                 ]}""".formatted(avocado, lime);
+        JsonNode updated = expect(200, perform(put("/api/recipes/" + gryde), changed));
+        assertEquals("[0,2]", updated.get("ingredients").get(0).get("stepIndexes").toString());
+        assertEquals("[]", updated.get("ingredients").get(1).get("stepIndexes").toString());
+        assertEquals(2, jdbc.queryForObject(links, Integer.class, gryde));
+        JsonNode reread = expect(200, perform(get("/api/recipes/" + gryde), null));
+        assertEquals("[0,2]", reread.get("ingredients").get(0).get("stepIndexes").toString());
+
+        // Et trin uden for listen giver 400 ved feltet og ændrer intet
+        JsonNode error = expect(400, perform(put("/api/recipes/" + gryde), changed.replace("[0, 2]", "[0, 3]")));
+        assertEquals("Trinnet findes ikke.", error.get("fields").get("ingredients[0].stepIndexes").asText());
+        assertEquals(2, jdbc.queryForObject(links, Integer.class, gryde));
+
+        // Slettes opskriften, forsvinder koblingerne med (CASCADE)
+        expect(204, perform(delete("/api/recipes/" + gryde), null));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM step_ingredient", Integer.class));
+    }
+
+    @Test
+    void databasenSletterKoblingenMedTrinnetEllerIngrediensen() {
+        int gryde = recipe("Testgryde", 2);
+        int step0 = jdbc.queryForObject(
+                "INSERT INTO recipe_step (recipe_id, position, text) VALUES (?, 0, 'Hak.') RETURNING id",
+                Integer.class, gryde);
+        int step1 = jdbc.queryForObject(
+                "INSERT INTO recipe_step (recipe_id, position, text) VALUES (?, 1, 'Steg.') RETURNING id",
+                Integer.class, gryde);
+        ingredient(gryde, 0, "Testavocado", avocado, "1", "STK", null);
+        int ingredientId = jdbc.queryForObject("SELECT id FROM recipe_ingredient WHERE recipe_id = ?", Integer.class,
+                gryde);
+        jdbc.update("INSERT INTO step_ingredient (step_id, ingredient_id) VALUES (?, ?), (?, ?)",
+                step0, ingredientId, step1, ingredientId);
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "INSERT INTO step_ingredient (step_id, ingredient_id) VALUES (?, ?)", step0, ingredientId));
+
+        jdbc.update("DELETE FROM recipe_step WHERE id = ?", step0);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM step_ingredient WHERE ingredient_id = ?",
+                Integer.class, ingredientId));
+        jdbc.update("DELETE FROM recipe_ingredient WHERE id = ?", ingredientId);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM step_ingredient WHERE step_id = ?",
+                Integer.class, step1));
     }
 
     // ---------- Gem, hent og forhåndsvisning ----------

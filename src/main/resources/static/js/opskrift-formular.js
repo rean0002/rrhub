@@ -8,7 +8,9 @@
  * ("Vælg vare" gemmer navnet som alias) eller oprettes som ny vare. En koblet vare kan skiftes eller fjernes med
  * "Skift": er den fundet via et alias, kan aliasset flyttes eller fjernes med det samme (ellers gælder det kun denne
  * opskrift). Koblingerne rettet her og de gemte koblinger vinder over parserens (state.links, se applyLinks). Ingredienserne på et trin kan rettes: × fjerner
- * en, og "+ Tilføj" åbner en vælger under trinnet (en ingrediens fra et andet trin flyttes). Rettelserne huskes ved
+ * en, og "+ Tilføj" åbner en vælger under trinnet. En ingrediens kan stå ved flere trin ("skær løget", "kom løget i
+ * gryden"), så en ingrediens fra et andet trin tilføjes og bliver også stående dér. Mængden står kun på chippen ved det
+ * første trin, ligesom på opskriften og i kogetilstanden. Rettelserne huskes ved
  * en ny tolkning og ved redigering af en gemt opskrift, så længe linjen og trinnets tekst er de samme
  * (state.stepOverrides, se recipe-text.js). "Gem opskrift" sender præcis det, der vises,
  * med POST /api/recipes eller PUT /api/recipes/{id} og åbner opskriften bagefter.
@@ -37,7 +39,8 @@ import { prepareImage, uploadImage, deleteImage, fetchImageUrl } from "./recipe-
 import {
     MIN_SERVINGS, MAX_SERVINGS, splitTitle, sameName, recipeToFields, applyLinks, previewGroups, whyText,
     countSummary, buildRecipeRequest, unlinkItems, itemErrorIndexes, namelessIndexes, validSourceUrl, mapFieldErrors,
-    applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys,
+    applyStepOverrides, setStepLink, overridesFromSaved, stepPickerOptions, stepKeys, stepIndexesOf, firstStepIndex,
+    stepNumbersText,
     savedLinks, linkTo, linkAlias, suggestedItem,
     isComponent, isSelfComponent, portionAmount, savedComponents, applySavedComponents,
     isIntervalComponent, INTERVAL_COMPONENT_TEXT, isUnmatchedPortion, unmatchedPortionText, SELF_COMPONENT_TEXT, componentStepNote,
@@ -629,13 +632,16 @@ function withRowErrors(li, index) {
     return li;
 }
 
-/** Chippens tekst: mængde, navn og gruppen i parentes, når samme navn står i flere grupper ("soya (limemayo)"). */
-function chipLabel(node, ingredient, nameCount) {
+/**
+ * Chippens tekst: mængde, navn og gruppen i parentes, når samme navn står i flere grupper ("soya (limemayo)"). Med
+ * `amount: false` (et senere trin end det første, ingrediensen står ved) kun navnet, så mængden ikke ser dobbelt ud.
+ */
+function chipLabel(node, ingredient, nameCount, { amount: withAmount = true } = {}) {
     if (isComponent(ingredient)) { // del-opskriften: kun navnet, på dens farve (trin 6i)
         node.append(ingredient.componentRecipeName ?? ingredient.name);
         return;
     }
-    const amount = formatAmount(ingredient, null, null);
+    const amount = withAmount ? formatAmount(ingredient, null, null) : "";
     if (amount) node.append(el("b", null, amount));
     node.append(ingredient.name || ingredient.rawText);
     if (ingredient.group && nameCount.get(ingredient.name) > 1) {
@@ -667,16 +673,18 @@ function renderSteps() {
         chips.setAttribute("aria-label", `Ingredienser i trin ${index + 1}`);
         const notes = [];
         ingredients.forEach((ingredient, i) => {
-            if (ingredient.stepIndex !== index) return;
+            if (!stepIndexesOf(ingredient).includes(index)) return;
+            const first = firstStepIndex(ingredient) === index;
             const chip = el("li", isComponent(ingredient) ? `chip ${toneClass(ingredient.componentRecipeId)}` : "chip");
-            if (isComponent(ingredient)) notes.push(componentStepNote(ingredient.componentRecipeName ?? ingredient.name));
-            chipLabel(chip, ingredient, nameCount);
+            // Del-opskriftens trin kommer efter det første trin, den står ved
+            if (isComponent(ingredient) && first) notes.push(componentStepNote(ingredient.componentRecipeName ?? ingredient.name));
+            chipLabel(chip, ingredient, nameCount, { amount: first });
             const remove = el("button");
             remove.type = "button";
             remove.dataset.remove = "";
             remove.setAttribute("aria-label", `Fjern ${ingredient.name || ingredient.rawText} fra trin ${index + 1}`);
             remove.append(icon("ico", "M6 6l12 12M18 6L6 18"));
-            remove.addEventListener("click", () => moveIngredient(i, null, index));
+            remove.addEventListener("click", () => changeStepLink(i, index, false));
             chip.append(remove);
             chips.append(chip);
         });
@@ -705,14 +713,14 @@ function renderSteps() {
         return li;
     }));
 
-    const loose = ingredients.filter((i) => i.stepIndex == null && (i.name ?? "").trim());
+    const loose = ingredients.filter((i) => stepIndexesOf(i).length === 0 && (i.name ?? "").trim());
     const box = $("pv-loose");
     box.hidden = loose.length === 0 || steps.length === 0;
     box.replaceChildren(el("b", null, "Ikke brugt i et trin:"),
         ` ${loose.map((i) => i.name).join(", ")}. Det er helt i orden, de står stadig i ingredienslisten.`);
 }
 
-/** Vælgeren under "+ Tilføj": først ingredienser uden trin, så dem fra et andet trin (de flyttes). */
+/** Vælgeren under "+ Tilføj": først ingredienser uden trin, så dem fra et andet trin (de bliver også stående dér). */
 function pickerNode(stepIndex, nameCount) {
     const box = el("div", "picker");
     box.id = `pv-pick-${stepIndex}`;
@@ -726,7 +734,7 @@ function pickerNode(stepIndex, nameCount) {
         note.textContent = "Alle ingredienser er allerede i dette trin.";
         return box;
     }
-    note.textContent = `Tryk for at tilføje til trin ${stepIndex + 1}. En ingrediens fra et andet trin flyttes hertil.`;
+    note.textContent = `Tryk for at tilføje til trin ${stepIndex + 1}. En ingrediens fra et andet trin bliver også stående dér.`;
     const section = (title, options) => {
         if (options.length === 0) return;
         const h = el("p", "pick-sub", title);
@@ -737,15 +745,16 @@ function pickerNode(stepIndex, nameCount) {
             const button = el("button", "opt");
             button.type = "button";
             chipLabel(button, ingredient, nameCount);
-            if (ingredient.stepIndex != null) button.append(el("span", "from", ` · trin ${ingredient.stepIndex + 1}`));
-            button.addEventListener("click", () => moveIngredient(index, stepIndex, ingredient.stepIndex));
+            const steps = stepIndexesOf(ingredient);
+            if (steps.length) button.append(el("span", "from", ` · ${stepNumbersText(steps)}`));
+            button.addEventListener("click", () => changeStepLink(index, stepIndex, true));
             li.append(button);
             ul.append(li);
         }
         box.append(h, ul);
     };
     section("Ikke brugt i et trin", free);
-    section("Fra et andet trin", elsewhere);
+    section("Også i et andet trin", elsewhere);
     return box;
 }
 
@@ -759,29 +768,24 @@ function togglePicker(stepIndex) {
 }
 
 /**
- * Retter en kobling: ingrediensen `index` til trinnet `to` (null fjerner den fra trinnet `from`). Rettelsen huskes
- * ved en ny tolkning. Fokus bliver ved trinnet, og ændringen læses op.
+ * Retter en kobling: ingrediensen `index` tilføjes til trinnet `step` (linked) eller fjernes fra det. De andre trin,
+ * den står ved, røres ikke. Rettelsen huskes ved en ny tolkning. Fokus bliver ved trinnet, og ændringen læses op.
  */
-function moveIngredient(index, to, from) {
+function changeStepLink(index, step, linked) {
     if (state.saving) return; // Det, der gemmes, må ikke ændres undervejs
     const { ingredients, steps } = state.parsed;
     const ingredient = ingredients[index];
     if (!ingredient) return;
-    state.parsed.ingredients = setStepLink(ingredients, steps, state.stepOverrides, index, to);
+    state.parsed.ingredients = setStepLink(ingredients, steps, state.stepOverrides, index, step, linked);
     state.dirty = true;
     state.openPicker = null;
     renderSteps();
     const name = ingredient.name || ingredient.rawText;
-    let message;
-    if (to == null) message = `»${name}« er fjernet fra trin ${from + 1}.`;
-    else if (from != null) message = `»${name}« er flyttet fra trin ${from + 1} til trin ${to + 1}.`;
-    else message = `»${name}« er tilføjet til trin ${to + 1}.`;
     const pvState = $("pv-state");
     pvState.classList.remove("error");
-    pvState.textContent = message;
-    const step = to ?? from;
+    pvState.textContent = linked ? `»${name}« er tilføjet til trin ${step + 1}.` : `»${name}« er fjernet fra trin ${step + 1}.`;
     // Efter ×: det første × på samme trin (hvis der er flere ingredienser tilbage), ellers "+ Tilføj"
-    const next = to == null ? document.querySelector(`#pv-step-${step} [data-remove]`) : null;
+    const next = linked ? null : document.querySelector(`#pv-step-${step} [data-remove]`);
     (next ?? $(`pv-add-${step}`))?.focus();
 }
 

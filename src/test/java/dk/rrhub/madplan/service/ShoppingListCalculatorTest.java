@@ -7,6 +7,7 @@ import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.PlanMeal;
 import dk.rrhub.madplan.model.Recipe;
 import dk.rrhub.madplan.model.RecipeIngredient;
+import dk.rrhub.madplan.model.RecipeStep;
 import dk.rrhub.madplan.model.Unit;
 import dk.rrhub.madplan.model.WeekPlan;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,6 +132,23 @@ class ShoppingListCalculatorTest {
         assertEquals(Unit.G, line.neededUnit());
         assertEquals(1, line.packages());
         assertEquals("200 g", line.amountText());
+        assertEquals(List.of("Testgryde"), line.recipeNames());
+    }
+
+    @Test
+    void ingrediensVedFlereTrinTællerKunÉnGang() {
+        // "Hak løget" og "Steg løget": samme linje ved to trin er stadig ét løg
+        Item loeg = item("Løg", groent, Unit.STK, null);
+        Recipe gryde = recipe("Testgryde", 2);
+        RecipeStep hak = gryde.addStep("Hak løget.");
+        RecipeStep steg = gryde.addStep("Steg løget.");
+        gryde.addIngredient(new RecipeIngredient.Data(null, "1 løg", "løg", null, new BigDecimal("1"), Unit.STK,
+                null, null), loeg, List.of(hak, steg), null);
+        day(1, 2, gryde);
+
+        CalculatedLine line = only();
+        assertAmount("1", line.neededAmount());
+        assertEquals("1 stk", line.amountText());
         assertEquals(List.of("Testgryde"), line.recipeNames());
     }
 
@@ -1010,7 +1028,7 @@ class ShoppingListCalculatorTest {
     private static void component(Recipe recipe, Recipe component, String times) {
         recipe.addIngredient(new RecipeIngredient.Data(null, times + " portion " + component.getName(),
                 component.getName().toLowerCase(), null, new BigDecimal(times), null, "portion", null),
-                null, null, component);
+                null, List.of(), component);
     }
 
     private static CalculatedLine byItem(List<CalculatedLine> lines, Item item) {

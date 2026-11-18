@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
@@ -60,8 +61,8 @@ public class Recipe {
 
     private OffsetDateTime updatedAt = createdAt;
 
-    // En ingrediens peger på sit trin (step_id). RecipeService gemmer derfor trinene (flush), før ingredienserne
-    // lægges på; Hibernate kaskaderer ikke nødvendigvis i feltrækkefølge.
+    // En ingrediens peger på sine trin (step_ingredient). RecipeService gemmer derfor trinene (flush), før
+    // ingredienserne lægges på; Hibernate kaskaderer ikke nødvendigvis i feltrækkefølge.
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("position")
     private List<RecipeStep> steps = new ArrayList<>();
@@ -127,24 +128,27 @@ public class Recipe {
         return step;
     }
 
-    /** Tilføjer en ingrediens sidst. {@code step} skal være et af opskriftens egne trin, eller null. */
+    /** Tilføjer en ingrediens sidst ved højst ét trin. {@code step} skal være et af opskriftens egne trin, eller null. */
     public RecipeIngredient addIngredient(RecipeIngredient.Data data, Item item, RecipeStep step) {
-        return addIngredient(data, item, step, null);
+        return addIngredient(data, item, step == null ? List.of() : List.of(step), null);
     }
 
     /**
-     * Tilføjer en ingrediens sidst, evt. som del-opskrift ({@code componentRecipe}, trin 6h). Reglerne for del-opskrifter
-     * (husstand, ét niveau, ingen vare) tjekkes af RecipeService; her kun, at retten ikke bruger sig selv.
+     * Tilføjer en ingrediens sidst ved trinene {@code usedIn} (opskriftens egne, evt. ingen), evt. som del-opskrift
+     * ({@code componentRecipe}, trin 6h). Reglerne for del-opskrifter (husstand, ét niveau, ingen vare) tjekkes af
+     * RecipeService; her kun, at trinene er rettens egne, og at retten ikke bruger sig selv.
      */
-    public RecipeIngredient addIngredient(RecipeIngredient.Data data, Item item, RecipeStep step,
+    public RecipeIngredient addIngredient(RecipeIngredient.Data data, Item item, Collection<RecipeStep> usedIn,
                                           Recipe componentRecipe) {
-        if (step != null && step.getRecipe() != this) {
-            throw new IllegalArgumentException("Trinnet hører til en anden opskrift");
+        for (RecipeStep step : usedIn) {
+            if (step.getRecipe() != this) {
+                throw new IllegalArgumentException("Trinnet hører til en anden opskrift");
+            }
         }
         if (componentRecipe == this) {
             throw new IllegalArgumentException("En opskrift kan ikke bruge sig selv");
         }
-        RecipeIngredient ingredient = new RecipeIngredient(this, (short) ingredients.size(), data, item, step,
+        RecipeIngredient ingredient = new RecipeIngredient(this, (short) ingredients.size(), data, item, usedIn,
                 componentRecipe);
         ingredients.add(ingredient);
         return ingredient;

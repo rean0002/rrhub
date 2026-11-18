@@ -7,7 +7,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -43,6 +42,11 @@ class StepLinkerTest {
 
     private static final IngredientParser INGREDIENTS = new IngredientParser(CATALOG);
     private static final StepParser STEPS = new StepParser();
+
+    /** Trinene for én ingrediens: l() er intet trin, l(0, 2) første og tredje trin. */
+    private static List<Integer> l(Integer... steps) {
+        return List.of(steps);
+    }
 
     private static CatalogItemMatcher.Entry entry(String name, int id) {
         return new CatalogItemMatcher.Entry(name, id, name, false);
@@ -90,9 +94,9 @@ class StepLinkerTest {
 
         private final List<ParsedIngredient> ingredients = INGREDIENTS.parse(DISH_INGREDIENTS);
         private final ParsedSteps steps = STEPS.parse(DISH_STEPS);
-        private final List<Integer> links = StepLinker.link(ingredients, steps.steps());
+        private final List<List<Integer>> links = StepLinker.link(ingredients, steps.steps());
 
-        private Integer stepOf(int index, String expectedName) {
+        private List<Integer> stepOf(int index, String expectedName) {
             assertEquals(expectedName, ingredients.get(index).name(), "ingrediens " + index);
             return links.get(index);
         }
@@ -112,41 +116,41 @@ class StepLinkerTest {
 
         @Test
         void trinDerNævnerGruppenFårHeleGruppen() {
-            assertEquals(0, stepOf(2, "kyllingelår"));
-            assertEquals(0, stepOf(3, "soya"));
-            assertEquals(0, stepOf(4, "honning"));
-            assertEquals(0, stepOf(5, "hvidløg"));
-            assertEquals(0, stepOf(6, "ingefær"));
-            assertEquals(0, stepOf(7, "Vand")); // basisvare kobles som alle andre
+            assertEquals(l(0), stepOf(2, "kyllingelår"));
+            assertEquals(l(0), stepOf(3, "soya"));
+            assertEquals(l(0), stepOf(4, "honning"));
+            assertEquals(l(0), stepOf(5, "hvidløg"));
+            assertEquals(l(0), stepOf(6, "ingefær"));
+            assertEquals(l(0), stepOf(7, "Vand")); // basisvare kobles som alle andre
         }
 
         @Test
         void trinDerNævnerEnkelteIngredienserIEnGruppe() {
-            assertEquals(1, stepOf(12, "mayo"));
-            assertEquals(1, stepOf(13, "sriracha"));
-            assertEquals(1, stepOf(14, "soya"));
+            assertEquals(l(1), stepOf(12, "mayo"));
+            assertEquals(l(1), stepOf(13, "sriracha"));
+            assertEquals(l(1), stepOf(14, "soya"));
         }
 
         @Test
         void sojaVælgesIGruppenMedFlestAndreTræf() {
             // Trin 1 nævner soya, mens både agurkesalatens og mayoens soya er ledige. Mayoen har flest andre træf.
-            assertEquals(1, stepOf(14, "soya"));
-            assertEquals(2, stepOf(9, "soya"));
+            assertEquals(l(1), stepOf(14, "soya"));
+            assertEquals(l(2), stepOf(9, "soya"));
         }
 
         @Test
         void bøjningerKobles() {
-            assertEquals(2, stepOf(8, "agurk"));        // agurken
-            assertEquals(2, stepOf(10, "riseddike"));
-            assertEquals(2, stepOf(11, "sukker"));
-            assertEquals(4, stepOf(0, "Kogte ris"));    // risen, ikke riseddike i trin 3
-            assertEquals(4, stepOf(1, "forårsløg"));    // forårsløgene
+            assertEquals(l(2), stepOf(8, "agurk"));        // agurken
+            assertEquals(l(2), stepOf(10, "riseddike"));
+            assertEquals(l(2), stepOf(11, "sukker"));
+            assertEquals(l(4), stepOf(0, "Kogte ris"));    // risen, ikke riseddike i trin 3
+            assertEquals(l(4), stepOf(1, "forårsløg"));    // forårsløgene
         }
 
         @Test
         void ingrediensDerIkkeNævnesFårIntetTrin() {
             // Gruppens længste ord "sriracha" er også en ingrediens, så gruppen kobles ikke samlet
-            assertEquals(null, stepOf(15, "limesaft"));
+            assertEquals(l(), stepOf(15, "limesaft"));
         }
     }
 
@@ -168,24 +172,25 @@ class StepLinkerTest {
 
         @Test
         void blandMayoMedGochujangOgSoya() {
-            List<Integer> links = StepLinker.link(ingredients, List.of("Bland mayo med gochujang og soya."));
-            assertEquals(Arrays.asList(null, null, null, 0, 0, 0), links);
+            List<List<Integer>> links = StepLinker.link(ingredients, List.of("Bland mayo med gochujang og soya."));
+            assertEquals(List.of(l(), l(), l(), l(0), l(0), l(0)), links);
         }
 
         @Test
         void trinDerNævnerPulledAndFårHeleGruppen() {
-            List<Integer> links = StepLinker.link(ingredients,
+            List<List<Integer>> links = StepLinker.link(ingredients,
                     List.of("Kom andelår samt øvrige ingredienser til pulled and i en gryde …"));
-            assertEquals(Arrays.asList(0, 0, 0, null, null, null), links);
+            assertEquals(List.of(l(0), l(0), l(0), l(), l(), l()), links);
         }
 
         @Test
-        void hverIngrediensKoblesTilDetFørsteTrinDerPasser() {
-            List<Integer> links = StepLinker.link(ingredients, List.of(
+        void hverIngrediensKoblesTilHvertTrinDerNævnerDen() {
+            List<List<Integer>> links = StepLinker.link(ingredients, List.of(
                     "Kom andelår samt øvrige ingredienser til pulled and i en gryde …",
                     "Bland mayo med gochujang og soya.",
                     "Pynt med mere soya og mayo."));
-            assertEquals(Arrays.asList(0, 0, 0, 1, 1, 1), links);
+            // Trin 3 nævner mayo og soya igen. Begge soya er brugt, så den i gruppen med flest andre træf (mayo) vinder
+            assertEquals(List.of(l(0), l(0), l(0), l(1, 2), l(1), l(1, 2)), links);
         }
     }
 
@@ -194,22 +199,22 @@ class StepLinkerTest {
     @Test
     void gruppensLængsteOrdMedBøjning() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Agurkesalat:\n1 agurk\n1 spsk riseddike\n1 tsk sukker");
-        List<Integer> links = StepLinker.link(ingredients, List.of("Bland agurkesalaten og lad den trække."));
-        assertEquals(Arrays.asList(0, 0, 0), links);
+        List<List<Integer>> links = StepLinker.link(ingredients, List.of("Bland agurkesalaten og lad den trække."));
+        assertEquals(List.of(l(0), l(0), l(0)), links);
     }
 
     @Test
     void gruppensNavnSkalStåSomHeleOrd() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Dip:\n1 tsk sukker\n2 spsk mayo");
-        assertEquals(Arrays.asList(null, null), StepLinker.link(ingredients, List.of("Brug en dipskål.")));
-        assertEquals(Arrays.asList(0, 0), StepLinker.link(ingredients, List.of("Rør alle ingredienser til dip.")));
+        assertEquals(List.of(l(), l()), StepLinker.link(ingredients, List.of("Brug en dipskål.")));
+        assertEquals(List.of(l(0), l(0)), StepLinker.link(ingredients, List.of("Rør alle ingredienser til dip.")));
     }
 
     @Test
     void gruppenavnSomAlmindeligtOrdKoblerIkkeGruppen() {
         // "en wok" er køkkengrej, ikke gruppen; kun de nævnte ingredienser kobles
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Wok:\n1 agurk\n1 spsk sukker\n2 fed hvidløg");
-        assertEquals(Arrays.asList(null, 0, null), StepLinker.link(ingredients,
+        assertEquals(List.of(l(), l(0), l()), StepLinker.link(ingredients,
                 List.of("Varm sukker op i en wok.")));
     }
 
@@ -217,13 +222,13 @@ class StepLinkerTest {
     @ValueSource(strings = {"Bland dippen.", "Rør alle til dip.", "Kom resten af dip i.", "Tilsæt øvrige dip."})
     void tydeligtGruppesignalKoblerHeleGruppen(String step) {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Dip:\n1 tsk sukker\n2 spsk mayo");
-        assertEquals(Arrays.asList(0, 0), StepLinker.link(ingredients, List.of(step)));
+        assertEquals(List.of(l(0), l(0)), StepLinker.link(ingredients, List.of(step)));
     }
 
     @Test
     void gruppenKoblesIkkeIgenNårDensIngredienserErBrugt() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Dip:\n1 tsk sukker\n2 spsk mayo");
-        assertEquals(Arrays.asList(0, null), StepLinker.link(ingredients,
+        assertEquals(List.of(l(0), l()), StepLinker.link(ingredients,
                 List.of("Smag til med sukker.", "Server dippen.")));
     }
 
@@ -232,22 +237,72 @@ class StepLinkerTest {
         // Gruppen "Agurkesalat" får sit sukker; sukkeret i "Glasur" venter på sit eget trin
         List<ParsedIngredient> ingredients = INGREDIENTS.parse(
                 "Glasur:\n1 tsk sukker\nAgurkesalat:\n1 agurk\n1 tsk sukker");
-        assertEquals(Arrays.asList(1, 0, 0), StepLinker.link(ingredients,
+        assertEquals(List.of(l(1), l(0), l(0)), StepLinker.link(ingredients,
                 List.of("Bland agurkesalaten med sukker.", "Rør glasuren med sukker.")));
+    }
+
+    // ---------- Samme ingrediens ved flere trin ----------
+
+    @Test
+    void ingrediensKoblesTilAlleTrinDerNævnerDen() {
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 løg\n2 dl fløde\nsalt");
+        assertEquals(List.of(l(0, 1), l(1), l(1, 2)), StepLinker.link(ingredients, List.of(
+                "Hak løget fint.", "Steg løget, og tilsæt fløde og salt.", "Smag til med salt.")));
+    }
+
+    @Test
+    void ingrediensFraEnGruppeKoblesOgsåTilEtSenereTrinDerNævnerDen() {
+        // Gruppen kobles samlet til trin 1; trin 2 nævner kun agurken og får kun den
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse("Agurkesalat:\n1 agurk\n1 spsk riseddike");
+        assertEquals(List.of(l(0, 1), l(0)), StepLinker.link(ingredients,
+                List.of("Bland agurkesalaten.", "Pynt med skiver af agurken.")));
+    }
+
+    @Test
+    void gruppenKoblesKunÉnGangSomGruppe() {
+        // "server gryderetten" til sidst trækker ikke hele gruppen med igen
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse("Gryderet:\n1 løg\n2 dl fløde");
+        assertEquals(List.of(l(0), l(0)), StepLinker.link(ingredients,
+                List.of("Kom alle ingredienser til gryderet i en gryde.", "Server gryderetten.")));
+    }
+
+    @Test
+    void ubrugtSammeVareForetrækkesFørEnBrugt() {
+        // Begge trin nævner sukker, og ingen gruppe har andre træf. Ved lighed vinder den ubrugte: glasurens sukker
+        // er brugt i trin 1, så trin 2 får dejens
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse("Glasur:\n1 tsk sukker\nDej:\n2 spsk sukker");
+        assertEquals(List.of(l(0), l(1)), StepLinker.link(ingredients, List.of("Tilsæt sukker.", "Tilsæt sukker.")));
+    }
+
+    @Test
+    void gruppensTræfVinderOverUbrugtVare() {
+        // Trin 2 nævner soya sammen med hvidløg, så det er marinadens soya (igen), ikke saucens ubrugte. Saucen er
+        // derfor stadig urørt, når trin 3 nævner den, og hele saucen kobles dér
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse(
+                "Marinade:\n2 spsk soya\n2 fed hvidløg\nSauce:\n1 spsk soya\n1 tsk sukker");
+        assertEquals(List.of(l(0, 1), l(0, 1), l(2), l(2)), StepLinker.link(ingredients, List.of(
+                "Hak hvidløget og bland med soya.", "Vend kødet i soya og hvidløg.", "Rør saucen sammen.")));
+    }
+
+    @Test
+    void sammeVareGårTilDenBedsteGruppeNårAlleErBrugt() {
+        List<ParsedIngredient> ingredients = INGREDIENTS.parse("A:\n1 dl soya\nB:\n1 dl soya\n1 agurk");
+        assertEquals(List.of(l(0), l(1, 2), l(2)), StepLinker.link(ingredients,
+                List.of("Tilsæt soya.", "Tilsæt soya.", "Vend agurken med soya.")));
     }
 
     @Test
     void aliasserFraKataloget() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 spsk brun farin");
-        assertEquals(Arrays.asList((Integer) null), StepLinker.link(ingredients, List.of("Smelt rørsukkeret.")));
-        assertEquals(List.of(0), StepLinker.link(ingredients, List.of("Smelt rørsukkeret."),
+        assertEquals(List.of(l()), StepLinker.link(ingredients, List.of("Smelt rørsukkeret.")));
+        assertEquals(List.of(l(0)), StepLinker.link(ingredients, List.of("Smelt rørsukkeret."),
                 Map.of(14, List.of("Brun farin", "rørsukker"))));
     }
 
     @Test
     void langtNavnMatcherIkkeEtAndetKendtNavn() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 spsk sukker\n1 agurk");
-        assertEquals(Arrays.asList(1, 0), StepLinker.link(ingredients,
+        assertEquals(List.of(l(1), l(0)), StepLinker.link(ingredients,
                 List.of("Skær agurken og sukkerærterne.", "Drys med sukker."), Map.of(99, List.of("Sukkerærter"))));
     }
 
@@ -258,49 +313,49 @@ class StepLinkerTest {
                 new CatalogItemMatcher.Entry("Smør", 1, "Smør", false),
                 new CatalogItemMatcher.Entry("Rasp", 2, "Rasp", false))))
                 .parse("Dej:\n200 g smør\n2 spsk rasp\nTil formen:\nSmør");
-        assertEquals(Arrays.asList(1, 2, 0), StepLinker.link(ingredients,
+        assertEquals(List.of(l(1), l(2), l(0)), StepLinker.link(ingredients,
                 List.of("Smør en springform.", "Pisk smør luftigt.", "Rasp skallen af. Drys med rasp.")));
     }
 
     @Test
     void varensKatalognavnKobler() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 dl soya");
-        assertEquals(List.of(0), StepLinker.link(ingredients, List.of("Hæld sojasaucen i.")));
+        assertEquals(List.of(l(0)), StepLinker.link(ingredients, List.of("Hæld sojasaucen i.")));
     }
 
     @Test
     void løgMatcherIkkeHvidløg() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 løg\n3 fed hvidløg");
-        List<Integer> links = StepLinker.link(ingredients, List.of("Hak hvidløget.", "Steg løget."));
-        assertEquals(Arrays.asList(1, 0), links);
+        List<List<Integer>> links = StepLinker.link(ingredients, List.of("Hak hvidløget.", "Steg løget."));
+        assertEquals(List.of(l(1), l(0)), links);
     }
 
     @Test
     void sammeVareIEnGruppeKoblesÉnAdGangen() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("1 tsk sukker\n2 spsk sukker");
-        List<Integer> links = StepLinker.link(ingredients, List.of("Tilsæt sukker.", "Drys resten af sukkeret over."));
-        assertEquals(Arrays.asList(0, 1), links);
+        List<List<Integer>> links = StepLinker.link(ingredients, List.of("Tilsæt sukker.", "Drys resten af sukkeret over."));
+        assertEquals(List.of(l(0), l(1)), links);
     }
 
     @Test
     void vedLighedVælgesDenFørste() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("A:\n1 dl soya\nB:\n1 dl soya");
-        assertEquals(Arrays.asList(0, null), StepLinker.link(ingredients, List.of("Tilsæt soya.")));
+        assertEquals(List.of(l(0), l()), StepLinker.link(ingredients, List.of("Tilsæt soya.")));
     }
 
     @Test
     void ingrediensUdenNavnKanKunKoblesViaGruppen() {
         List<ParsedIngredient> ingredients = INGREDIENTS.parse("Marinade:\n1 cup\n1 dl soya");
         assertEquals("", ingredients.get(0).name());
-        assertEquals(Arrays.asList(null, 0), StepLinker.link(ingredients, List.of("Tilsæt soya.")));
-        assertEquals(Arrays.asList(0, 0), StepLinker.link(ingredients, List.of("Rør marinaden sammen.")));
+        assertEquals(List.of(l(), l(0)), StepLinker.link(ingredients, List.of("Tilsæt soya.")));
+        assertEquals(List.of(l(0), l(0)), StepLinker.link(ingredients, List.of("Rør marinaden sammen.")));
     }
 
     @Test
     void ingenTrinEllerIngenIngredienser() {
-        assertEquals(Arrays.asList((Integer) null), StepLinker.link(INGREDIENTS.parse("1 dl soya"), List.of()));
+        assertEquals(List.of(l()), StepLinker.link(INGREDIENTS.parse("1 dl soya"), List.of()));
         assertTrue(StepLinker.link(List.of(), List.of("Bland.")).isEmpty());
-        assertEquals(Arrays.asList((Integer) null), StepLinker.link(INGREDIENTS.parse("1 dl soya"), List.of("", "!!!")));
+        assertEquals(List.of(l()), StepLinker.link(INGREDIENTS.parse("1 dl soya"), List.of("", "!!!")));
     }
 
     @Test

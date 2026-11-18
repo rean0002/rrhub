@@ -311,7 +311,7 @@ classDiagram
     }
     class StepLinker {
         <<ren Java>>
-        +link(ingredients, steps, namesByItemId)$ List~Integer~
+        +link(ingredients, steps, namesByItemId)$ List~List~Integer~~
     }
     class IngredientMentions {
         <<ren Java>>
@@ -345,7 +345,7 @@ classDiagram
     class LinkedIngredient {
         <<record>>
         felterne fra ParsedIngredient
-        stepIndex
+        stepIndexes
     }
     class ParsedStep {
         <<record>>
@@ -372,7 +372,7 @@ classDiagram
 
 Parseren er ren Java uden Spring og uden database. Den kan derfor testes med et katalog i hukommelsen, og det er grunden til, at den har over 300 tests. Servicen henter husstandens varer og alternative navne én gang og giver dem til parseren.
 
-`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse`: ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får et `stepIndex` eller null. `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i ingredienslisten; ved GET bliver det til ingrediensens id i svaret. `RecipeTextSplitter` (trin 6g, regel 12-17) deler en hel indsat tekst i navn, portioner og formularens tre felter til `POST /api/recipes/split`. Den rører hverken kataloget eller databasen og giver tekst, ikke tolkede ingredienser: frontenden udfylder felterne og kalder `parse` bagefter, så opdelingen kan rettes i felterne. Den genbruger `StepParser`s regler for nummerering, Live Text og "Tip:", så de to er enige om, hvad et trin er. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET giver `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen (se afsnit 5).
+`RecipeParseService` samler forhåndsvisningen til `POST /api/recipes/parse`: ingredienserne fra `IngredientParseService`, trin og tips fra `StepParser` (regel 8-10, °F via `FahrenheitConverter`) og koblingen fra `StepLinker` (regel 11). Hver ingrediens får `stepIndexes`: alle de trin, der nævner den (tom, når intet trin gør). `IngredientMentions` er ordreglen, som `StepLinker` bruger til at se, om et trin nævner en ingrediens. Den finder også de fede ord i trinteksten (`steps[].mentions`) ved `GET /api/recipes/{id}`, så kobling og visning altid er enige. `ingredientKey` er index i ingredienslisten; ved GET bliver det til ingrediensens id i svaret. `RecipeTextSplitter` (trin 6g, regel 12-17) deler en hel indsat tekst i navn, portioner og formularens tre felter til `POST /api/recipes/split`. Den rører hverken kataloget eller databasen og giver tekst, ikke tolkede ingredienser: frontenden udfylder felterne og kalder `parse` bagefter, så opdelingen kan rettes i felterne. Den genbruger `StepParser`s regler for nummerering, Live Text og "Tip:", så de to er enige om, hvad et trin er. Katalogets navne og aliasser pr. vare (`namesByItemId`) kommer fra det katalog, der allerede er hentet til ingrediensparseren, så der er intet ekstra databaseopslag. De bruges som ekstra navne ("fløden" for Piskefløde) og som kendte ord, så "peber" ikke matcher "peberfrugten". GET giver `IngredientMentions.find` de samme aliasser (`Target.otherNames`) og kendte navne, så de fede ord passer med koblingen (se afsnit 5).
 
 ## 5. Opskrifter
 
@@ -396,7 +396,7 @@ classDiagram
         +clearContent()
         +addStep(text) RecipeStep
         +addIngredient(Data, Item, RecipeStep) RecipeIngredient
-        +addIngredient(Data, Item, RecipeStep, Recipe) RecipeIngredient
+        +addIngredient(Data, Item, Collection~RecipeStep~, Recipe) RecipeIngredient
         +unknownCount() int
         +imageReplaced(now) OffsetDateTime
         +imageRemoved()
@@ -428,7 +428,7 @@ classDiagram
     Recipe "1" *-- "*" RecipeStep : steps
     Recipe "1" *-- "*" RecipeIngredient : ingredients
     RecipeIngredient "*" --> "0..1" Item : item
-    RecipeIngredient "*" --> "0..1" RecipeStep : step
+    RecipeIngredient "*" --> "*" RecipeStep : steps (step_ingredient)
     RecipeIngredient "*" --> "0..1" Recipe : componentRecipe
     RecipeIngredient --> Unit
 
@@ -485,11 +485,11 @@ classDiagram
     RecipeService --> PlanMealRepository : lockWeeksUsingRecipe og clearLeftoversWithoutRecipe ved slet
 ```
 
-`Recipe` ejer sine trin og ingredienser (`cascade` og `orphanRemoval`), og begge lister er sorteret efter `position`, der starter ved 0. En ingrediens peger på højst ét trin (`step_id`) og på en vare, eller på ingen vare, når den er ukendt. `PUT` tømmer begge lister, flusher (så de gamle trin er slettet, før de nye rammer `UNIQUE (recipe_id, position)`), lægger de nye trin på og flusher igen, før ingredienserne lægges på. Så indsættes `step_id` med det samme. Det hele sker i én transaktion, og `stepIndex` i forespørgslen bliver til det tilsvarende `RecipeStep`. Ret, favorit og slet henter opskriften med `findForUpdate` (`SELECT ... FOR UPDATE`), så to samtidige ændringer af samme opskrift venter på hinanden, og den sidste vinder.
+`Recipe` ejer sine trin og ingredienser (`cascade` og `orphanRemoval`), og begge lister er sorteret efter `position`, der starter ved 0. En ingrediens peger på et vilkårligt antal trin (`@ManyToMany` over tabellen `step_ingredient`, hentet i portioner med `@BatchSize`) og på en vare, eller på ingen vare, når den er ukendt. `PUT` tømmer begge lister, flusher (så de gamle trin er slettet, før de nye rammer `UNIQUE (recipe_id, position)`), lægger de nye trin på og flusher igen, før ingredienserne lægges på. Så indsættes trinkoblingerne med det samme. Det hele sker i én transaktion, og `stepIndexes` i forespørgslen bliver til de tilsvarende `RecipeStep` (samme index to gange giver én kobling). Ret, favorit og slet henter opskriften med `findForUpdate` (`SELECT ... FOR UPDATE`), så to samtidige ændringer af samme opskrift venter på hinanden, og den sidste vinder.
 
-Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen sender sit `stepIndex` pr. ingrediens som før. Den husker selv rettelserne på tværs af tolkninger og ved redigering ud fra ingrediensens gruppe + `rawText` og trinnets tekst (`applyStepOverrides` og `overridesFromSaved` i `recipe-text.js`).
+Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen sender sine `stepIndexes` pr. ingrediens. Den husker selv rettelserne på tværs af tolkninger og ved redigering ud fra ingrediensens gruppe + `rawText` og trinnets tekst (`applyStepOverrides` og `overridesFromSaved` i `recipe-text.js`).
 
-Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndex`) med felt-stier som `ingredients[3].stepIndex`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
+Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndexes`) med felt-stier som `ingredients[3].stepIndexes`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
 
 **Del-opskrifter (trin 6h).** En ingrediens med `componentRecipe` er en anden af husstandens opskrifter ("1 portion guacamole"): `amount` er antal gange, `unitLabel` er "portion", og der er ingen vare, enhed eller interval. `RecipeRequestValidator` tjekker de regler og, at samme del-opskrift kun står én gang. `RecipeService` låser del-opskrifterne med `findAllForShare` (`FOR SHARE`, sorteret efter id) efter rettens egen `findForUpdate`, og tjekker derefter, at de findes i husstanden, ikke er retten selv, ikke selv har del-opskrifter (`findIdsWithComponents`), og at retten ikke selv bruges som del-opskrift (`findParentNames`). Alle fejl står ved `ingredients[i].componentRecipeId`. Kun ét niveau, og to samtidige PUT kan ikke tilsammen give to: den ene venter på den andens lås og ser bagefter dens resultat. `delete` giver 409 med rettenes navne, hvis opskriften bruges som del-opskrift (`RESTRICT` i databasen er sikkerhedsnettet). `GET` giver `components` (én pr. del-opskrift med ingredienser, trin med `mentions` og noter), bygget med samme hjælper som rettens egne ingredienser og trin. Del-opskrifterne hentes med to ekstra forespørgsler i alt (`findAllWithIngredients` og `findAllWithSteps`), fordi to lister ikke kan join-fetches sammen (`MultipleBagFetchException`). `IngredientParseService` slår opskrifternes navne op (`findIdsAndNames`, kun når en linje har "portion") og sætter `componentRecipeId` og `componentRecipeName` på `ParsedIngredient` og `LinkedIngredient`; en del-opskrift tæller ikke som ukendt.
 

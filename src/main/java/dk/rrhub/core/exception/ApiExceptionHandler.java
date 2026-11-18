@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,6 +23,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Ensartede fejlsvar for hele API'et ({"message": ...} på dansk, se ApiError).
@@ -84,7 +86,11 @@ public class ApiExceptionHandler {
         Map<String, String> fields = new LinkedHashMap<>();
         e.getBindingResult().getFieldErrors()
                 .forEach(error -> fields.putIfAbsent(fieldName(error.getField()), error.getDefaultMessage()));
-        return json(HttpStatus.BAD_REQUEST, new ApiError("Ret de markerede felter.", fields));
+        // En fejl uden felt (fx "Siden er forældet." fra RecipeRequestValidator) bliver svarets besked
+        String message = e.getBindingResult().getGlobalErrors().stream()
+                .map(ObjectError::getDefaultMessage).filter(Objects::nonNull).findFirst()
+                .orElse("Ret de markerede felter.");
+        return json(HttpStatus.BAD_REQUEST, new ApiError(message, fields));
     }
 
     /** Ugyldig JSON eller en værdi af forkert type, fx en ukendt enhed. */

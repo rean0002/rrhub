@@ -8,17 +8,25 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Én ingrediens i en opskrift, fx "3-4 andelår" eller "1 bundt koriander". Svarer til tabellen "recipe_ingredient".
  * Oprettes via {@link Recipe#addIngredient}.
  *
- * Uden vare ({@code item} null) er det en ukendt ingrediens, der kan kobles senere. {@code step} er det trin,
- * ingrediensen bruges i (højst ét), eller null.
+ * Uden vare ({@code item} null) er det en ukendt ingrediens, der kan kobles senere. {@code steps} er de trin,
+ * ingrediensen bruges i (tabellen "step_ingredient"), evt. ingen. Samme ingrediens kan stå ved flere trin ("skær
+ * løget", "kom løget i gryden"), men tæller kun én gang på indkøbslisten.
  *
  * <p>Med {@code componentRecipe} er linjen en del-opskrift ("1 portion guacamole", trin 6h): {@code amount} er antal
  * gange, uden vare, enhed og interval, og {@code unitLabel} er "portion". Kun ét niveau: en del-opskrift har ikke selv
@@ -70,9 +78,14 @@ public class RecipeIngredient {
 
     private String note;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "step_id")
-    private RecipeStep step;
+    // Hentes for op til 100 ingredienser ad gangen, så en opskrift ikke giver én forespørgsel pr. ingrediens.
+    // Rækkefølgen er ligegyldig her; svaret sorterer efter trinnets position.
+    @ManyToMany
+    @JoinTable(name = "step_ingredient",
+            joinColumns = @JoinColumn(name = "ingredient_id"),
+            inverseJoinColumns = @JoinColumn(name = "step_id"))
+    @BatchSize(size = 100)
+    private Set<RecipeStep> steps = new LinkedHashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "component_recipe_id")
@@ -81,7 +94,8 @@ public class RecipeIngredient {
     protected RecipeIngredient() {
     }
 
-    RecipeIngredient(Recipe recipe, short position, Data data, Item item, RecipeStep step, Recipe componentRecipe) {
+    RecipeIngredient(Recipe recipe, short position, Data data, Item item, Collection<RecipeStep> steps,
+                     Recipe componentRecipe) {
         this.recipe = recipe;
         this.position = position;
         this.groupName = data.group();
@@ -93,7 +107,7 @@ public class RecipeIngredient {
         this.unitLabel = data.unitLabel();
         this.note = data.note();
         this.item = item;
-        this.step = step;
+        this.steps.addAll(steps);
         this.componentRecipe = componentRecipe;
     }
 
@@ -145,8 +159,9 @@ public class RecipeIngredient {
         return note;
     }
 
-    public RecipeStep getStep() {
-        return step;
+    /** Trinene, ingrediensen bruges i, i vilkårlig rækkefølge. Tom, når den ikke er koblet til et trin. */
+    public Set<RecipeStep> getSteps() {
+        return Collections.unmodifiableSet(steps);
     }
 
     /** Del-opskriften, eller null for en almindelig ingrediens. Hentes dovent. */

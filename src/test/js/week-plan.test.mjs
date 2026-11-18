@@ -156,7 +156,7 @@ test("feltet for rester får kildedagens farve og rettens navn", () => {
     assert.equal(t.title, "Rester fra mandag");
     assert.equal(t.sub, "Lasagne");
     assert.equal(t.toneId, 3);
-    assert.equal(t.recipe, null); // billedet vises kun på kildedagen
+    assert.equal(t.recipe, WEEK[0].recipe); // kildedagens billede vises også på restedagen
     assert.equal(t.label, "tirsdag 10. november: rester fra mandag, Lasagne");
 });
 

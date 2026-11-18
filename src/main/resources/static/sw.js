@@ -86,6 +86,7 @@ const ASSETS = [
     "/js/ugeplan.js",
     "/js/varer.js",
     "/js/week-plan.js",
+    "/js/week-swipe.js",
 ];
 
 /**

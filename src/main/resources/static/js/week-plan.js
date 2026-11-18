@@ -162,7 +162,8 @@ export function leftoverHint(source, day, persons) {
  * kind: "out" (ude), "empty" (hjemme, intet valgt), "recipe" eller "leftovers".
  * title: navnet eller "Rester fra mandag", sub: "rester tirsdag" eller rettens navn ved rester,
  * extra: "4 pers." kun når dagen afviger fra husstandens standard, toneId: id'et, rettens farve regnes ud fra
- * (ved rester kildedagens ret, så parret ses med det samme), recipe: retten, hvis billede vises.
+ * (ved rester kildedagens ret, så parret ses med det samme), recipe: retten, hvis billede vises (ved rester
+ * kildedagens ret).
  * label: hele teksten til skærmlæsere.
  */
 export function tileModel(day, days, defaultPersons) {
@@ -184,7 +185,7 @@ export function tileModel(day, days, defaultPersons) {
         const title = leftoversFromLabel(day.leftoversFromDay);
         const name = source?.recipe?.name ?? null;
         return {
-            kind: "leftovers", title, sub: name, extra, toneId: source?.recipe?.id ?? null, recipe: null,
+            kind: "leftovers", title, sub: name, extra, toneId: source?.recipe?.id ?? null, recipe: source?.recipe ?? null,
             label: `${when}: ${title.toLowerCase()}${name ? `, ${name}` : ""}${extraLong}`,
         };
     }

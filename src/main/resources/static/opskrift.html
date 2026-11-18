@@ -32,22 +32,23 @@
     </div>
 
     <div id="content" hidden>
+        <!-- Tilbage, kamera og Rediger svæver øverst over forsiden og bliver stående, når man scroller (app.css) -->
+        <div class="hero-bar">
+            <a class="float-btn" href="/opskrifter.html" aria-label="Tilbage til opskrifter">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </a>
+            <div class="right">
+                <button type="button" class="float-btn" id="cam" aria-label="Tag billede af retten" hidden>
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
+                </button>
+                <a class="float-pill" id="edit-link" href="/opskrifter.html">Rediger</a>
+            </div>
+        </div>
         <!--
             Uden billede er fladen forsiden, og navnet står stort i den (class="flat"), med en kameraknap i hjørnet.
             Med billede står billedet øverst, og navnet flytter ned over kilden (opskrift.js flytter h1).
         -->
         <header class="hero flat" id="hero">
-            <div class="hero-bar">
-                <a class="float-btn" href="/opskrifter.html" aria-label="Tilbage til opskrifter">
-                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-                </a>
-                <div class="right">
-                    <button type="button" class="float-btn" id="cam" aria-label="Tag billede af retten" hidden>
-                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
-                    </button>
-                    <a class="float-pill" id="edit-link" href="/opskrifter.html">Rediger</a>
-                </div>
-            </div>
             <img id="photo" class="hero-photo" alt="" hidden>
             <h1 id="title"></h1>
         </header>

@@ -9,6 +9,7 @@
  *   på én gang, ikke overskriver hinandens felter. Svaret er hele ugen, og tavlen tegnes altid ud fra det.
  * - Den andens ændringer hentes, når arket åbnes, og når appen eller fanen får fokus igen. Ingen polling her
  *   (polling er til indkøbslisten).
+ * - Et vandret stryg på tavlen skifter uge, ligesom pilene (week-swipe.js).
  * - Billeder hentes med login, først når feltet er tæt på skærmen, i den lille udgave og højst seks ad gangen (recipe-image.js).
  *
  * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
@@ -24,6 +25,7 @@ import {
     pickerGroups, saveErrorMessage, MIN_PERSONS, MAX_PERSONS,
 } from "./week-plan.js";
 import { listUrl } from "./shopping-list.js";
+import { attachWeekSwipe } from "./week-swipe.js";
 
 /** Ny hentning ved fokus højst så ofte (to fokus-hændelser lige efter hinanden giver kun ét kald). */
 const REFRESH_MIN_MS = 2000;
@@ -48,6 +50,8 @@ const boardImages = createListImages();
 const pageCache = createPageCache();
 const cacheName = (weekStart) => `uge.${weekStart}`;
 let stale = null;
+/** Swipe mellem ugerne (week-swipe.js), sat op efter login. */
+let swipe = null;
 const pickerImages = createListImages({ rootMargin: "200px 0px" });
 
 // ---------- Adressen ----------
@@ -110,7 +114,9 @@ function showContent() {
 }
 
 function onLoadError(err) {
-    if (err instanceof PageError || err.name === "AbortError") return;
+    if (err.name === "AbortError") return;
+    swipe?.settle(); // tavlen (eller fejlen) vises med det samme, også midt i et stryg
+    if (err instanceof PageError) return;
     // Tavlen er fra cachen: den bliver stående med "Viser data fra kl. …", og den kan ikke bruges
     if (state.week?.weekStart === state.weekStart && stale.showFailed()) return;
     // En anden uge end den i cachen fejlede: "Prøv igen" skal kunne trykkes, og teksten må ikke handle om cachen
@@ -141,6 +147,7 @@ function showWeek(week, { cached = false } = {}) {
     $("board").removeAttribute("aria-busy");
     $("board").classList.remove("is-loading");
     renderBoard();
+    if (!cached) swipe?.rendered(week.weekStart); // et stryg til denne uge glider ind nu
     if (sheet) refreshSheetFromWeek();
 }
 
@@ -606,6 +613,13 @@ function wireWeekNav() {
     nav("prev-week", () => addWeeks(state.weekStart, -1));
     nav("next-week", () => addWeeks(state.weekStart, 1));
     nav("this-week", () => mondayOf(state.today));
+    // Stryg på tavlen skifter uge ad samme vej som pilene (week-swipe.js), men aldrig mens arket er åbent
+    // Målugen regnes ud ved slip, så en pil eller "tilbage" under udglidningen ikke giver to skift
+    swipe = attachWeekSwipe($("board"), {
+        canSwipe: () => !dialog().open,
+        targetFor: (direction) => addWeeks(state.weekStart, direction === "next" ? 1 : -1),
+        onSwipe: (weekStart) => goToWeek(weekStart),
+    });
     window.addEventListener("popstate", () => goToWeek(weekFromLocation(), { push: false }));
     $("retry-week").addEventListener("click", () => {
         $("week-error").hidden = true;

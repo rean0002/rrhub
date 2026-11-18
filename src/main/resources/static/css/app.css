@@ -68,6 +68,8 @@
   --peach-ink: #a4502a;
   --on-peach: #2b201a;
   --scrim: rgb(43 32 26 / .42);
+  /* Svævende knapper oven på indholdet (opskriftens Tilbage og Rediger) */
+  --float-shadow: 0 1px 4px rgb(43 32 26 / .18);
   /* Farveflader pr. ret (id % 6), når der ikke er billede */
   --tone-1: #f5d5c0; --tone-2: #f1c9a5; --tone-3: #e9dcc7;
   --tone-4: #ecccc2; --tone-5: #e6dfd3; --tone-6: #ddd3c6;
@@ -94,14 +96,14 @@
   :root:not([data-theme="light"]) {
     --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line: #3d332c; --line-strong: #8a7a6d;
     --ink: #f3eae0; --ink-soft: #b5a79b; --ink-on-tone: #d6c8bb; --peach-soft: #4a3326; --peach-ink: #f2a27c;
-    --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c;
+    --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c; --float-shadow: 0 1px 4px rgb(0 0 0 / .45);
     --tone-1: #4a3326; --tone-2: #4d3a28; --tone-3: #3f3529; --tone-4: #4a322e; --tone-5: #39332c; --tone-6: #3a3029;
   }
 }
 :root[data-theme="dark"] {
   --bg: #1e1915; --surface: #28211c; --surface-2: #332a24; --line: #3d332c; --line-strong: #8a7a6d;
   --ink: #f3eae0; --ink-soft: #b5a79b; --ink-on-tone: #d6c8bb; --peach-soft: #4a3326; --peach-ink: #f2a27c;
-  --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c;
+  --scrim: rgb(0 0 0 / .55); --error: #f2a27c; --focus: #f2a27c; --float-shadow: 0 1px 4px rgb(0 0 0 / .45);
   --tone-1: #4a3326; --tone-2: #4d3a28; --tone-3: #3f3529; --tone-4: #4a322e; --tone-5: #39332c; --tone-6: #3a3029;
 }
 
@@ -153,7 +155,16 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Plads til den faste knap i bunden */
 .page.catalog { gap: 0; padding-top: 0; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-.topbar { display: flex; align-items: center; min-height: 56px; margin: 0 calc(var(--s-2) * -1); }
+/* Topbjælken med tilbage-linket står fast øverst, når man scroller (varer, opskrifter, formularen). Baggrunden
+   dækker indholdet, der glider ind under den, og på iPhone holder den afstand til uret (safe-area-inset-top) */
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+  min-height: calc(56px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+  margin: 0 calc(var(--s-2) * -1); background: var(--bg);
+}
+/* scrollIntoView og fokus lander under den faste topbjælke (og under opskriftens svævende knapper) */
+html:has(.topbar) { scroll-padding-top: calc(56px + env(safe-area-inset-top) + var(--s-2)); }
+html:has(#recipe:not([hidden]) .hero-bar) { scroll-padding-top: calc(80px + env(safe-area-inset-top)); }
 .text-btn {
   display: inline-flex; align-items: center; gap: 6px;
   min-height: var(--target); padding: 0 var(--s-2); border: 0; border-radius: var(--r-pill);
@@ -442,11 +453,18 @@ select.input { padding-right: var(--s-2); }
   border-radius: 50%; background: var(--surface); color: var(--ink);
 }
 .hero { position: relative; margin: 0 calc(var(--s-4) * -1); background: var(--tone, var(--surface-2)); }
+/* Tilbage, kamera og Rediger svæver over forsiden og bliver stående øverst, når man scroller. Bjælken er 0 px høj
+   (ingen plads i siden) og klæber til toppen af #content; kun knapperne kan trykkes, resten går igennem til
+   indholdet. Skyggen holder knapperne tydelige over både billedet og den lyse side. I kogetilstanden er hele
+   opskriften (#recipe) skjult, så knapperne ikke står over den */
 .hero-bar {
-  position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
-  gap: var(--s-2); padding: calc(var(--s-3) + env(safe-area-inset-top)) var(--s-4) 0;
+  position: sticky; top: 0; z-index: 5; height: 0;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-2);
+  margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4); pointer-events: none;
 }
+.hero-bar > * { margin-top: calc(var(--s-3) + env(safe-area-inset-top)); }
 .hero-bar .right { display: flex; gap: var(--s-2); }
+.hero-bar :is(.float-btn, .float-pill) { pointer-events: auto; box-shadow: var(--float-shadow); }
 button.float-btn { border: 0; cursor: pointer; }
 button.float-btn:hover { background: var(--surface-2); }
 button.float-btn:disabled { opacity: .6; cursor: progress; }
@@ -564,13 +582,16 @@ button.float-btn:disabled { opacity: .6; cursor: progress; }
 @media (min-width: 960px) {
   .app.recipe { max-width: 1040px; }
   .recipe .hero { margin: var(--s-4) 0 0; border-radius: var(--r-lg); overflow: hidden; }
+  .recipe .hero-bar { margin: 0; }
+  .recipe .hero-bar > * { margin-top: calc(var(--s-4) + var(--s-3)); }
   .recipe .hero.flat { min-height: 340px; }
   .recipe .hero:not(.flat) { min-height: 380px; }
   .recipe .hero-photo { height: 380px; }
   .recipe .hero.flat h1 { font-size: 3.5rem; max-width: 18ch; padding-left: var(--s-6); padding-bottom: var(--s-6); }
   .recipe-cols { display: grid; grid-template-columns: 360px 1fr; gap: var(--s-7); align-items: start; }
   .recipe-cols .left {
-    position: sticky; top: var(--s-4); max-height: calc(100dvh - 106px); overflow-y: auto;
+    /* Under de svævende knapper (28 px + 44 px) med luft */
+    position: sticky; top: 84px; max-height: calc(100dvh - 174px); overflow-y: auto;
     padding: 0 var(--s-2) var(--s-4); margin: 0 calc(var(--s-2) * -1);
     scrollbar-width: thin;
   }
@@ -1004,7 +1025,15 @@ body.cooking-done { background: var(--tone); }
 .week-error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
 .week-error .state { margin-top: var(--s-5); }
 
-.board { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+/* Stryg til siden skifter uge (week-swipe.js): lodret scroll og zoom er browserens, vandret er tavlens. Tavlen
+   glider lidt ud til siden, og det må ikke give vandret scroll */
+.board {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: 0; padding: 0; list-style: none;
+  touch-action: pan-y pinch-zoom;
+}
+.app.week { overflow-x: clip; }
+/* Zoomet ind: fingeren skal kunne panorere siden, så tavlen er ikke swipebar (week-swipe.js) */
+.board.zoomed { touch-action: auto; }
 .board.is-loading { opacity: .45; transition: opacity var(--dur) var(--ease); }
 .board > li { min-width: 0; }
 .board > li.wide { grid-column: 1 / -1; }

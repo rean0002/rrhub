@@ -72,7 +72,7 @@ docker run --rm --network rrhub-test -e RRHUB_TEST_DATABASE_URL=jdbc:postgresql:
 docker stop rrhub-test-db && docker network rm rrhub-test
 ```
 
-JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js`, indkøbslistens logik i `js/shopping-list.js`, timerne i kogetilstanden i `js/step-timers.js` og `js/cook-timers.js` service workerens regler i `sw.js` , Clerk-nøglen og -scripts i `js/clerk.js`, sidste kendte data i `js/page-cache.js` og at alle imports mellem modulerne findes) køres med Node uden afhængigheder:
+JavaScript-testene (mængder og skalering i `js/amount.js`, formularens logik i `js/recipe-text.js`, billedets hjælpere i `js/recipe-image.js`, trinene og kogetilstanden i `js/recipe-steps.js`, ugeplanens logik i `js/week-plan.js`, swipe mellem ugerne i `js/week-swipe.js`, indkøbslistens logik i `js/shopping-list.js`, timerne i kogetilstanden i `js/step-timers.js` og `js/cook-timers.js` service workerens regler i `sw.js` , Clerk-nøglen og -scripts i `js/clerk.js`, sidste kendte data i `js/page-cache.js` og at alle imports mellem modulerne findes) køres med Node uden afhængigheder:
 
 ```
 docker run --rm -v "$PWD":/app -w /app node:22-alpine node --test "src/test/js/*.test.mjs"
@@ -97,6 +97,11 @@ RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt)
 Backup: hver nat krypteres et `pg_dump` med age og uploades til Backblaze B2 (14 dages opbevaring). Opsætning, gendannelsestest på Mac'en (`deploy/backup/restore-local.sh`) og gendannelse til produktion står i [docs/backup.md](docs/backup.md).
 
 ## Hvad der virker nu (trin 12, 10b, 10, 6h og 6i)
+
+### Swipe mellem uger og fast tilbage-knap
+
+- **Ugeplanen:** stryg til venstre på tavlen for næste uge og til højre for forrige uge. Det går ad samme vej som pilene (adressen `?uge=`, tilbage-knappen og indlæsningen virker ens). Kun et tydeligt vandret stryg tæller (mindst 60 px, 1,5 gange så langt vandret som lodret, inden for 1 sekund); lodret scroll, tryk på en dag og stryg fra skærmens kant (iPhones "tilbage") skifter aldrig uge, og intet sker, mens arket for en dag er åbent. Tavlen følger fingeren lidt, glider ud og glider ind fra den rigtige side, når den nye uge er hentet; tager det tid, står den gamle uge dæmpet som ved pilene imens. Med "reducer bevægelse" skiftes ugen bare. Er siden zoomet ind, kan man panorere i stedet. Kun berøring, og kun på ugeplanen (ikke på indkøbslisten). Logikken ligger i `js/week-swipe.js` og er testet.
+- **Tilbage er altid synlig:** på Opskrifter, Varer og opskriftsformularen står topbjælken fast øverst, når man scroller. På opskriften svæver Tilbage, kameraet og Rediger øverst over billedet og siden (ikke i kogetilstanden). Siderne scroller felter og fejl frem under bjælken (`scroll-padding-top`).
 
 ### Trin 12: appen på hjemmeskærmen (PWA)
 

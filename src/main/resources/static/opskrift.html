@@ -15,15 +15,17 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="icon" href="/favicon.ico" sizes="48x48">
     <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
-    <link rel="stylesheet" href="/css/app.css">
-    <script src="/js/pwa.js" defer></script>
-    <script src="/js/clerk.js" defer></script>
-    <script src="/js/opskrift.js" type="module"></script>
+    <link rel="stylesheet" href="/v/@rrhub.build@/css/app.css">
+    <script src="/v/@rrhub.build@/js/pwa.js" defer></script>
+    <script src="/v/@rrhub.build@/js/clerk.js" defer></script>
+    <script src="/v/@rrhub.build@/js/opskrift.js" type="module"></script>
 </head>
 <body>
 <!-- Farvefladen (t1-t6) sættes på body ud fra opskriftens id i opskrift.js -->
 <main class="app recipe" id="recipe">
     <p id="loading" class="state loading-top" role="status">Henter opskriften …</p>
+    <!-- "Viser data fra kl. …", mens opskriften er fra cachen (page-cache.js) -->
+    <p id="cache-status" class="cache-status loading-top" role="status" hidden></p>
     <div id="page-error-box" class="error-top" hidden>
         <p id="page-error" class="state error" role="alert"></p>
         <p><a class="link" href="/opskrifter.html">Til opskrifterne</a></p>

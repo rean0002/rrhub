@@ -49,7 +49,7 @@ class PwaWebConfigTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", startsWith("text/javascript")))
                 .andExpect(header().string("Cache-Control", "no-cache"))
-                .andExpect(content().string(containsString("CACHE_VERSION")));
+                .andExpect(content().string(containsString("CACHE_NAME")));
     }
 
     @Test
@@ -76,8 +76,11 @@ class PwaWebConfigTest {
     }
 
     @Test
-    void andreFilerFårStadigSpringSecuritysNoStore() throws Exception {
-        mvc.perform(get("/css/app.css"))
+    void apietFårStadigSpringSecuritysNoStore() throws Exception {
+        mvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")));
+        mvc.perform(get("/api/me"))
                 .andExpect(header().string("Cache-Control", containsString("no-store")));
     }
 }

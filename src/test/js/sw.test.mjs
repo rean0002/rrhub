@@ -12,6 +12,10 @@ const sw = vm.createContext({ URL });
 vm.runInContext(readFileSync(staticDir + "sw.js", "utf8"), sw);
 const { shouldHandle, isShellPath, strategyFor, isCacheableResponse, cacheKey } = sw;
 const SHELL = vm.runInContext("SHELL", sw);
+const CACHE_NAME = vm.runInContext("CACHE_NAME", sw);
+const STATIC_CACHE = vm.runInContext("STATIC_CACHE", sw);
+// I kildekoden står versionen som "@rrhub.build@"; Maven erstatter den ved bygning (pom.xml)
+const V = vm.runInContext("ASSET_PREFIX", sw);
 
 const ORIGIN = "https://mad.example.dk";
 const req = (path, { method = "GET", mode = "cors", headers = {} } = {}) => ({
@@ -38,15 +42,15 @@ test("andre domæner (Clerk) røres aldrig", () => {
 });
 
 test("kun GET og aldrig med Authorization", () => {
-    assert.equal(shouldHandle(req("/css/app.css"), ORIGIN), true);
+    assert.equal(shouldHandle(req(V + "/css/app.css"), ORIGIN), true);
     for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD"]) {
-        assert.equal(shouldHandle(req("/css/app.css", { method }), ORIGIN), false, method);
+        assert.equal(shouldHandle(req(V + "/css/app.css", { method }), ORIGIN), false, method);
     }
-    assert.equal(shouldHandle(req("/css/app.css", { headers: { Authorization: "Bearer x" } }), ORIGIN), false);
+    assert.equal(shouldHandle(req(V + "/css/app.css", { headers: { Authorization: "Bearer x" } }), ORIGIN), false);
 });
 
 test("app-skallen: sider, CSS, JS, fonte, ikoner og manifest", () => {
-    for (const path of ["/", "/index.html", "/indkoebsliste.html", "/opskrift.html", "/css/app.css", "/js/clerk.js",
+    for (const path of ["/", "/index.html", "/indkoebsliste.html", "/opskrift.html", V + "/css/app.css", V + "/js/clerk.js",
         "/fonts/newsreader-latin-ext.woff2", "/icons/icon-512.png", "/manifest.webmanifest", "/offline.html"]) {
         assert.equal(isShellPath(new URL(path, ORIGIN)), true, path);
         assert.equal(shouldHandle(req(path), ORIGIN), true, path);
@@ -56,15 +60,19 @@ test("app-skallen: sider, CSS, JS, fonte, ikoner og manifest", () => {
     assert.equal(shouldHandle(req("/sw.js"), ORIGIN), false);
     assert.equal(shouldHandle(req("/ukendt.html", { mode: "navigate" }), ORIGIN), true);
     assert.equal(isShellPath(new URL("/ukendt.html", ORIGIN)), false);
+    // CSS og JS uden version eller fra en anden version røres ikke
+    for (const path of ["/css/app.css", "/js/clerk.js", "/v/20260101000000/js/clerk.js", "/v/x/css/app.css"]) {
+        assert.equal(shouldHandle(req(path), ORIGIN), false, path);
+    }
 });
 
-test("netværk først for sider, CSS og JS, cachen først for fonte og ikoner", () => {
+test("netværk først for sider og manifest, cachen først for CSS og JS med version, fonte og ikoner", () => {
     const s = (path) => strategyFor(new URL(path, ORIGIN));
     assert.equal(s("/"), "network-first");
     assert.equal(s("/ugeplan.html"), "network-first");
-    assert.equal(s("/css/app.css"), "network-first");
-    assert.equal(s("/js/week-plan.js"), "network-first");
     assert.equal(s("/manifest.webmanifest"), "network-first");
+    assert.equal(s(V + "/css/app.css"), "cache-first");
+    assert.equal(s(V + "/js/week-plan.js"), "cache-first");
     assert.equal(s("/fonts/instrument-sans-latin.woff2"), "cache-first");
     assert.equal(s("/icons/icon-192.png"), "cache-first");
 });
@@ -92,11 +100,14 @@ test("SHELL passer med filerne: alle sider, CSS og JS er med, og alt i listen fi
         ...readdirSync(staticDir + "css").map((f) => "/css/" + f),
         ...readdirSync(staticDir + "js").filter((f) => f.endsWith(".js")).map((f) => "/js/" + f),
     ];
-    for (const path of expected) assert.ok(SHELL.includes(path), `${path} mangler i SHELL i sw.js`);
-    for (const path of SHELL) {
+    const unversioned = SHELL.map((path) => (path.startsWith(V + "/") ? path.slice(V.length) : path));
+    for (const path of expected) assert.ok(unversioned.includes(path), `${path} mangler i SHELL i sw.js`);
+    for (const path of unversioned) {
         if (path === "/") continue;
         assert.ok(existsSync(staticDir + path.slice(1)), `${path} i SHELL findes ikke`);
     }
+    // CSS og JS kun med version, så en side fra cachen altid får filer fra samme deploy
+    for (const path of unversioned) assert.ok(!/^\/(css|js)\//.test(path) || SHELL.includes(V + path), path);
     assert.equal(new Set(SHELL).size, SHELL.length, "SHELL har dubletter");
     assert.ok(SHELL.every((path) => !path.startsWith("/api")));
 });
@@ -117,7 +128,33 @@ test("alle sider har manifest, apple-touch-icon og registrerer service workeren"
         assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest">/, file);
         assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon.png">/, file);
         assert.match(html, /viewport-fit=cover/, file);
-        if (file !== "offline.html") assert.match(html, /<script src="\/js\/pwa.js" defer><\/script>/, file);
+        if (file !== "offline.html") assert.match(html, /<script src="\/v\/@rrhub.build@\/js\/pwa.js" defer><\/script>/, file);
+    }
+});
+
+test("siderne henter CSS og JS med byggets version, og CSS'en peger på fontene med absolutte adresser", () => {
+    const css = readFileSync(staticDir + "css/app.css", "utf8");
+    for (const file of readdirSync(staticDir).filter((f) => f.endsWith(".html"))) {
+        const html = readFileSync(staticDir + file, "utf8");
+        const refs = [...html.matchAll(/(?:href|src)="([^"]+\.(?:css|js))"/g)].map((m) => m[1]);
+        assert.ok(refs.length > 0, file);
+        for (const ref of refs) {
+            assert.ok(ref.startsWith(V + "/"), `${file}: ${ref} mangler /v/@rrhub.build@`);
+            assert.ok(SHELL.includes(ref), `${file}: ${ref} er ikke i SHELL`);
+        }
+    }
+    // En relativ ../fonts/ ville pege ind under /v/<version>/, og fontene skal ikke hentes igen ved hver deploy
+    assert.ok(!css.includes("../fonts/"));
+    for (const [, font] of css.matchAll(/url\("([^"]+)"\)/g)) {
+        assert.ok(font.startsWith("/fonts/") && existsSync(staticDir + font.slice(1)), font);
+    }
+});
+
+test("kun login-siden henter Clerks UI", () => {
+    for (const file of readdirSync(staticDir).filter((f) => f.endsWith(".html") && f !== "offline.html")) {
+        const html = readFileSync(staticDir + file, "utf8");
+        const withUi = /<script src="\/v\/@rrhub.build@\/js\/clerk.js" data-clerk-ui defer>/.test(html);
+        assert.equal(withUi, file === "login.html", file);
     }
 });
 
@@ -168,9 +205,12 @@ function startSw({ net = () => offlineErr(), timeoutMs = 4000, cached = {} } = {
         },
     });
     vm.runInContext(readFileSync(staticDir + "sw.js", "utf8"), ctx);
-    const shell = stores.get("rrhub-shell-v1") ?? new Map();
-    stores.set("rrhub-shell-v1", shell);
-    for (const [path, res] of Object.entries(cached)) shell.set(ORIGIN + path, res);
+    const shell = stores.get(CACHE_NAME) ?? new Map();
+    stores.set(CACHE_NAME, shell);
+    const statics = stores.get(STATIC_CACHE) ?? new Map();
+    stores.set(STATIC_CACHE, statics);
+    const isStatic = (path) => path.startsWith("/fonts/") || path.startsWith("/icons/");
+    for (const [path, res] of Object.entries(cached)) (isStatic(path) ? statics : shell).set(ORIGIN + path, res);
 
     async function dispatch(path, { mode = "cors", clientId = "", resultingClientId = "", method = "GET" } = {}) {
         let responded;
@@ -182,7 +222,7 @@ function startSw({ net = () => offlineErr(), timeoutMs = 4000, cached = {} } = {
         listeners[type]({ waitUntil: (p) => { done = p; } });
         await done;
     }
-    return { stores, shell, fetched, state, dispatch, lifecycle, ctx };
+    return { stores, shell, statics, fetched, state, dispatch, lifecycle, ctx };
 }
 
 const OFFLINE = ok("offline-siden");
@@ -192,7 +232,8 @@ test("handler: /api, POST og andre domæner får ingen respondWith", async () =>
     assert.equal(await sw.dispatch("/api/me"), undefined);
     assert.equal(await sw.dispatch("/api/recipes/1/image?v=2"), undefined);
     assert.equal(await sw.dispatch("/api/me", { mode: "navigate" }), undefined);
-    assert.equal(await sw.dispatch("/css/app.css", { method: "POST" }), undefined);
+    assert.equal(await sw.dispatch(V + "/css/app.css", { method: "POST" }), undefined);
+    assert.equal(await sw.dispatch("/v/gammel/js/clerk.js"), undefined);
     assert.equal(await sw.dispatch("https://img.clerk.com/x.png"), undefined);
     assert.equal(sw.fetched.length, 0);
     assert.equal(sw.shell.size, 0);
@@ -260,25 +301,23 @@ test("navigation timeout uden side i cachen: der ventes videre på nettet", asyn
     assert.equal(sw.shell.get(ORIGIN + "/varer.html").body, "langsom side");
 });
 
-test("CSS og JS: netværk først og gemt; uden net fra cachen; ikke i cachen giver fejl", async () => {
-    const online = startSw({ net: () => Promise.resolve(ok("ny js")), cached: { "/js/clerk.js": ok("gammel js") } });
-    assert.equal((await online.dispatch("/js/clerk.js")).body, "ny js");
-    assert.equal(online.shell.get(ORIGIN + "/js/clerk.js").body, "ny js");
+test("CSS og JS med version: cachen først; mangler filen, hentes den og gemmes; uden net og cache giver fejl", async () => {
+    const sw = startSw({ net: () => Promise.resolve(ok("fra nettet")), cached: { [V + "/js/clerk.js"]: ok("cachet js") } });
+    assert.equal((await sw.dispatch(V + "/js/clerk.js")).body, "cachet js");
+    assert.equal(sw.fetched.length, 0);
+    assert.equal((await sw.dispatch(V + "/js/ugeplan.js")).body, "fra nettet");
+    assert.equal(sw.shell.get(ORIGIN + V + "/js/ugeplan.js").body, "fra nettet");
 
-    const offline = startSw({ cached: { "/js/clerk.js": ok("gammel js") } });
-    assert.equal((await offline.dispatch("/js/clerk.js")).body, "gammel js");
-    await assert.rejects(offline.dispatch("/css/app.css"), TypeError);
+    const offline = startSw();
+    await assert.rejects(offline.dispatch(V + "/css/app.css"), TypeError);
 });
 
-test("en side vist fra cachen får også sin JS fra cachen (ingen ny JS til gammel HTML)", async () => {
-    const sw = startSw({
-        net: (url) => (url.endsWith(".html") ? offlineErr() : Promise.resolve(ok("ny js"))),
-        cached: { "/ugeplan.html": ok("gammel side"), "/js/ugeplan.js": ok("gammel js") },
-    });
-    assert.equal((await sw.dispatch("/ugeplan.html", { mode: "navigate", resultingClientId: "fane-1" })).body, "gammel side");
-    assert.equal((await sw.dispatch("/js/ugeplan.js", { clientId: "fane-1" })).body, "gammel js");
-    // En anden fane, hvis side kom fra nettet, får den nye
-    assert.equal((await sw.dispatch("/js/ugeplan.js", { clientId: "fane-2" })).body, "ny js");
+test("manifestet: netværk først og gemt; uden net fra cachen", async () => {
+    const online = startSw({ net: () => Promise.resolve(ok("nyt")), cached: { "/manifest.webmanifest": ok("gammelt") } });
+    assert.equal((await online.dispatch("/manifest.webmanifest")).body, "nyt");
+    assert.equal(online.shell.get(ORIGIN + "/manifest.webmanifest").body, "nyt");
+    const offline = startSw({ cached: { "/manifest.webmanifest": ok("gammelt") } });
+    assert.equal((await offline.dispatch("/manifest.webmanifest")).body, "gammelt");
 });
 
 test("fonte og ikoner: cachen først, uden at spørge nettet", async () => {
@@ -286,24 +325,46 @@ test("fonte og ikoner: cachen først, uden at spørge nettet", async () => {
     assert.equal((await sw.dispatch("/fonts/newsreader-latin.woff2")).body, "font");
     assert.equal(sw.fetched.length, 0);
     assert.equal((await sw.dispatch("/icons/icon-512.png")).body, "fra nettet");
-    assert.equal(sw.shell.get(ORIGIN + "/icons/icon-512.png").body, "fra nettet");
+    assert.equal(sw.statics.get(ORIGIN + "/icons/icon-512.png").body, "fra nettet");
+    assert.equal(sw.shell.has(ORIGIN + "/icons/icon-512.png"), false);
 });
 
 test("install henter hele SHELL og springer ventetiden over", async () => {
+    const modes = new Map();
     const sw = startSw({ net: () => Promise.resolve(ok("fil")) });
+    const realFetch = sw.ctx.fetch;
+    sw.ctx.fetch = (request, init) => { modes.set(new URL(request.url).pathname, request.cache); return realFetch(request, init); };
     await sw.lifecycle("install");
-    assert.equal(sw.shell.size, SHELL.length);
+    assert.equal(sw.shell.size + sw.statics.size, SHELL.length);
+    assert.ok(sw.statics.has(ORIGIN + "/icons/icon-192.png"));
     assert.ok(sw.shell.has(ORIGIN + "/"));
     assert.ok(sw.fetched.every((f) => f.url.startsWith(ORIGIN + "/")));
     assert.equal(sw.state.skipped, true);
+    // Sider spørger serveren; CSS/JS med version, fonte og ikoner må komme fra browserens HTTP-cache
+    assert.equal(modes.get("/ugeplan.html"), "no-cache");
+    assert.equal(modes.get("/manifest.webmanifest"), "no-cache");
+    assert.equal(modes.get(V + "/css/app.css"), "default");
+    assert.equal(modes.get("/icons/icon-192.png"), "default");
+    // Fontene gemmes først, når siden bruger dem (se STATIC i sw.js)
+    assert.ok(!SHELL.some((path) => path.startsWith("/fonts/")));
+});
+
+test("install henter ikke ikoner igen, der allerede er gemt", async () => {
+    const sw = startSw({ net: () => Promise.resolve(ok("fil")), cached: { "/icons/icon-192.png": ok("gemt ikon") } });
+    await sw.lifecycle("install");
+    assert.equal(sw.statics.get(ORIGIN + "/icons/icon-192.png").body, "gemt ikon");
+    assert.ok(!sw.fetched.some((f) => f.url.endsWith("/icons/icon-192.png")));
 });
 
 test("activate sletter gamle versioner af skallen, men ikke andre caches", async () => {
     const sw = startSw();
     sw.stores.set("rrhub-shell-v0", new Map());
     sw.stores.set("rrhub-shell-gammel", new Map());
+    sw.stores.set("rrhub-shell-v1", new Map());
+    sw.stores.set("rrhub-static-v0", new Map());
     sw.stores.set("noget-andet", new Map());
     await sw.lifecycle("activate");
-    assert.deepEqual([...sw.stores.keys()].sort(), ["noget-andet", "rrhub-shell-v1"]);
+    // Fonte og ikoner overlever en ny version af skallen
+    assert.deepEqual([...sw.stores.keys()].sort(), ["noget-andet", CACHE_NAME, STATIC_CACHE].sort());
     assert.equal(sw.state.claimed, true);
 });

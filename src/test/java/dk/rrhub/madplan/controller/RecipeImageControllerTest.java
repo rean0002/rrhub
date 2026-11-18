@@ -15,6 +15,7 @@ import dk.rrhub.madplan.repository.RecipeRepository;
 import dk.rrhub.madplan.service.JpegSanitizer;
 import dk.rrhub.madplan.service.RecipeImageService;
 import dk.rrhub.madplan.service.RecipeImageStore;
+import dk.rrhub.madplan.service.RecipeThumbnails;
 import dk.rrhub.madplan.service.TestJpegs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(RecipeImageController.class)
 @Import({SecurityConfig.class, ClerkConfig.class, HouseholdMembers.class, RecipeImageService.class,
-        RecipeImageStore.class, JpegSanitizer.class})
+        RecipeImageStore.class, JpegSanitizer.class, RecipeThumbnails.class})
 @TestPropertySource(properties = {
         "rrhub.household-members=user_test1:A",
         "clerk.publishable-key=pk_test_bm9ibGUtZm94LTEyLmNsZXJrLmFjY291bnRzLmRldiQ",
@@ -407,6 +408,64 @@ class RecipeImageControllerTest {
     @Test
     void ugyldigtIdGiver400() throws Exception {
         mvc.perform(get("/api/recipes/abc/image").with(member())).andExpect(status().isBadRequest());
+    }
+
+    // ---------- GET ?size=thumb ----------
+
+    /** Et billede på 1200 x 800 på retten, med samme version på opskriften og billedet. */
+    private void storedLargeImage() {
+        recipe.imageReplaced(UPLOADED);
+        when(recipes.findByIdAndHouseholdId(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        when(images.findForHousehold(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(
+                new RecipeImage(RECIPE, TestJpegs.jpeg(1200, 800), (short) 1200, (short) 800, UPLOADED, null)));
+    }
+
+    @Test
+    void lilleUdgaveErEnMindreJpegOgCachesSomDetStore() throws Exception {
+        storedLargeImage();
+        long version = recipe.getImageUpdatedAt().toInstant().toEpochMilli();
+
+        MvcResult result = mvc.perform(get("/api/recipes/7/image").param("v", String.valueOf(version))
+                        .param("size", "thumb").with(member()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().stringValues("Cache-Control", "private, max-age=31536000, immutable"))
+                .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+                .andReturn();
+        java.awt.image.BufferedImage thumb = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(result.getResponse().getContentAsByteArray()));
+        assertEquals(480, thumb.getWidth());
+        assertEquals(320, thumb.getHeight());
+
+        mvc.perform(get("/api/recipes/7/image").param("size", "thumb").with(member()))
+                .andExpect(status().isOk())
+                .andExpect(header().stringValues("Cache-Control", "private, no-cache"));
+        // Den lille udgave huskes: billedet hentes højst én gang fra databasen
+        verify(images, org.mockito.Mockito.atMost(1)).findForHousehold(RECIPE, HOUSEHOLD);
+    }
+
+    @Test
+    void lilleUdgaveKraeverLoginOgMedlemskab() throws Exception {
+        mvc.perform(get("/api/recipes/7/image").param("size", "thumb")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/recipes/7/image").param("size", "thumb").with(tokenFor("user_fremmed")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void lilleUdgaveUdenBilledeEllerFremmedIdGiver404() throws Exception {
+        when(recipes.findByIdAndHouseholdId(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(recipe)); // uden billede
+        when(recipes.findByIdAndHouseholdId(FOREIGN_RECIPE, HOUSEHOLD)).thenReturn(Optional.empty());
+        mvc.perform(get("/api/recipes/7/image").param("size", "thumb").with(member()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Opskriften har intet billede."));
+        mvc.perform(get("/api/recipes/99/image").param("size", "thumb").with(member()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void ukendtStoerrelseGiver400() throws Exception {
+        mvc.perform(get("/api/recipes/7/image").param("size", "stor").with(member()))
+                .andExpect(status().isBadRequest());
     }
 
     // ---------- DELETE ----------

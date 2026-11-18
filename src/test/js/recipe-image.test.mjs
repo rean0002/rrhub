@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-    targetSize, encodeWithinLimit, ImageTooLargeError, imageUrl, retryDelayMs, imageErrorMessage, createLimiter,
+    targetSize, encodeWithinLimit, ImageTooLargeError, imageUrl, fetchImageUrl, cachedImageUrl, MAX_CACHED_THUMBS, MAX_CACHED_LARGE, retryDelayMs, imageErrorMessage, createLimiter, createListImages,
     uploadImage, MAX_SIDE, MAX_UPLOAD_BYTES, QUALITIES, TOO_LARGE_MESSAGE, UNREADABLE_MESSAGE,
 } from "../../main/resources/static/js/recipe-image.js";
 
@@ -93,6 +93,10 @@ test("billedets adresse har altid ?v=, og uden version er der intet billede", ()
     assert.equal(imageUrl(7, undefined), null);
     assert.equal(imageUrl(7, ""), null);
     assert.equal(imageUrl("7/../x", 1), "/api/recipes/7%2F..%2Fx/image?v=1");
+    // Den lille udgave til listen og ugeplanen
+    assert.equal(imageUrl(7, 42, "thumb"), "/api/recipes/7/image?v=42&size=thumb");
+    assert.equal(imageUrl(7, null, "thumb"), null);
+    assert.equal(imageUrl(7, 42, "ukendt"), "/api/recipes/7/image?v=42");
 });
 
 test("Retry-After i sekunder bliver til ms mellem 1 og 10 sekunder, ellers 5", () => {
@@ -205,4 +209,166 @@ test("upload: 415 med serverens danske besked vises uændret, 404 bliver »finde
     await assert.rejects(uploadImage(7, new Blob(["x"])), { message: "Filen er ikke et JPEG-billede." });
     fakeServer([jsonResponse(404, { message: "Findes ikke." })]);
     await assert.rejects(uploadImage(7, new Blob(["x"])), /findes ikke længere/);
+});
+
+test("billedet: ét nyt forsøg efter Retry-After ved 503, og ikke flere", async () => {
+    const calls = [];
+    const waits = [];
+    const replies = [];
+    globalThis.authorizedFetch = async (url) => {
+        calls.push(url);
+        return replies.shift();
+    };
+    const restoreUrl = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    const res = (status, extra = {}) => ({ status, ok: status === 200, headers: new Map(Object.entries(extra)),
+        blob: async () => ({ size: 10 }) });
+    try {
+        replies.push(res(503, { "Retry-After": "2" }), res(200));
+        const wait = async (ms) => { waits.push(ms); };
+        assert.equal(await fetchImageUrl(7, 42, { size: "thumb", wait }), "blob:test");
+        assert.deepEqual(calls, ["/api/recipes/7/image?v=42&size=thumb", "/api/recipes/7/image?v=42&size=thumb"]);
+        assert.deepEqual(waits, [2000]);
+
+        calls.length = 0;
+        replies.push(res(503), res(503));
+        assert.equal(await fetchImageUrl(7, 42, { wait }), null);
+        assert.equal(calls.length, 2);
+    } finally {
+        URL.createObjectURL = restoreUrl;
+        delete globalThis.authorizedFetch;
+    }
+});
+
+/** Cache Storage i hukommelsen: navn -> Map(url -> Response). */
+function fakeCaches() {
+    const stores = new Map();
+    const opened = [];
+    return {
+        stores, opened,
+        async open(name) {
+            opened.push(name);
+            if (!stores.has(name)) stores.set(name, new Map());
+            const m = stores.get(name);
+            const key = (k) => (typeof k === "string" ? k : k.url);
+            return {
+                async match(k) { return m.get(key(k))?.clone(); },
+                async put(k, res) { m.set(key(k), res); },
+                async keys() { return [...m.keys()].map((url) => ({ url })); },
+                async delete(k) { return m.delete(key(k)); },
+            };
+        },
+        async keys() { return [...stores.keys()]; },
+        async delete(name) { return stores.delete(name); },
+    };
+}
+const userStorage = (id) => ({ getItem: (k) => (k === "rrhub.lastUser" ? id : null) });
+
+async function withImageEnv(fn) {
+    const calls = [];
+    globalThis.caches = fakeCaches();
+    globalThis.authorizedFetch = async (url) => {
+        calls.push(url);
+        return new Response(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])]), { status: 200 });
+    };
+    const restoreUrl = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:test";
+    try {
+        await fn(calls, globalThis.caches);
+    } finally {
+        URL.createObjectURL = restoreUrl;
+        delete globalThis.authorizedFetch;
+        delete globalThis.caches;
+    }
+}
+
+test("små billeder: gemt i rrhub-img-<bruger> og vist derfra uden login næste gang", async () => {
+    await withImageEnv(async (calls, caches) => {
+        const storage = userStorage("user_aaa111");
+        assert.equal(await fetchImageUrl(7, 42, { size: "thumb", storage }), "blob:test");
+        assert.deepEqual(calls, ["/api/recipes/7/image?v=42&size=thumb"]);
+        assert.ok(caches.stores.get("rrhub-img-user_aaa111").has("/api/recipes/7/image?v=42&size=thumb"));
+
+        // Næste gang: fra cachen, uden at vente på Clerk/token
+        assert.equal(await fetchImageUrl(7, 42, { size: "thumb", storage }), "blob:test");
+        assert.equal(calls.length, 1);
+        // En ny version er en ny adresse: hentes med login
+        await fetchImageUrl(7, 43, { size: "thumb", storage });
+        assert.equal(calls.length, 2);
+    });
+});
+
+test("små billeder: uden kendt bruger røres cachen aldrig, og en anden bruger ser ikke den førstes billeder", async () => {
+    await withImageEnv(async (calls, caches) => {
+        await fetchImageUrl(7, 42, { size: "thumb", storage: userStorage(null) });
+        await fetchImageUrl(7, 42, { size: "thumb", storage: userStorage("<script>") });
+        assert.equal(caches.opened.length, 0);
+        assert.equal(calls.length, 2);
+
+        await fetchImageUrl(7, 42, { size: "thumb", storage: userStorage("user_aaa111") });
+        await fetchImageUrl(7, 42, { size: "thumb", storage: userStorage("user_bbb222") });
+        assert.equal(calls.length, 4); // B fik ikke A's billede fra cachen
+    });
+});
+
+test("store billeder gemmes også og tælles for sig: højst MAX_CACHED_LARGE, og de skubber ikke de små ud", async () => {
+    await withImageEnv(async (calls, caches) => {
+        const storage = userStorage("user_aaa111");
+        await fetchImageUrl(7, 42, { size: "thumb", storage });
+        await fetchImageUrl(7, 42, { storage });
+        await fetchImageUrl(7, 42, { storage });
+        assert.equal(calls.length, 2); // det store kom fra cachen anden gang
+        for (let id = 100; id < 100 + MAX_CACHED_LARGE + 3; id++) await fetchImageUrl(id, 1, { storage });
+        const store = caches.stores.get("rrhub-img-user_aaa111");
+        const large = [...store.keys()].filter((u) => !u.includes("size=thumb"));
+        assert.equal(large.length, MAX_CACHED_LARGE);
+        assert.ok(store.has("/api/recipes/7/image?v=42&size=thumb"), "det lille billede er der stadig");
+    });
+});
+
+test("cachedImageUrl: kun fra billedlageret, aldrig med login", async () => {
+    await withImageEnv(async (calls) => {
+        const storage = userStorage("user_aaa111");
+        assert.equal(await cachedImageUrl(7, 42, { storage }), null);
+        assert.equal(await cachedImageUrl(7, null, { storage }), null);
+        assert.equal(calls.length, 0);
+        await fetchImageUrl(7, 42, { size: "thumb", storage });
+        assert.equal(await cachedImageUrl(7, 42, { size: "thumb", storage }), "blob:test");
+        assert.equal(await cachedImageUrl(7, 42, { size: "thumb", storage: userStorage("user_bbb222") }), null);
+        assert.equal(calls.length, 1);
+    });
+});
+
+test("billedcachen holdes på højst MAX_CACHED_THUMBS, de ældste slettes", async () => {
+    await withImageEnv(async (calls, caches) => {
+        const storage = userStorage("user_aaa111");
+        for (let id = 1; id <= MAX_CACHED_THUMBS + 2; id++) await fetchImageUrl(id, 1, { size: "thumb", storage });
+        const store = caches.stores.get("rrhub-img-user_aaa111");
+        assert.equal(store.size, MAX_CACHED_THUMBS);
+        assert.equal(store.has("/api/recipes/1/image?v=1&size=thumb"), false);
+        assert.ok(store.has(`/api/recipes/${MAX_CACHED_THUMBS + 2}/image?v=1&size=thumb`));
+    });
+});
+
+test("et billede, der allerede er hentet, vises straks, når listen tegnes igen (intet flimmer)", async () => {
+    const fakeImg = () => ({ isConnected: true, src: "", decoding: "async", addEventListener() {} });
+    globalThis.authorizedFetch = async () => new Response(new Blob(["x"]), { status: 200 });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:billede";
+    try {
+        const images = createListImages();
+        let loaded = false;
+        images.watch(fakeImg(), 1, 2, { onLoad: () => {}, onFail: () => assert.fail("fejl") });
+        await new Promise((r) => setTimeout(r, 20));
+
+        images.reset(new Set([images.key(1, 2)]));
+        const again = fakeImg();
+        images.watch(again, 1, 2, { onLoad: () => { loaded = true; }, onFail: () => assert.fail("fejl") });
+        assert.equal(loaded, true, "onLoad kaldes med det samme, før kortet sættes ind");
+        assert.equal(again.src, "blob:billede");
+        assert.equal(again.decoding, "sync");
+    } finally {
+        URL.createObjectURL = createObjectURL;
+        delete globalThis.authorizedFetch;
+    }
 });

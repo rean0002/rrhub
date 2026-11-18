@@ -58,8 +58,9 @@ class RecipeImageServiceTest {
     private final MutableClock clock = new MutableClock(NOW);
     private final RecipeImageStore store = new RecipeImageStore(recipes, images);
     private final JpegSanitizer sanitizer = spy(new JpegSanitizer());
+    private final RecipeThumbnails thumbnails = new RecipeThumbnails();
     private final RecipeImageService service = new RecipeImageService(recipes, images, store, current, sanitizer,
-            clock);
+            thumbnails, clock);
 
     private Recipe recipe;
 
@@ -245,5 +246,34 @@ class RecipeImageServiceTest {
         public Instant instant() {
             return instant;
         }
+    }
+
+    // ---------- Lille udgave ----------
+
+    @Test
+    void lilleUdgaveLavesEnGangOgHuskes() {
+        OffsetDateTime uploaded = OffsetDateTime.parse("2026-11-08T12:00:00.123Z");
+        recipe.imageReplaced(uploaded);
+        long version = recipe.getImageUpdatedAt().toInstant().toEpochMilli();
+        when(recipes.findByIdAndHouseholdId(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(recipe));
+        when(images.findForHousehold(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(new RecipeImage(RECIPE,
+                TestJpegs.jpeg(1200, 900), (short) 1200, (short) 900, recipe.getImageUpdatedAt(), null)));
+
+        StoredImage first = service.thumbnail(RECIPE);
+        StoredImage second = service.thumbnail(RECIPE);
+
+        assertEquals(version, first.version());
+        assertArrayEquals(first.data(), second.data());
+        // Anden gang hentes kun opskriften, ikke billedet
+        verify(images, org.mockito.Mockito.times(1)).findForHousehold(RECIPE, HOUSEHOLD);
+    }
+
+    @Test
+    void lilleUdgaveUdenBilledeEllerFremmedIdGiver404() {
+        when(recipes.findByIdAndHouseholdId(RECIPE, HOUSEHOLD)).thenReturn(Optional.of(recipe)); // uden billede
+        when(recipes.findByIdAndHouseholdId(99, HOUSEHOLD)).thenReturn(Optional.empty());
+        assertThrows(NotFoundException.class, () -> service.thumbnail(RECIPE));
+        assertThrows(NotFoundException.class, () -> service.thumbnail(99));
+        verify(images, never()).findForHousehold(anyInt(), anyInt());
     }
 }

@@ -15,10 +15,10 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <link rel="icon" href="/favicon.ico" sizes="48x48">
     <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
-    <link rel="stylesheet" href="/css/app.css">
-    <script src="/js/pwa.js" defer></script>
-    <script src="/js/clerk.js" defer></script>
-    <script src="/js/opskrifter.js" type="module"></script>
+    <link rel="stylesheet" href="/v/@rrhub.build@/css/app.css">
+    <script src="/v/@rrhub.build@/js/pwa.js" defer></script>
+    <script src="/v/@rrhub.build@/js/clerk.js" defer></script>
+    <script src="/v/@rrhub.build@/js/opskrifter.js" type="module"></script>
 </head>
 <body>
 <main class="app recipes with-action">
@@ -32,12 +32,14 @@
 
     <h1 class="page-title">Opskrifter</h1>
 
+    <!-- "Viser data fra kl. …", mens listen er fra cachen (page-cache.js) -->
+    <p id="cache-status" class="cache-status" role="status" hidden></p>
     <p id="loading" class="state" role="status">Henter opskrifter …</p>
     <!-- Ingen adgang, ikke logget ind korrekt eller serveren svarer ikke -->
     <p id="page-error" class="state error" role="alert" hidden></p>
 
     <div id="content" hidden>
-        <div class="filters">
+        <div class="filters" id="filters">
             <div class="search">
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
                 <label for="search" class="sr-only">Søg i opskrifter</label>

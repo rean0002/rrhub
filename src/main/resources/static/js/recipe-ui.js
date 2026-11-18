@@ -6,6 +6,8 @@
  * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
 
+import { staleMessage } from "./page-cache.js";
+
 /** Kastes, når siden allerede viser en fejl for hele siden (ingen adgang osv.). */
 export class PageError extends Error {}
 
@@ -130,6 +132,8 @@ export function componentGroupNode(component, amountFor, meta, { link = false, u
 /** Viser en fejl for hele siden og skjuler indholdet. */
 export function showPageError(message) {
     $("loading").hidden = true;
+    const cacheStatus = $("cache-status"); // "Opdaterer …" giver ingen mening ved siden af en fejl for hele siden
+    if (cacheStatus) cacheStatus.hidden = true;
     $("content").hidden = true;
     const box = $("page-error");
     box.textContent = message;
@@ -138,13 +142,58 @@ export function showPageError(message) {
     if (wrap) wrap.hidden = false;
 }
 
-/** Sender til login-siden, hvis man ikke er logget ind. Returnerer false, hvis siden ikke skal fortsætte. */
-export async function requireLogin() {
+/**
+ * Visning fra cachen (page-cache.js). `region` kan ses, men ikke bruges (inert), mens friske data hentes, og
+ * `status` er skjult imens, så siden ikke hopper. Kan de friske ikke hentes, vises "Viser data fra kl. … – ingen forbindelse.",
+ * og indholdet forbliver inert, så intet ændres ud fra gamle data.
+ */
+export function createStaleView(region, status) {
+    let savedAt = null;
+    const set = (text, error) => {
+        status.textContent = text;
+        status.classList.toggle("error", error);
+        status.hidden = !text;
+    };
+    return {
+        get active() { return savedAt !== null; },
+        showCached(at) {
+            savedAt = at;
+            region.inert = true;
+            region.setAttribute("aria-busy", "true");
+            set("", false); // ingen "Opdaterer …": teksten fik siden til at hoppe, når den forsvandt
+        },
+        showFresh() {
+            this.reset();
+        },
+        /** Glem visningen fra cachen: lås op og skjul teksten (friske data, eller cachen er smidt væk). */
+        reset() {
+            if (savedAt === null) return;
+            savedAt = null;
+            region.inert = false;
+            region.removeAttribute("aria-busy");
+            set("", false);
+        },
+        /** Returnerer true, hvis fejlen er vist her (siden viser data fra cachen). */
+        showFailed() {
+            if (savedAt === null) return false;
+            region.removeAttribute("aria-busy");
+            set(staleMessage(savedAt), true);
+            return true;
+        },
+    };
+}
+
+/**
+ * Sender til login-siden, hvis man ikke er logget ind. Returnerer false, hvis siden ikke skal fortsætte.
+ * `onClerkError(err)`: kan Clerk ikke hentes (fx uden net), og siden viser data fra cachen, kalder siden selv sin
+ * fejl i stedet for at skjule indholdet. Returnerer den true, vises ingen fejl for hele siden.
+ */
+export async function requireLogin({ onClerkError } = {}) {
     let clerk;
     try {
         clerk = await loadClerk();
     } catch (err) {
-        showPageError(err.message);
+        if (!onClerkError?.(err)) showPageError(err.message);
         return false;
     }
     if (!clerk.user) {
@@ -172,6 +221,7 @@ export async function api(url, options = {}) {
         if (err.name === "AbortError") throw err;
         throw new Error("Kunne ikke kontakte serveren. Prøv igen om lidt.");
     }
+    if (response.status === 401 || response.status === 403) forgetUserData(); // gemte data (clerk.js)
     if (response.status === 401) {
         // Ingen automatisk omdirigering (se app.js), ellers kan siden hoppe frem og tilbage.
         showPageError("Dit login kunne ikke bekræftes. Gå til forsiden, log ud og prøv igen.");

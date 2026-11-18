@@ -1,5 +1,6 @@
 package dk.rrhub.madplan.controller;
 
+import dk.rrhub.core.exception.InvalidInputException;
 import dk.rrhub.madplan.dto.ImageVersionResponse;
 import dk.rrhub.madplan.service.RecipeImageService;
 import dk.rrhub.madplan.service.StoredImage;
@@ -28,6 +29,9 @@ import java.io.IOException;
  * browseren (kun privat), fordi adressen får en ny {@code ?v=}, når billedet skiftes. Uden {@code v}, eller med en
  * gammel eller forkert, svarer serveren med det nuværende billede og {@code private, no-cache}, så et forkert
  * billede aldrig bliver låst fast i cachen under en adresse.
+ *
+ * {@code GET ...?size=thumb} giver en lille udgave (højst {@link dk.rrhub.madplan.service.RecipeThumbnails#MAX_SIDE}
+ * px) til opskriftslisten og ugeplanen, med samme adgangskrav og cache-regler. Andre værdier af {@code size} giver 400.
  */
 @RestController
 @RequestMapping("/api/recipes/{id}/image")
@@ -49,9 +53,15 @@ public class RecipeImageController {
         return new ImageVersionResponse(service.replace(id, image.getBytes()));
     }
 
+    static final String THUMB = "thumb";
+
     @GetMapping
-    public ResponseEntity<byte[]> get(@PathVariable Integer id, @RequestParam(required = false) Long v) {
-        StoredImage image = service.image(id);
+    public ResponseEntity<byte[]> get(@PathVariable Integer id, @RequestParam(required = false) Long v,
+                                      @RequestParam(required = false) String size) {
+        if (size != null && !THUMB.equals(size)) {
+            throw new InvalidInputException("size", "Ukendt billedstørrelse.");
+        }
+        StoredImage image = size == null ? service.image(id) : service.thumbnail(id);
         boolean currentVersion = v != null && v == image.version();
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_JPEG)

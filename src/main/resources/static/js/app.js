@@ -27,7 +27,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
 
-    signOut.addEventListener("click", () => clerk.signOut({ redirectUrl: "/login.html?logout" }));
+    signOut.addEventListener("click", async () => {
+        await forgetUserData(); // gemte data og billeder fra ugeplanen, listen osv. (clerk.js)
+        clerk.signOut({ redirectUrl: "/login.html?logout" });
+    });
     signOut.hidden = false;
 
     let response;
@@ -38,6 +41,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
 
+    if (response.status === 401 || response.status === 403) forgetUserData(); // gemte data (clerk.js)
     if (response.status === 403) {
         showError("Din bruger har ikke adgang til denne husstand.");
         return;

@@ -18,9 +18,10 @@
  */
 import {
     $, el, icon, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText,
-    stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel,
+    stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, createStaleView,
 } from "./recipe-ui.js";
-import { prepareImage, uploadImage, fetchImageUrl } from "./recipe-image.js";
+import { createPageCache, showFromCache } from "./page-cache.js";
+import { prepareImage, uploadImage, fetchImageUrl, cachedImageUrl, THUMB } from "./recipe-image.js";
 import { groupsOf, stepParts, linkedIngredients, withComponents, viewAmount, componentMeta } from "./recipe-steps.js";
 import { createCookMode } from "./cook-mode.js";
 
@@ -32,6 +33,12 @@ let persons = 4;
 let view = null; // withComponents(recipe): flad trinliste med del-opskrifternes trin sat ind (trin 6i)
 let steps = [];
 let cook = null;
+
+/** Sidst sete opskrifter (page-cache.js), vist før Clerk er klar. Højst 20 huskes. */
+const pageCache = createPageCache();
+const cacheName = (id) => `opskrift.${id}`;
+const CACHED_RECIPES = 20;
+let stale = null;
 
 // ---------- Portioner, husket pr. opskrift ----------
 
@@ -77,6 +84,7 @@ function renderHead() {
         onError: showActionError,
         onChange: () => { $("action-error").hidden = true; },
     });
+    fav.id = "fav-slot"; // så hjertet kan skiftes, når friske data erstatter dem fra cachen
     $("fav-slot").replaceWith(fav);
 
     const unknown = recipe.unknownCount ?? 0;
@@ -108,6 +116,8 @@ function renderSource() {
 // ---------- Billede ----------
 
 let photoUrl = null; // blob-URL for det viste billede
+let shownPhoto = null; // {version, large}: hvilket billede der står nu (det lille som pladsholder eller det store)
+let quickPhoto = Promise.resolve(); // visningen fra billedlageret, før Clerk er klar
 let photoBusy = false;
 
 function setPhotoUrl(url) {
@@ -152,15 +162,49 @@ function showActionError(message) {
     box.hidden = false;
 }
 
+/**
+ * Fra telefonens billedlager, uden login: det store billede, ellers det lille fra listen som pladsholder.
+ * Står der allerede et billede af samme version, røres det ikke.
+ */
+async function showPhotoFromCache(r) {
+    const version = r.imageVersion;
+    if (version == null || shownPhoto?.version === version) return;
+    for (const size of [null, THUMB]) {
+        const url = await cachedImageUrl(r.id, version, { size });
+        if (!url) continue;
+        if (recipe?.id !== r.id || recipe.imageVersion !== version) { // opskriften er skiftet imens
+            URL.revokeObjectURL(url);
+            return;
+        }
+        setPhotoUrl(url);
+        showPhoto(url);
+        shownPhoto = { version, large: size === null };
+        return;
+    }
+}
+
 async function loadPhoto() {
-    if (recipe.imageVersion == null) {
+    await quickPhoto;
+    const version = recipe.imageVersion;
+    if (version == null) {
         showPhoto(null);
         return;
     }
-    showPhoto(null, { pending: true });
-    const url = await fetchImageUrl(recipe.id, recipe.imageVersion);
-    setPhotoUrl(url);
-    showPhoto(url); // kunne billedet ikke hentes, vises fladen
+    if (shownPhoto?.version !== version) await showPhotoFromCache(recipe);
+    if (shownPhoto?.version === version && shownPhoto.large) return;
+    if (shownPhoto?.version !== version) showPhoto(null, { pending: true });
+    const url = await fetchImageUrl(recipe.id, version);
+    if (recipe.imageVersion !== version) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+    }
+    if (url) {
+        setPhotoUrl(url);
+        showPhoto(url);
+        shownPhoto = { version, large: true };
+    } else if (shownPhoto?.version !== version) {
+        showPhoto(null); // kunne billedet ikke hentes, vises fladen (et lille billede får lov at blive stående)
+    }
 }
 
 /** Kameraknappen: gør billedet klar, vis det med det samme, og gem det. Ved fejl vises fladen igen. */
@@ -275,26 +319,64 @@ async function loadRecipe(id) {
     return response.json();
 }
 
+/** Tegner opskriften (fra serveren eller fra cachen). Kan kaldes igen med friske data. */
+function showRecipe(data) {
+    recipe = data;
+    recipe.ingredients ??= [];
+    view = withComponents(recipe);
+    steps = view.steps;
+    persons = readPersons(recipe.id, recipe.servings);
+    renderHead();
+    renderPortions();
+    renderIngredients();
+    renderSteps();
+    renderTips();
+    $("loading").hidden = true;
+    $("content").hidden = false;
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     const id = new URLSearchParams(location.search).get("id");
     if (!id || !/^\d{1,9}$/.test(id)) {
         showPageError("Opskriften findes ikke.");
         return;
     }
-    if (!(await requireLogin())) return;
 
+    // Sidst sete udgave med det samme, før Clerk er klar. Den kan læses, men ikke bruges, til den friske er hentet
+    stale = createStaleView($("content"), $("cache-status"));
+    showFromCache(pageCache, cacheName(id), {
+        valid: (data) => data?.id === Number(id),
+        show: ({ data, savedAt }) => {
+            stale.showCached(savedAt);
+            showRecipe(data);
+            showPhoto(null, { pending: data.imageVersion != null });
+            quickPhoto = showPhotoFromCache(data);
+        },
+        undo: () => {
+            recipe = null;
+            shownPhoto = null;
+            setPhotoUrl(null);
+            stale.reset();
+            $("loading").hidden = false;
+            $("content").hidden = true;
+        },
+    });
+
+    if (!(await requireLogin({ onClerkError: () => stale.showFailed() }))) return;
+
+    let fresh;
     try {
-        recipe = await loadRecipe(id);
+        fresh = await loadRecipe(id);
     } catch (err) {
-        if (!(err instanceof PageError)) showPageError(err.message);
+        if (err instanceof PageError) return;
+        if (err.message.startsWith("Opskriften findes ikke")) pageCache.remove(cacheName(id));
+        else if (stale.showFailed()) return;
+        showPageError(err.message);
         return;
     }
-    recipe.ingredients ??= [];
-    view = withComponents(recipe);
-    steps = view.steps;
-    persons = readPersons(recipe.id, recipe.servings);
-
-    renderHead();
+    pageCache.write(cacheName(id), fresh, { max: CACHED_RECIPES });
+    showRecipe(fresh);
+    stale.showFresh();
     loadPhoto();
     $("cam").addEventListener("click", () => $("cam-input").click());
     $("cam-input").addEventListener("change", onCameraFile);
@@ -307,15 +389,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             event.returnValue = "";
         }
     });
-    renderPortions();
-    renderIngredients();
-    renderSteps();
-    renderTips();
     $("minus").addEventListener("click", () => setPersons(persons - 1));
     $("plus").addEventListener("click", () => setPersons(persons + 1));
-
-    $("loading").hidden = true;
-    $("content").hidden = false;
     setUpCooking();
 });
 

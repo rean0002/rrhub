@@ -13,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * - manifest.webmanifest sendes som application/manifest+json. Hverken Tomcat eller Spring kender endelsen.
  * - sw.js sendes med "Cache-Control: no-cache", så browseren altid spørger serveren, om der er en ny service worker.
  *   (Spring Security sætter ellers "no-store" på alle filer, se SecurityConfig. Den lader et header, der allerede
- *   er sat, være.)
+ *   er sat, være.) De andre statiske filers cache står i StaticResourceConfig.
  */
 @Configuration
 public class PwaWebConfig implements WebMvcConfigurer {

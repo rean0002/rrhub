@@ -11,6 +11,7 @@
  * - De rene hjælpere øverst bruger hverken DOM eller netværk og testes i src/test/js/recipe-image.test.mjs.
  */
 import { api, errorBody } from "./recipe-ui.js";
+import { knownUser, IMAGE_CACHE_PREFIX } from "./page-cache.js";
 
 /** Den længste side efter skalering. Serveren afviser over 1600 px. */
 export const MAX_SIDE = 1200;
@@ -21,8 +22,10 @@ export const QUALITIES = [0.8, 0.7, 0.6, 0.5];
  * før der kommer et svar. 900 KB giver luft til multipart-indpakningen.
  */
 export const MAX_UPLOAD_BYTES = 900 * 1024;
-/** Højst så mange billeder hentes på én gang i listen. */
-export const LIST_CONCURRENCY = 3;
+/** Højst så mange billeder hentes på én gang i listen (små udgaver, typisk 25-50 KB). */
+export const LIST_CONCURRENCY = 6;
+/** Den lille udgave (?size=thumb, højst 480 px) til opskriftslisten og ugeplanen. Det store billede kun på opskriften. */
+export const THUMB = "thumb";
 
 export const TOO_LARGE_MESSAGE =
     "Billedet fylder for meget, selv efter det er gjort mindre. Prøv et andet billede.";
@@ -69,9 +72,10 @@ export async function encodeWithinLimit(encode, { qualities = QUALITIES, maxByte
 }
 
 /** Adressen på billedet med ?v=, eller null uden billede. */
-export function imageUrl(recipeId, imageVersion) {
+export function imageUrl(recipeId, imageVersion, size = null) {
     if (imageVersion === null || imageVersion === undefined || imageVersion === "") return null;
-    return `/api/recipes/${encodeURIComponent(recipeId)}/image?v=${encodeURIComponent(imageVersion)}`;
+    const url = `/api/recipes/${encodeURIComponent(recipeId)}/image?v=${encodeURIComponent(imageVersion)}`;
+    return size === THUMB ? `${url}&size=${THUMB}` : url;
 }
 
 /** Ventetiden fra Retry-After (sekunder) i ms, mellem 1 og 10 sekunder. Uden eller ugyldig: 5 sekunder. */
@@ -171,8 +175,6 @@ export async function prepareImage(file) {
 
 // ---------- Gem og slet (API) ----------
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * PUT /api/recipes/{id}/image med feltet `image`. Ved 503 (serveren omkoder andre billeder) prøves én gang mere
  * efter Retry-After. Returnerer det nye imageVersion. Kaster PageError (401/403, vist af api()) eller en Error
@@ -207,31 +209,120 @@ export async function deleteImage(recipeId) {
 
 // ---------- Vis (blob-URL) ----------
 
+/** Højst så mange små billeder gemmes pr. bruger (ca. 40 KB hver). De ældste slettes først. */
+export const MAX_CACHED_THUMBS = 150;
+/** Højst så mange store billeder (opskriftssiden, ca. 100-300 KB hver) gemmes pr. bruger. De ældste slettes først. */
+export const MAX_CACHED_LARGE = 30;
+
 /**
- * Henter billedet med login og returnerer et blob-URL, eller null, hvis der ikke er et billede, eller det ikke
- * kunne hentes (så vises farvefladen). Kalderen skal kalde URL.revokeObjectURL, når billedet ikke vises mere.
- * Bruger authorizedFetch direkte og ikke api(), så et billede, der fejler, aldrig giver en fejl for hele siden.
+ * Cache Storage for den kendte bruger, eller null (ingen bruger, intet Cache API, fx uden https). Små og store billeder.
+ * Cachen åbnes fra siden selv (ikke service workeren), så den virker også før service workeren er aktiv.
  */
-export async function fetchImageUrl(recipeId, imageVersion, { signal } = {}) {
-    const url = imageUrl(recipeId, imageVersion);
-    if (!url) return null;
+async function imageCache(storage) {
+    const user = knownUser(storage);
+    if (!user || typeof caches === "undefined") return null;
     try {
-        const response = await authorizedFetch(url, { signal });
+        return await caches.open(IMAGE_CACHE_PREFIX + user);
+    } catch {
+        return null;
+    }
+}
+
+const isThumbUrl = (url) => url.includes(`size=${THUMB}`);
+
+async function storeImage(cache, url, blob) {
+    try {
+        await cache.put(url, new Response(blob, { headers: { "Content-Type": "image/jpeg" } }));
+        // Små og store tælles hver for sig, så de store ikke skubber de små ud
+        const thumb = isThumbUrl(url);
+        const keys = (await cache.keys()).filter((r) => isThumbUrl(r.url) === thumb);
+        const max = thumb ? MAX_CACHED_THUMBS : MAX_CACHED_LARGE;
+        for (const old of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(old);
+    } catch {
+        // fyldt lager: billedet hentes bare med login næste gang
+    }
+}
+
+/** Billedet fra Cache Storage som blob-URL, eller null. Venter aldrig på Clerk eller netværket. */
+async function fromCache(cache, url, signal) {
+    try {
+        const hit = await cache.match(url);
+        if (!hit) return null;
+        const blob = await hit.blob();
+        if (signal?.aborted || blob.size === 0) return null;
+        return URL.createObjectURL(blob);
+    } catch {
+        return null; // cachen kunne ikke læses: hent med login
+    }
+}
+
+/**
+ * Kun fra telefonens eget billedlager (ingen login, intet netværk): blob-URL eller null. Opskriftssiden viser
+ * hermed det store eller det lille billede med det samme, før Clerk er klar.
+ */
+export async function cachedImageUrl(recipeId, imageVersion, { size = null, storage = undefined } = {}) {
+    const url = imageUrl(recipeId, imageVersion, size);
+    if (!url) return null;
+    const cache = await imageCache(storage);
+    return cache ? fromCache(cache, url) : null;
+}
+
+/**
+ * Henter billedet og returnerer et blob-URL, eller null, hvis der ikke er et billede, eller det ikke kunne hentes
+ * (så vises farvefladen). Kalderen skal kalde URL.revokeObjectURL, når billedet ikke vises mere.
+ *
+ * Billeder til den kendte bruger tages først fra Cache Storage (rrhub-img-<bruger>), uden at vente på Clerk, og
+ * gemmes der efter en hentning med login (højst MAX_CACHED_THUMBS små og MAX_CACHED_LARGE store). Adressen har altid ?v=<version>, så et gemt billede er aldrig
+ * forældet. clerk.js sletter cachen ved log ud, ved en anden bruger, når der ingen session er, og ved 401/403.
+ * Ellers hentes med login via authorizedFetch (ikke api(), så et billede, der fejler, aldrig giver en sidefejl).
+ */
+export async function fetchImageUrl(recipeId, imageVersion,
+                                    { signal, size = null, wait = sleep, storage = undefined } = {}) {
+    const url = imageUrl(recipeId, imageVersion, size);
+    if (!url) return null;
+    const cache = await imageCache(storage);
+    if (cache) {
+        const hit = await fromCache(cache, url, signal);
+        if (hit || signal?.aborted) return hit;
+    }
+    try {
+        let response = await authorizedFetch(url, { signal });
+        if (response.status === 503) {
+            // Serveren skalerer andre billeder (RecipeThumbnails): ét nyt forsøg efter Retry-After
+            await wait(retryDelayMs(response.headers.get("Retry-After")), signal);
+            response = await authorizedFetch(url, { signal });
+        }
         if (!response.ok) return null;
         const blob = await response.blob();
         if (signal?.aborted || blob.size === 0) return null;
+        if (cache) await storeImage(cache, url, blob);
         return URL.createObjectURL(blob);
     } catch {
         return null;
     }
 }
 
+/** Venter `ms`, eller afviser med AbortError, hvis `signal` afbrydes. */
+function sleep(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(new DOMException("Afbrudt", "AbortError"));
+            return;
+        }
+        const timer = setTimeout(resolve, ms);
+        signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new DOMException("Afbrudt", "AbortError"));
+        }, { once: true });
+    });
+}
+
 /**
- * Billeder i en liste: hentes først, når de er tæt på skærmen (IntersectionObserver), og højst
- * LIST_CONCURRENCY ad gangen. Blob-URL'erne genbruges, når listen tegnes igen (søgning), og frigives, når en ret
- * ikke længere står på listen, eller når siden lukkes.
+ * Billeder i en liste: den lille udgave (THUMB), hentet først, når de er tæt på skærmen (IntersectionObserver), og
+ * højst LIST_CONCURRENCY ad gangen. Blob-URL'erne genbruges, når listen tegnes igen (søgning), og frigives, når en ret
+ * ikke længere står på listen, eller når siden lukkes. Et genbrugt billede vises straks (onLoad kaldes med det samme).
  */
-export function createListImages({ concurrency = LIST_CONCURRENCY, rootMargin = "300px 0px" } = {}) {
+export function createListImages({ concurrency = LIST_CONCURRENCY, rootMargin = "300px 0px", size = THUMB } = {}) {
     const limit = createLimiter(concurrency);
     const cache = new Map(); // "id:version" -> blob-URL
     let controller = new AbortController();
@@ -249,7 +340,7 @@ export function createListImages({ concurrency = LIST_CONCURRENCY, rootMargin = 
         const { signal } = controller;
         limit(async () => {
             if (signal.aborted || !img.isConnected) return;
-            const url = cache.get(entry.key) ?? await fetchImageUrl(entry.recipeId, entry.version, { signal });
+            const url = cache.get(entry.key) ?? await fetchImageUrl(entry.recipeId, entry.version, { signal, size });
             if (signal.aborted) {
                 if (url && !cache.has(entry.key)) URL.revokeObjectURL(url);
                 return;
@@ -279,8 +370,13 @@ export function createListImages({ concurrency = LIST_CONCURRENCY, rootMargin = 
             const key = `${recipeId}:${version}`;
             targets.set(img, { key, recipeId, version, onLoad, onFail });
             const cached = cache.get(key);
-            if (cached) show(img, cached, targets.get(img));
-            else if (observer) observer.observe(img);
+            if (cached) {
+                // Allerede hentet (listen tegnes igen med friske data): vis det straks, uden at det toner ind igen.
+                // onLoad kaldes, før kortet sættes ind i siden, så klassen er der fra start og intet flimrer.
+                img.decoding = "sync";
+                show(img, cached, targets.get(img));
+                onLoad?.();
+            } else if (observer) observer.observe(img);
             else load(img);
         },
         /** Før listen tegnes igen: stop ventende hentninger og frigiv billeder, der ikke skal bruges igen. */

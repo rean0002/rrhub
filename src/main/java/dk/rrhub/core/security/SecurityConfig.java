@@ -28,6 +28,8 @@ public class SecurityConfig {
                                 "/opskrifter.html", "/opskrift.html", "/opskrift-formular.html", "/ugeplan.html",
                                 "/indkoebsliste.html",
                                 "/css/**", "/js/**", "/fonts/**", "/favicon.ico").permitAll()
+                        // CSS og JS med byggets version i adressen (se StaticResourceConfig)
+                        .requestMatchers("/v/*/css/**", "/v/*/js/**").permitAll()
                         // PWA-skallen (trin 12): manifest, ikoner, service worker og offline-siden. Ingen data.
                         .requestMatchers("/manifest.webmanifest", "/sw.js", "/offline.html", "/icons/**").permitAll()
                         // Det offentlige API

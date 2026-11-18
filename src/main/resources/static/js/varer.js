@@ -85,6 +85,7 @@ async function api(url, options = {}) {
         if (err.name === "AbortError") throw err;
         throw new Error("Kunne ikke kontakte serveren. Prøv igen om lidt.");
     }
+    if (response.status === 401 || response.status === 403) forgetUserData(); // gemte data (clerk.js)
     if (response.status === 401) {
         // Ingen automatisk omdirigering (se app.js), ellers kan siden hoppe frem og tilbage.
         showPageError("Dit login kunne ikke bekræftes. Gå til forsiden, log ud og prøv igen.");
@@ -111,7 +112,8 @@ async function errorBody(response) {
 
 let searchController = null;
 
-async function loadItems() {
+/** `before` er et løfte, der skal være opfyldt, før listen tegnes (første gang: afdelingerne, som listen grupperes efter). */
+async function loadItems(before = null) {
     searchController?.abort();
     searchController = new AbortController();
     const itemsState = $("items-state");
@@ -120,6 +122,13 @@ async function loadItems() {
         const response = await api(url, { signal: searchController.signal });
         if (!response.ok) throw new Error((await errorBody(response)).message);
         state.items = await response.json();
+        if (before) {
+            try {
+                await before;
+            } catch {
+                return; // afdelingerne fejlede: siden viser allerede fejlen (DOMContentLoaded)
+            }
+        }
         renderItems();
     } catch (err) {
         if (err instanceof PageError || err.name === "AbortError") return;
@@ -535,8 +544,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
 
+    // Afdelinger og varer hentes parallelt
+    const departments = loadDepartments();
+    const items = loadItems(departments);
     try {
-        await loadDepartments();
+        await departments;
     } catch (err) {
         if (!(err instanceof PageError)) showPageError(err.message);
         return;
@@ -589,5 +601,5 @@ document.addEventListener("DOMContentLoaded", async () => {
         returnFocus = null;
     });
 
-    await loadItems();
+    await items;
 });

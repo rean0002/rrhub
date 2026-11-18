@@ -32,6 +32,17 @@ export function listUrl(weekStart, today) {
     return weekStart === mondayOf(today) ? "/indkoebsliste.html" : `/indkoebsliste.html?uge=${weekStart}`;
 }
 
+/**
+ * GET-adressen til ugens liste. Med en kendt revision fra serveren spørges der kun efter ændringer
+ * (?sinceRevision, 204 = uændret). En liste fra cachen (page-cache.js) bruges aldrig som revision: så hentes hele
+ * listen, så siden aldrig regner med gamle data.
+ */
+export function listRequestUrl(weekStart, list, { fromCache = false } = {}) {
+    const base = `/api/weeks/${weekStart}/shopping-list`;
+    const known = !fromCache && list?.weekStart === weekStart ? list.revision : null;
+    return known != null ? `${base}?sinceRevision=${known}` : base;
+}
+
 /** Tavlen for samme uge. */
 export function planUrl(weekStart, today) {
     return weekStart === mondayOf(today) ? "/ugeplan.html" : `/ugeplan.html?uge=${weekStart}`;

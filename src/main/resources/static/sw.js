@@ -5,38 +5,48 @@
  * med en Authorization-header. Der caches kun adresser, der står i SHELL eller ligger i /fonts/ og /icons/
  * (en tilladelsesliste, ikke en forbudsliste), så en ny endpoint aldrig havner i cachen ved et uheld.
  *
+ * Versioner: BUILD er byggets version, som Maven sætter ind (pom.xml). Siderne henter CSS og JS fra /v/BUILD/...,
+ * så en side altid får CSS og JS fra samme deploy som sig selv, også når siden kommer fra cachen. Hver deploy giver
+ * en ny sw.js (BUILD ændres), og browseren installerer den og henter skallen på ny.
+ *
  * Strategi:
  * - Sideskift: netværk først. Svarer serveren ikke inden for NAV_TIMEOUT_MS, med en netværksfejl eller med 5xx
  *   (fx Caddys 502 under en deploy), bruges cachen, og ellers offline.html. Er siden ikke i cachen efter en timeout,
  *   ventes der videre på nettet.
- * - CSS, JS og manifest: netværk først, cachen kun når nettet svigter. Så får man den nyeste version efter en deploy.
- *   Det koster ikke ekstra: Spring Security sender alligevel "Cache-Control: no-store", så browseren henter dem hver gang.
- * - Fonte og ikoner: cachen først. De skifter næsten aldrig, og bliver de skiftet, hæves CACHE_VERSION.
+ * - CSS og JS under /v/BUILD/: cachen først. Adressen ændres ved hver deploy, så filen i cachen er aldrig forældet.
+ *   CSS og JS fra en anden version røres ikke (browseren henter dem selv).
+ * - Fonte og ikoner: cachen først. Skiftes en font eller et ikon, skal filen have et nyt navn.
+ * - Manifest og andet i SHELL: netværk først, cachen kun når nettet svigter.
  * - Afkrydsning uden net kommer først i v2.
  *
- * Versioner: kom siden selv fra cachen, tages dens CSS og JS også fra cachen (siden huskes via resultingClientId),
- * så en gammel side ikke får ny JavaScript. Kom siden fra nettet, hentes CSS og JS fra nettet. Svigter nettet midt i
- * sådan et sidevisning (ustabilt net), bruges den cachede fil, og den kan være fra en tidligere deploy end siden.
- * Det gælder kun den ene visning: næste gang hentes alt igen. Cachen kan også i sig selv blande versioner, da hver
- * fil opdateres, når den hentes. Vi accepterer det i v1, fordi siderne uden net alligevel kun kan vise en fejl.
- * Glemmer browseren service workeren mellem siden og dens filer (sjældent), bruges reglen for sider fra nettet.
+ * skipWaiting og clients.claim er ufarlige her: en åben side bruger sin egen versions adresser, så den får ikke
+ * blandede versioner af den grund. Den gamle cache slettes ved "activate".
  *
- * Hæv CACHE_VERSION, når SHELL ændres eller et ikon/en font skiftes. Den gamle cache slettes ved "activate".
- * skipWaiting og clients.claim er ufarlige her: den nye worker henter alt fra nettet først, så en side, der er
- * åben under skiftet, får ikke blandede versioner af den grund.
+ * Kendt hjørne: lige efter en deploy kan den gamle worker (version N) stadig styre et sideskift og gemme den nye
+ * HTML (N+1) i sin cache, selvom dens CSS og JS er fra N. Det betyder kun noget uden net, før den nye worker er
+ * aktiv; så henter den nye HTML sine /v/N+1/-filer fra nettet (og fejler offline). Den nye worker henter alt igen.
  *
  * Funktionerne øverst har ingen sideeffekter. Både de og handlerne testes i src/test/js/sw.test.mjs.
  */
 
-const CACHE_VERSION = "v1";
-const CACHE_NAME = "rrhub-shell-" + CACHE_VERSION;
+const BUILD = "@rrhub.build@";
+const CACHE_NAME = "rrhub-shell-" + BUILD;
 const CACHE_PREFIX = "rrhub-shell-";
+/**
+ * Fonte og ikoner ligger i deres egen cache, som ikke skiftes ved en deploy (de ændrer aldrig indhold under samme
+ * navn). Så skal telefonen ikke hente fontene igen efter hver deploy. Hæv kun STATIC_CACHE, hvis cachen skal tømmes.
+ */
+const STATIC_CACHE = "rrhub-static-v1";
+const STATIC_PREFIX = "rrhub-static-";
+const STATIC_PREFIXES = ["/fonts/", "/icons/"];
 const OFFLINE_PAGE = "/offline.html";
 /** Så længe ventes der på serveren ved et sideskift, før en side i cachen bruges. */
 const NAV_TIMEOUT_MS = 4000;
+/** CSS og JS for denne version. */
+const ASSET_PREFIX = "/v/" + BUILD;
 
-/** App-skallen, der hentes ved installation. En fil, der mangler (404), stopper installationen. */
-const SHELL = [
+/** Sider og andet uden version. */
+const PAGES = [
     "/",
     "/index.html",
     "/login.html",
@@ -49,6 +59,10 @@ const SHELL = [
     OFFLINE_PAGE,
     "/manifest.webmanifest",
     "/favicon.ico",
+];
+
+/** CSS og JS. Hentes og gemmes som ASSET_PREFIX + stien. */
+const ASSETS = [
     "/css/app.css",
     "/js/amount.js",
     "/js/app.js",
@@ -61,6 +75,7 @@ const SHELL = [
     "/js/opskrift-formular.js",
     "/js/opskrift.js",
     "/js/opskrifter.js",
+    "/js/page-cache.js",
     "/js/pwa.js",
     "/js/recipe-image.js",
     "/js/recipe-steps.js",
@@ -71,15 +86,23 @@ const SHELL = [
     "/js/ugeplan.js",
     "/js/varer.js",
     "/js/week-plan.js",
-    "/fonts/instrument-sans-latin.woff2",
-    "/fonts/newsreader-latin.woff2",
-    "/fonts/newsreader-italic-latin.woff2",
+];
+
+/**
+ * Ikoner, der hentes ved installation. Fonte (og andre ikoner) gemmes først, når siden bruger dem: serveren svarer
+ * med "Vary: Origin", og en font hentet af service workeren ville ikke matche sidens egen i browserens HTTP-cache,
+ * så den blev hentet to gange.
+ */
+const STATIC = [
     "/icons/icon-192.png",
     "/icons/apple-touch-icon.png",
     "/icons/favicon-32.png",
 ];
+
+/** App-skallen, der hentes ved installation. En fil, der mangler (404), stopper installationen. */
+const SHELL = [...PAGES, ...ASSETS.map((path) => ASSET_PREFIX + path), ...STATIC];
 const SHELL_PATHS = new Set(SHELL);
-const CACHE_FIRST_PREFIXES = ["/fonts/", "/icons/"];
+const CACHE_FIRST_PREFIXES = [ASSET_PREFIX + "/", ...STATIC_PREFIXES];
 
 /** Hører adressen (en URL) til app-skallen? Altid nej for /api. */
 function isShellPath(url) {
@@ -102,7 +125,7 @@ function shouldHandle(request, origin) {
     return request.mode === "navigate" || isShellPath(url);
 }
 
-/** "cache-first" for fonte og ikoner, ellers "network-first". */
+/** "cache-first" for CSS og JS med version, fonte og ikoner, ellers "network-first". */
 function strategyFor(url) {
     return CACHE_FIRST_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ? "cache-first" : "network-first";
 }
@@ -112,22 +135,41 @@ function isCacheableResponse(response) {
     return response.status === 200 && response.type === "basic" && !response.redirected;
 }
 
+/** Hvilken cache adressen hører til: fonte og ikoner i STATIC_CACHE, resten i skallens cache for denne version. */
+function cacheNameFor(url) {
+    return STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ? STATIC_CACHE : CACHE_NAME;
+}
+
 /** Nøglen i cachen: adressen uden ?uge=... og ?id=..., da siderne er de samme filer uanset parametrene. */
 function cacheKey(url) {
     return url.origin + url.pathname;
 }
 
+/**
+ * Browserens HTTP-cache ved installation. Sider og manifest: "no-cache" (spørg serveren, 304 er nok). CSS og JS med
+ * version og ikoner: "default", da de aldrig ændres under samme adresse. Det, siden lige har hentet, hentes så ikke
+ * igen.
+ */
+function installCacheMode(path) {
+    return CACHE_FIRST_PREFIXES.some((prefix) => path.startsWith(prefix)) ? "default" : "no-cache";
+}
+
 // ---------------- Handlerne ----------------
 
-/** Sider (klienter), der blev vist fra cachen. Deres CSS og JS tages også fra cachen. Kun i hukommelsen. */
-const cachedClients = new Set();
 const TIMEOUT = Symbol("timeout");
 
 function onInstall(event) {
     event.waitUntil((async () => {
-        const cache = await caches.open(CACHE_NAME);
-        // cache: "reload" springer browserens egen HTTP-cache over, så det er de nyeste filer, der gemmes
-        await cache.addAll(SHELL.map((path) => new Request(new URL(path, self.location.href), { cache: "reload" })));
+        const requests = SHELL.map((path) => new Request(new URL(path, self.location.href), { cache: installCacheMode(path) }));
+        const shell = await caches.open(CACHE_NAME);
+        await shell.addAll(requests.filter((r) => cacheNameFor(new URL(r.url)) === CACHE_NAME));
+        // Ikoner, der allerede er gemt (fra en tidligere version), hentes ikke igen
+        const statics = await caches.open(STATIC_CACHE);
+        const missing = [];
+        for (const r of requests.filter((r) => cacheNameFor(new URL(r.url)) === STATIC_CACHE)) {
+            if (!(await statics.match(r.url))) missing.push(r);
+        }
+        await statics.addAll(missing);
         await self.skipWaiting();
     })());
 }
@@ -136,7 +178,8 @@ function onActivate(event) {
     event.waitUntil((async () => {
         const names = await caches.keys();
         await Promise.all(names
-            .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+            .filter((name) => (name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+                || (name.startsWith(STATIC_PREFIX) && name !== STATIC_CACHE))
             .map((name) => caches.delete(name)));
         await self.clients.claim();
     })());
@@ -147,8 +190,8 @@ function onFetch(event) {
     if (!shouldHandle(request, self.location.origin)) return; // browseren klarer det selv, uden cache
     const url = new URL(request.url);
     if (request.mode === "navigate") {
-        event.respondWith(navigate(request, url, event.resultingClientId));
-    } else if (strategyFor(url) === "cache-first" || cachedClients.has(event.clientId)) {
+        event.respondWith(navigate(request, url));
+    } else if (strategyFor(url) === "cache-first") {
         event.respondWith(cacheFirst(request, url));
     } else {
         event.respondWith(networkFirst(request, url));
@@ -157,16 +200,16 @@ function onFetch(event) {
 
 async function store(url, response) {
     if (!isShellPath(url) || !isCacheableResponse(response)) return;
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(cacheNameFor(url));
     await cache.put(cacheKey(url), response.clone());
 }
 
 async function fromCache(url) {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(cacheNameFor(url));
     return cache.match(cacheKey(url));
 }
 
-async function navigate(request, url, clientId) {
+async function navigate(request, url) {
     const controller = new AbortController();
     let timer;
     const network = fetch(request, { signal: controller.signal }).then(async (response) => {
@@ -189,7 +232,6 @@ async function navigate(request, url, clientId) {
     const cached = await fromCache(url);
     if (cached) {
         if (result === TIMEOUT) controller.abort();
-        rememberCachedClient(clientId);
         return cached;
     }
     if (result === TIMEOUT) {
@@ -202,12 +244,6 @@ async function navigate(request, url, clientId) {
         }
     }
     return (await fromCache(new URL(OFFLINE_PAGE, url))) ?? offlineText();
-}
-
-function rememberCachedClient(clientId) {
-    if (!clientId) return;
-    if (cachedClients.size > 50) cachedClients.clear(); // gamle faner; værste fald er reglen for sider fra nettet
-    cachedClients.add(clientId);
 }
 
 async function networkFirst(request, url) {

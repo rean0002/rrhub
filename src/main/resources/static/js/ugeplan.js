@@ -9,11 +9,14 @@
  *   på én gang, ikke overskriver hinandens felter. Svaret er hele ugen, og tavlen tegnes altid ud fra det.
  * - Den andens ændringer hentes, når arket åbnes, og når appen eller fanen får fokus igen. Ingen polling her
  *   (polling er til indkøbslisten).
- * - Billeder hentes med login, først når feltet er tæt på skærmen og højst tre ad gangen (recipe-image.js).
+ * - Billeder hentes med login, først når feltet er tæt på skærmen, i den lille udgave og højst seks ad gangen (recipe-image.js).
  *
  * Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
-import { $, el, icon, api, errorBody, PageError, requireLogin, showPageError, toneClass, persText, heartIcon } from "./recipe-ui.js";
+import {
+    $, el, icon, api, errorBody, PageError, requireLogin, showPageError, toneClass, persText, heartIcon, createStaleView,
+} from "./recipe-ui.js";
+import { createPageCache, showFromCache } from "./page-cache.js";
 import { createListImages } from "./recipe-image.js";
 import {
     DAY_SHORT, localIsoDate, weekFromParam, addWeeks, mondayOf, isoWeek, weekRangeLabel, sheetTitle, tileModel,
@@ -41,6 +44,10 @@ let lastLoad = 0;
 let recipesController = null;
 
 const boardImages = createListImages();
+/** Sidste kendte uge pr. uge (page-cache.js), vist før Clerk er klar. Højst fire uger huskes. */
+const pageCache = createPageCache();
+const cacheName = (weekStart) => `uge.${weekStart}`;
+let stale = null;
 const pickerImages = createListImages({ rootMargin: "200px 0px" });
 
 // ---------- Adressen ----------
@@ -54,9 +61,24 @@ function weekFromLocation() {
 }
 
 /** Skift uge. `push` lægger den i historikken, så tilbage-knappen går til ugen før. */
+/** Tavlen fra cachen væk: siden står som før en hentning ("Henter ugen …"), og intet er låst. */
+function forgetCachedWeek() {
+    state.week = null;
+    $("board").replaceChildren();
+    stale.reset();
+    $("loading").hidden = false;
+    $("content").hidden = true;
+}
+
 function goToWeek(weekStart, { push = true } = {}) {
     if (weekStart === state.weekStart) return;
     if (dialog().open) dialog().close();
+    // En anden uge end den fra cachen: den gamle tavle må hverken bruges eller stå med "Viser data fra …"
+    if (stale.active) {
+        state.week = null;
+        $("board").replaceChildren();
+        stale.reset();
+    }
     state.weekStart = weekStart;
     if (push) history.pushState({ uge: weekStart }, "", weekUrl(weekStart));
     renderHeader();
@@ -89,6 +111,10 @@ function showContent() {
 
 function onLoadError(err) {
     if (err instanceof PageError || err.name === "AbortError") return;
+    // Tavlen er fra cachen: den bliver stående med "Viser data fra kl. …", og den kan ikke bruges
+    if (state.week?.weekStart === state.weekStart && stale.showFailed()) return;
+    // En anden uge end den i cachen fejlede: "Prøv igen" skal kunne trykkes, og teksten må ikke handle om cachen
+    stale.reset();
     showContent();
     $("board").removeAttribute("aria-busy");
     $("board").classList.remove("is-loading");
@@ -102,10 +128,14 @@ function onLoadError(err) {
     $("week-error").hidden = false;
 }
 
-/** Tegner tavlen ud fra ugen fra serveren (GET, PUT eller DELETE). */
-function showWeek(week) {
+/** Tegner tavlen ud fra ugen fra serveren (GET, PUT eller DELETE), eller fra cachen (`cached`). */
+function showWeek(week, { cached = false } = {}) {
     if (week.weekStart !== state.weekStart) return;
     state.week = week;
+    if (!cached) {
+        pageCache.write(cacheName(week.weekStart), week);
+        stale.showFresh();
+    }
     showContent();
     $("week-error").hidden = true;
     $("board").removeAttribute("aria-busy");
@@ -597,7 +627,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (param !== null && param !== state.weekStart) history.replaceState({ uge: state.weekStart }, "", weekUrl(state.weekStart));
     renderHeader();
 
-    if (!(await requireLogin())) return;
+    // Sidste kendte uge med det samme, før Clerk er klar. Den kan ses, men ikke bruges, til den friske er hentet
+    stale = createStaleView($("content"), $("cache-status"));
+    showFromCache(pageCache, cacheName(state.weekStart), {
+        valid: (week) => week?.weekStart === state.weekStart && Array.isArray(week.days),
+        show: ({ data, savedAt }) => {
+            stale.showCached(savedAt);
+            showWeek(data, { cached: true });
+        },
+        undo: forgetCachedWeek,
+    });
+
+    if (!(await requireLogin({ onClerkError: () => stale.showFailed() }))) return;
     wireWeekNav();
     wireSheet();
     // Den andens ændringer vises, når man vender tilbage til appen. Lyttes der før første hentning, virker det også,

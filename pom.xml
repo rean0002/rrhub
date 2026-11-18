@@ -20,6 +20,10 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Byggets version (tidspunktet). Står i sidernes adresser til CSS og JS (/v/<version>/...), så browseren
+             kan gemme dem længe, og en ny deploy altid får nye adresser. Se StaticResourceConfig. -->
+        <maven.build.timestamp.format>yyyyMMddHHmmss</maven.build.timestamp.format>
+        <rrhub.build>${maven.build.timestamp}</rrhub.build>
     </properties>
 
     <dependencies>
@@ -71,6 +75,31 @@
     </dependencies>
 
     <build>
+        <!-- Som Spring Boots standard (application*.yml/yaml/properties filtreres), plus HTML-siderne og sw.js,
+             hvor @rrhub.build@ erstattes med byggets version. Alt andet (fonte, billeder) kopieres uændret. -->
+        <resources>
+            <resource>
+                <directory>${basedir}/src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>**/application*.yml</include>
+                    <include>**/application*.yaml</include>
+                    <include>**/application*.properties</include>
+                    <include>static/*.html</include>
+                    <include>static/sw.js</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${basedir}/src/main/resources</directory>
+                <excludes>
+                    <exclude>**/application*.yml</exclude>
+                    <exclude>**/application*.yaml</exclude>
+                    <exclude>**/application*.properties</exclude>
+                    <exclude>static/*.html</exclude>
+                    <exclude>static/sw.js</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

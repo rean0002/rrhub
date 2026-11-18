@@ -1,11 +1,19 @@
 /*
  * Opskriftslisten: kort i Tavlens stil med rettens farveflade, søgning (?q=) og filteret "Favoritter".
  * Har retten et billede (imageVersion), står det øverst på kortet. Billederne hentes med login, først når kortet
- * er tæt på skærmen og højst tre ad gangen (recipe-image.js). Fejler et billede, vises fladen alene.
+ * er tæt på skærmen, i den lille udgave og højst seks ad gangen (recipe-image.js). Fejler et billede, vises fladen alene.
  * Kræver login som forsiden (se app.js). Al tekst fra serveren sættes med textContent, aldrig innerHTML.
  */
-import { $, el, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText } from "./recipe-ui.js";
+import {
+    $, el, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText, createStaleView,
+} from "./recipe-ui.js";
 import { createListImages } from "./recipe-image.js";
+import { createPageCache, showFromCache } from "./page-cache.js";
+
+/** Sidste kendte liste uden søgning og filter (page-cache.js), vist før Clerk er klar. */
+const CACHE_NAME = "opskrifter";
+const pageCache = createPageCache();
+let stale = null;
 
 const SEARCH_DELAY_MS = 250;
 
@@ -46,6 +54,8 @@ async function loadRecipes() {
     if (!response.ok) throw new Error("Opskrifterne kunne ikke hentes. Prøv igen om lidt.");
     state.recipes = await response.json();
     $("recipe-list").removeAttribute("aria-busy");
+    if (!state.query && !state.onlyFavorites) pageCache.write(CACHE_NAME, state.recipes);
+    stale.showFresh();
     render();
 }
 
@@ -126,6 +136,8 @@ function card(recipe) {
         label: `Favorit: ${recipe.name}`,
         onError: showActionError,
     });
+    // Fra cachen: kortene kan åbnes, men hjertet venter på friske data
+    if (stale.active) fav.disabled = true;
     li.append(link, fav);
     return li;
 }
@@ -144,12 +156,34 @@ window.addEventListener("pagehide", (event) => {
 });
 
 document.addEventListener("DOMContentLoaded", async () => {
-    if (!(await requireLogin())) return;
+    // Sidste kendte liste med det samme. Søgning og filter (inert) og hjerterne virker, når den friske er hentet
+    stale = createStaleView($("filters"), $("cache-status"));
+    showFromCache(pageCache, CACHE_NAME, {
+        valid: Array.isArray,
+        show: ({ data, savedAt }) => {
+            stale.showCached(savedAt);
+            state.recipes = data;
+            render();
+            $("loading").hidden = true;
+            $("content").hidden = false;
+        },
+        undo: () => {
+            state.recipes = [];
+            images.reset();
+            $("recipe-list").replaceChildren();
+            stale.reset();
+            $("loading").hidden = false;
+            $("content").hidden = true;
+        },
+    });
+
+    if (!(await requireLogin({ onClerkError: () => stale.showFailed() }))) return;
 
     try {
         await loadRecipes();
     } catch (err) {
-        if (!(err instanceof PageError)) showPageError(err.message);
+        if (err instanceof PageError) return;
+        if (!stale.showFailed()) showPageError(err.message);
         return;
     }
     $("loading").hidden = true;

@@ -16,8 +16,9 @@ import { localIsoDate, weekFromParam, addWeeks, mondayOf, isoWeek, weekRangeLabe
 import {
     POLL_MS, OPEN, SHOP, HOME, parseMode, tapStatus, listUrl, planUrl, quantityText, fromText, doneText, isFreeText,
     isManual, tickLabel, splitList, listState, replaceLine, removeLine, createTapTracker, tapErrorMessage,
-    addErrorMessage, withTimeout, REQUEST_TIMEOUT_MS, SETTLE_MS,
+    addErrorMessage, withTimeout, REQUEST_TIMEOUT_MS, SETTLE_MS, listRequestUrl,
 } from "./shopping-list.js";
+import { createPageCache, staleMessage, showFromCache } from "./page-cache.js";
 
 const MODE_KEY = "rrhub.indkoeb.tilstand";
 const CHECK = "M5 12.5l4.5 4.5L19 7.5";
@@ -33,7 +34,28 @@ const state = {
     stopped: false,      // login virker ikke længere (PageError): ingen flere kald
     mode: SHOP,
     departments: null,   // til "Afdeling" ved Tilføj vare
+    cachedAt: null,      // listen er fra cachen (gemt da): kun til at se på, til en hel liste er hentet fra serveren
 };
+
+/** Sidste kendte liste pr. uge (page-cache.js), vist før Clerk er klar. Højst fire uger huskes. */
+const pageCache = createPageCache();
+const cacheName = (weekStart) => `liste.${weekStart}`;
+
+/**
+ * Knapper, afkrydsning og "Tilføj vare" er slået fra uden net, og mens listen er fra cachen: et tryk må aldrig
+ * sendes ud fra gamle data (fx en linje, der er slettet, eller en forældet revision).
+ */
+const locked = () => state.offline || state.cachedAt !== null;
+
+/** Listen er hentet fra serveren: gem den, og lås op, hvis den før var fra cachen. */
+function gotFreshList(list) {
+    state.list = list;
+    pageCache.write(cacheName(list.weekStart), list);
+    if (state.cachedAt !== null) {
+        state.cachedAt = null;
+        updateControls();
+    }
+}
 
 const taps = createTapTracker();
 /** Linjer, der lige er trykket på: id → status, de står efter, til SETTLE_MS er gået (se splitList). */
@@ -118,6 +140,7 @@ function goToWeek(weekStart, { push = true } = {}) {
     if (weekStart === state.weekStart) return;
     state.weekStart = weekStart;
     state.list = null;
+    state.cachedAt = null;
     state.loadError = false;
     if (push) history.pushState({ uge: weekStart }, "", listUrl(weekStart, state.today));
     renderHeader();
@@ -150,8 +173,8 @@ async function refresh() {
     inFlight = controller;
     const weekStart = state.weekStart;
     const seq = taps.fetchStarted();
-    const known = state.list?.weekStart === weekStart ? state.list.revision : null;
-    const url = `/api/weeks/${weekStart}/shopping-list${known != null ? `?sinceRevision=${known}` : ""}`;
+    // Fra cachen: altid hele listen, aldrig "uændret siden revision X" ud fra gamle data
+    const url = listRequestUrl(weekStart, state.list, { fromCache: state.cachedAt !== null });
     try {
         const response = await request(url, { signal: controller.signal });
         if (inFlight !== controller) return;
@@ -166,7 +189,7 @@ async function refresh() {
         } else if (response.ok && response.data) {
             const list = response.data;
             taps.fetchFinished(seq);
-            state.list = list;
+            gotFreshList(list);
             state.loadError = false;
             setOffline(false);
             setSync("Opdateret nu");
@@ -174,7 +197,9 @@ async function refresh() {
         } else {
             // Serveren svarede med en fejl: listen står, som den var, og der prøves igen ved næste polling
             setOffline(false);
-            setSync("Kunne ikke opdatere – prøver igen");
+            setSync(state.cachedAt !== null
+                ? staleMessage(state.cachedAt, Date.now(), "kunne ikke opdatere, prøver igen")
+                : "Kunne ikke opdatere – prøver igen");
             if (!state.list) {
                 state.loadError = true;
                 render();
@@ -225,12 +250,19 @@ function setOffline(offline) {
     state.offline = offline;
     document.body.classList.toggle("offline", offline);
     $("offline").hidden = !offline;
-    setSync(offline ? "Offline" : "Opdateret nu");
-    $("new-text").disabled = offline;
-    $("new-dept").disabled = offline;
-    $("add-btn").disabled = offline;
-    $("regenerate").disabled = offline || regenerating;
     if (offline) hideActionError();
+    updateControls();
+}
+
+/** Knapperne og teksten ved prikken efter tilstanden (offline, fra cachen). Tegner listen igen. */
+function updateControls() {
+    const lock = locked();
+    $("new-text").disabled = lock;
+    $("new-dept").disabled = lock;
+    $("add-btn").disabled = lock;
+    $("regenerate").disabled = lock || regenerating;
+    if (state.cachedAt !== null) setSync(state.offline ? staleMessage(state.cachedAt) : "Opdaterer …");
+    else setSync(state.offline ? "Offline" : "Opdateret nu");
     render();
 }
 
@@ -346,7 +378,7 @@ function openLine(line) {
     tick.dataset.key = `tick-${line.id}`;
     tick.setAttribute("aria-label", tickLabel(state.mode, line));
     tick.append(icon(null, CHECK), el("span", "h", "Har vi"));
-    tick.disabled = state.offline;
+    tick.disabled = locked();
     if (line.settling) {
         tick.classList.add("on");
         tick.setAttribute("aria-disabled", "true");
@@ -373,7 +405,7 @@ function doneLine(line) {
     back.type = "button";
     back.dataset.key = `back-${line.id}`;
     back.setAttribute("aria-label", `Flyt ${line.name} tilbage på listen`);
-    back.disabled = state.offline;
+    back.disabled = locked();
     if (line.settling) back.setAttribute("aria-disabled", "true");
     back.addEventListener("click", () => onTap(line, OPEN));
     actions.append(back);
@@ -388,7 +420,7 @@ function deleteButton(line) {
     button.dataset.key = `del-${line.id}`;
     button.setAttribute("aria-label", `Slet ${line.name}`);
     button.append(icon("ico", CROSS));
-    button.disabled = state.offline;
+    button.disabled = locked();
     button.addEventListener("click", () => onDelete(line, button));
     return button;
 }
@@ -401,7 +433,7 @@ function announce(text) {
 
 function onTap(line, status) {
     // Et tryk mere på en linje, der lige er trykket på (fx et dobbelttryk), ignoreres
-    if (state.offline || state.stopped || settling.has(line.id)) return;
+    if (locked() || state.stopped || settling.has(line.id)) return;
     hideActionError();
     const send = taps.tap(line.id, status);
     // Linjen bliver stående et øjeblik, så den næste ikke glider ind under fingeren
@@ -479,7 +511,7 @@ function hideActionError() {
 // ---------- Manuelle linjer ----------
 
 async function onDelete(line, button) {
-    if (state.offline) return;
+    if (locked()) return;
     hideActionError();
     button.disabled = true;
     try {
@@ -500,7 +532,7 @@ async function onDelete(line, button) {
         }
         setOffline(true);
     }
-    button.disabled = state.offline;
+    button.disabled = locked();
 }
 
 async function loadDepartments() {
@@ -525,7 +557,7 @@ function updateDeptVisibility() {
 
 async function onAdd(event) {
     event.preventDefault();
-    if (adding || state.offline) return;
+    if (adding || locked()) return;
     const input = $("new-text");
     const text = input.value.trim();
     if (!text) {
@@ -561,7 +593,7 @@ async function onAdd(event) {
         }
     } finally {
         adding = false;
-        $("add-btn").disabled = state.offline;
+        $("add-btn").disabled = locked();
     }
 }
 
@@ -581,7 +613,7 @@ function hideAddError() {
 // ---------- Opdater liste ----------
 
 async function onRegenerate() {
-    if (regenerating || state.offline) return;
+    if (regenerating || locked()) return;
     hideActionError();
     regenerating = true;
     $("regenerate").disabled = true;
@@ -593,7 +625,7 @@ async function onRegenerate() {
             2 * REQUEST_TIMEOUT_MS);
         if (response.ok && response.data) {
             if (weekStart === state.weekStart) {
-                state.list = response.data;
+                gotFreshList(response.data);
                 render();
                 announce("Listen er opdateret.");
             }
@@ -608,7 +640,7 @@ async function onRegenerate() {
         }
     } finally {
         regenerating = false;
-        $("regenerate").disabled = state.offline;
+        $("regenerate").disabled = locked();
         $("regenerate-text").textContent = "Opdater liste";
     }
 }
@@ -673,7 +705,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderHeader();
     setMode(readMode(), { save: false });
 
-    if (!(await requireLogin())) return;
+    // Sidste kendte liste med det samme, før Clerk er klar. Den kan ses, men ikke krydses af, til den friske er hentet
+    showFromCache(pageCache, cacheName(state.weekStart), {
+        valid: (list) => list?.weekStart === state.weekStart && Array.isArray(list.departments),
+        show: ({ data, savedAt }) => {
+            state.list = data;
+            state.cachedAt = savedAt;
+            showContent();
+            updateControls();
+        },
+        undo: () => {
+            state.list = null;
+            state.cachedAt = null;
+            $("loading").hidden = false;
+            $("content").hidden = true;
+            $("add-form").hidden = true;
+            updateControls();
+        },
+    });
+
+    if (!(await requireLogin({ onClerkError: () => {
+        if (state.cachedAt === null) return false;
+        setOffline(true);
+        return true;
+    } }))) return;
     wire();
     loadDepartments();
     refresh();

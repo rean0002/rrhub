@@ -29,4 +29,4 @@ Status: building v1 one step at a time from the build plan in `docs/plan-v1.md` 
 - Danish UI text, README and commits (short imperative sentence); English identifiers.
 - Packages per module: `controller`, `service`, `repository`, `model`, `dto`; plus `core.security`, `core.exception`, `madplan.parse`.
 - Design: simple, calm, distinctive through color, type and spacing; no decorative gimmicks.
-- Shopping list sorted by Netto department (adjustable): Frugt & grønt, Brød, Kød & fisk, Mejeri, Kolonial, Frost, Husholdning.
+- Shopping list sorted by Netto department (adjustable): Frugt & grønt, Brød, Køl, Kød & fisk, Mejeri, Kolonial, Konserves, Krydderier, Frost, Husholdning.

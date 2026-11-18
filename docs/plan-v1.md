@@ -49,7 +49,7 @@ app_user         id SERIAL PK, household_id FK NOT NULL,
 
 department       id SERIAL PK, household_id FK NOT NULL, name VARCHAR(50) NOT NULL,
                  sort_order SMALLINT NOT NULL, UNIQUE(household_id, name)
-                 -- schema.sql indsætter de 7 Netto-afdelinger
+                 -- schema.sql indsætter de 10 afdelinger (Køl, Konserves og Krydderier kom til 18. nov.)
 
 item             id SERIAL PK, household_id FK NOT NULL, name VARCHAR(100) NOT NULL,
                  department_id FK NOT NULL, unit VARCHAR(5) NOT NULL (pakkens enhed),

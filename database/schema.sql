@@ -242,7 +242,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS shopping_list_line_text_uq ON shopping_list_li
     WHERE source = 'GENERATED' AND item_id IS NULL;
 
 -- ---------------------------------------------------------------------
--- Startdata: én husstand og de 7 Netto-afdelinger
+-- Startdata: én husstand og de 10 afdelinger i butikkens rækkefølge
 -- ---------------------------------------------------------------------
 INSERT INTO household (name)
 SELECT 'Husstand'
@@ -254,11 +254,14 @@ FROM (SELECT id FROM household ORDER BY id LIMIT 1) h
 CROSS JOIN (VALUES
     ('Frugt & grønt', 1),
     ('Brød',          2),
-    ('Kød & fisk',    3),
-    ('Mejeri',        4),
-    ('Kolonial',      5),
-    ('Frost',         6),
-    ('Husholdning',   7)
+    ('Køl',           3),
+    ('Kød & fisk',    4),
+    ('Mejeri',        5),
+    ('Kolonial',      6),
+    ('Konserves',     7),
+    ('Krydderier',    8),
+    ('Frost',         9),
+    ('Husholdning',  10)
 ) AS d(name, sort_order)
 ON CONFLICT (household_id, name) DO NOTHING;
 

@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilpas til i dag · RRhub</title>
+<!-- Bygger på appens rigtige stilark, så skitsen ligner Tavlen, som den er nu. Nyt står i tilpas-dag.css -->
+<link rel="stylesheet" href="../../src/main/resources/static/css/app.css">
+<link rel="stylesheet" href="tilpas-dag.css">
+<script>
+  /* Kun til mockups: ?tema=dark */
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('tema')) document.documentElement.dataset.theme = p.get('tema');
+  })();
+</script>
+</head>
+<!--
+  Opdigtede retter. Testpizza: id 13 → 13 % 6 = 1 → tone 2 (abrikos), til 4.
+  Ugen: uge 47, mandag 16. november 2026. Mandag 2 personer + rester tirsdag 2 = 4 portioner (faktor 1).
+  Mandagens tilpasning: skinke og champignon valgt, skinke rettet (400 g til 4 = 200 g til 2), mozzarella 300 g,
+  hvidløg fjernet, majs og rucola tilføjet. En gammel rettelse af oregano passer ikke længere.
+-->
+<body>
+<main class="mk">
+  <header class="mk-intro">
+    <p class="note">RRhub · Madplan · trin 7c · skitse</p>
+    <h1>Tilpas til i dag</h1>
+    <p>En tilpasning ligner en rettelse i en kogebog: den nye mængde står fed, den gamle står lille og streget over, og en fjernet linje bliver streget over med Fortryd ved siden af. Det samme mønster står i arket og på opskriften åbnet fra dagen. Resten er Tavlens egne dele: arket, chips, gruppenavne og rettens farveflade.</p>
+  </header>
+
+  <!-- ================= 1. Tavlen ================= -->
+  <section class="mk-sec" aria-labelledby="s1">
+    <h2 id="s1">1 · Tavlen: mærket på dagen</h2>
+    <p class="mk-note">»Tilpasset« er stille tekst i dagens øverste linje. »Vælg fyld« beder om noget og står derfor på en lille lys flade. Har dagen begge, vises kun »Vælg fyld«. Restedage viser intet mærke; de følger kildedagen.</p>
+    <div class="mk-row">
+      <div class="app week mk-frame">
+        <header class="wk">
+          <div class="wk-head">
+            <p class="wk-dates num">16.–22. november</p>
+            <h1>Uge 47</h1>
+          </div>
+        </header>
+        <ol class="board" aria-label="Uge 47">
+          <li><button type="button" class="tile is-recipe t2" aria-label="Mandag 16. november: Testpizza, rester tirsdag, tilpasset">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Man <span class="num">16</span></span><span class="mark" aria-hidden="true">Tilpasset</span></span>
+              <span class="tile-main"><span class="nm">Testpizza</span><span class="sub">rester tirsdag</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="tile is-leftovers t2" aria-label="Tirsdag 17. november: rester fra mandag, Testpizza">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Tir <span class="num">17</span></span></span>
+              <span class="tile-main"><span class="nm">Rester fra mandag</span><span class="sub">Testpizza</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="tile is-recipe t3 has-photo photo-ready" aria-label="Onsdag 18. november: Testtacos med kylling, vælg fyld">
+            <img class="ph" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'%3E%3Crect width='40' height='20' fill='%23c98a4b'/%3E%3Crect y='11' width='40' height='9' fill='%23a5652f'/%3E%3Crect x='6' y='5' width='14' height='6' fill='%23e8c27a'/%3E%3Crect x='24' y='7' width='10' height='5' fill='%236f7d3c'/%3E%3C/svg%3E">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Ons <span class="num">18</span></span><span class="mark todo" aria-hidden="true">Vælg fyld</span></span>
+              <span class="tile-main"><span class="nm">Testtacos med kylling</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="tile is-out" aria-label="Torsdag 19. november: ude">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Tor <span class="num">19</span></span></span>
+              <span class="tile-main"><span class="nm">Ude</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="tile is-recipe t5" aria-label="Fredag 20. november: Fiskefrikadeller med kartofler">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Fre <span class="num">20</span></span></span>
+              <span class="tile-main"><span class="nm">Fiskefrikadeller med kartofler</span></span>
+            </span>
+          </button></li>
+          <li><button type="button" class="tile is-recipe t2 has-photo photo-ready" aria-label="Lørdag 21. november: Testpizza, tilpasset">
+            <img class="ph" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'%3E%3Crect width='40' height='20' fill='%23b4532f'/%3E%3Ccircle cx='12' cy='9' r='7' fill='%23e6b45a'/%3E%3Ccircle cx='30' cy='12' r='6' fill='%23e6b45a'/%3E%3Ccircle cx='10' cy='7' r='1.5' fill='%237a2a1c'/%3E%3Ccircle cx='31' cy='11' r='1.5' fill='%237a2a1c'/%3E%3C/svg%3E">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Lør <span class="num">21</span></span><span class="mark" aria-hidden="true">Tilpasset</span></span>
+              <span class="tile-main"><span class="nm">Testpizza</span></span>
+            </span>
+          </button></li>
+          <li class="wide"><button type="button" class="tile is-recipe t3 has-photo photo-ready" aria-label="Søndag 22. november: Testtacos med kylling, 3 personer, tilpasset">
+            <img class="ph" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'%3E%3Crect width='40' height='20' fill='%23c98a4b'/%3E%3Crect y='11' width='40' height='9' fill='%23a5652f'/%3E%3Crect x='6' y='5' width='14' height='6' fill='%23e8c27a'/%3E%3Crect x='24' y='7' width='10' height='5' fill='%236f7d3c'/%3E%3C/svg%3E">
+            <span class="tile-text">
+              <span class="tile-top"><span class="tag">Søn <span class="num">22</span></span><span class="mark" aria-hidden="true">Tilpasset</span></span>
+              <span class="tile-main"><span class="nm">Testtacos med kylling, <span class="add">3 pers.</span></span></span>
+            </span>
+          </button></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 2. Arket: faste valg og vælg fyld ================= -->
+  <section class="mk-sec" aria-labelledby="s2">
+    <h2 id="s2">2 · Arket: faste valg og »Vælg fyld«</h2>
+    <p class="mk-note">Under den valgte ret: faste valg, fyldet og »Tilpas til i dag« (foldet sammen). Ret-vælgeren hedder nu »Skift ret« og står nederst. Ét Gem for hele arket; det skifter fra »Luk« til »Gem«, så snart noget er ændret.</p>
+    <div class="mk-row pair">
+      <div class="mk-frame">
+        <p class="mk-cap">Mandag med fyld valgt <span>· tilpasningen foldet sammen</span></p>
+        <div class="sheet day-sheet static" role="group" aria-labelledby="a-h">
+          <div class="sheet-head">
+            <h2 id="a-h">Mandag 16. november</h2>
+            <button type="button" class="icon-btn" aria-label="Luk uden at gemme"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div class="sheet-body">
+            <div class="day-set">
+              <div class="seg" role="group" aria-label="Spiser I hjemme?"><button type="button" aria-pressed="true">Hjemme</button><button type="button" aria-pressed="false">Ude</button></div>
+              <div class="stepper" role="group" aria-label="Personer"><button type="button" aria-label="Færre personer">−</button><output class="num">2 pers.</output><button type="button" aria-label="Flere personer">+</button></div>
+            </div>
+            <div class="chosen t2">
+              <div class="chosen-text">
+                <span class="chosen-lbl">Valgt</span>
+                <span class="chosen-nm">Testpizza</span>
+                <span class="chosen-sub">4 portioner med rester tirsdag</span>
+                <a class="chosen-link" href="#s6">Se opskriften</a>
+              </div>
+              <button type="button" class="text-btn" aria-label="Fjern Testpizza">Fjern</button>
+            </div>
+
+            <section class="adj-sec" aria-labelledby="a-var">
+              <h3 class="sheet-label" id="a-var">Faste valg</h3>
+              <ul class="chips variants">
+                <li class="chip"><button type="button" class="apply">Vores sædvanlige</button><button type="button" class="del" aria-label="Slet fast valg »Vores sædvanlige«"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                <li class="chip"><button type="button" class="apply">Uden svampe</button><button type="button" class="del" aria-label="Slet fast valg »Uden svampe«"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+              </ul>
+              <p class="adj-status" role="status">Sat ind fra »Vores sædvanlige«. <button type="button" class="text-btn">Fortryd</button></p>
+            </section>
+
+            <section class="adj-sec" aria-labelledby="a-fill">
+              <h3 class="sheet-label" id="a-fill">Vælg fyld</h3>
+              <p class="adj-status" id="a-fill-st">2 af 3 valgt</p>
+              <ul class="checks" aria-describedby="a-fill-st">
+                <li><label class="check-row"><input type="checkbox" class="check" checked><span class="nm">Skinke</span><span class="amt">400 g</span></label></li>
+                <li><label class="check-row"><input type="checkbox" class="check" checked><span class="nm">Champignon</span><span class="amt">250 g</span></label></li>
+                <li><label class="check-row"><input type="checkbox" class="check"><span class="nm">Ananas</span><span class="amt">1 dåse</span></label></li>
+              </ul>
+            </section>
+
+            <section class="adj-sec">
+              <button type="button" class="adj-toggle" aria-expanded="false" aria-controls="a-adj">
+                <span class="t"><strong>Tilpas til i dag</strong><span><b class="cnt">4 ændringer</b> · opskriften ændres ikke</span></span>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <button type="button" class="text-btn save-as">Gem som fast valg …</button>
+            </section>
+
+            <h3 class="sheet-label">Skift ret</h3>
+            <div class="search">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+              <label for="a-search" class="sr-only">Søg i retter</label>
+              <input id="a-search" type="search" placeholder="Søg i retter" autocomplete="off">
+            </div>
+            <ul class="dish-grid">
+              <li><button type="button" class="tile pick t2" aria-pressed="true"><span class="tile-text"><span class="tile-main"><span class="nm">Testpizza</span><span class="sub">4 pers.</span></span></span></button></li>
+              <li><button type="button" class="tile pick t5" aria-pressed="false"><span class="tile-text"><span class="tile-main"><span class="nm">Fiskefrikadeller med kartofler</span><span class="sub">4 pers.</span></span></span></button></li>
+            </ul>
+          </div>
+          <div class="sheet-foot"><button type="button" class="btn-primary">Gem</button></div>
+        </div>
+      </div>
+
+      <div class="mk-frame">
+        <p class="mk-cap">Onsdag, intet valgt endnu <span>· ingen faste valg gemt</span></p>
+        <div class="sheet day-sheet static" role="group" aria-labelledby="b-h">
+          <div class="sheet-head">
+            <h2 id="b-h">Onsdag 18. november</h2>
+            <button type="button" class="icon-btn" aria-label="Luk uden at gemme"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div class="sheet-body">
+            <div class="day-set">
+              <div class="seg" role="group" aria-label="Spiser I hjemme?"><button type="button" aria-pressed="true">Hjemme</button><button type="button" aria-pressed="false">Ude</button></div>
+              <div class="stepper" role="group" aria-label="Personer"><button type="button" aria-label="Færre personer">−</button><output class="num">2 pers.</output><button type="button" aria-label="Flere personer">+</button></div>
+            </div>
+            <div class="chosen t3">
+              <div class="chosen-text">
+                <span class="chosen-lbl">Valgt</span>
+                <span class="chosen-nm">Testtacos med kylling</span>
+                <a class="chosen-link" href="#s6">Se opskriften</a>
+              </div>
+              <button type="button" class="text-btn" aria-label="Fjern Testtacos med kylling">Fjern</button>
+            </div>
+
+            <section class="adj-sec" aria-labelledby="b-fill">
+              <h3 class="sheet-label" id="b-fill">Vælg fyld</h3>
+              <p class="adj-status warn" id="b-fill-st">Intet valgt. Fyldet kommer ikke på indkøbslisten.</p>
+              <ul class="checks" aria-describedby="b-fill-st">
+                <li><label class="check-row"><input type="checkbox" class="check"><span class="nm">Kyllingebryst</span><span class="amt">300 g</span></label></li>
+                <li><label class="check-row"><input type="checkbox" class="check"><span class="nm">Sorte bønner</span><span class="amt">1 dåse</span></label></li>
+                <li><label class="check-row"><input type="checkbox" class="check"><span class="nm">Halloumi</span><span class="amt">200 g</span></label></li>
+              </ul>
+            </section>
+
+            <section class="adj-sec">
+              <button type="button" class="adj-toggle" aria-expanded="false">
+                <span class="t"><strong>Tilpas til i dag</strong><span>Ret mængder, fjern eller tilføj. Opskriften ændres ikke.</span></span>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+            </section>
+            <h3 class="sheet-label">Skift ret</h3>
+            <div class="search">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+              <label for="b-search" class="sr-only">Søg i retter</label>
+              <input id="b-search" type="search" placeholder="Søg i retter" autocomplete="off">
+            </div>
+          </div>
+          <div class="sheet-foot"><button type="button" class="btn-primary">Luk</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 3. Tilpas til i dag ================= -->
+  <section class="mk-sec" aria-labelledby="s3">
+    <h2 id="s3">3 · »Tilpas til i dag« foldet ud</h2>
+    <p class="mk-note">Alle rettens linjer (fyld kun det valgte), skaleret til dagens portioner. Tryk på en mængde for at rette den, × fjerner, Fortryd bringer tilbage. Intet gemmes, før man trykker Gem nederst i arket.</p>
+    <div class="mk-row pair">
+      <div class="mk-frame">
+        <p class="mk-cap">Mandag <span>· mozzarella rettes lige nu</span></p>
+        <div class="sheet day-sheet static" role="group" aria-label="Tilpas til i dag">
+          <div class="sheet-body" style="padding-top: var(--s-4)">
+            <section class="adj-sec" style="margin-top: 0">
+              <button type="button" class="adj-toggle" aria-expanded="true" aria-controls="c-adj">
+                <span class="t"><strong>Tilpas til i dag</strong><span><b class="cnt">4 ændringer</b> · opskriften ændres ikke</span></span>
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="adj-body" id="c-adj">
+                <p class="hint">Til 4 portioner: 2 i dag og 2 rester tirsdag.</p>
+
+                <div class="dead" role="group" aria-labelledby="c-dead">
+                  <h4 id="c-dead">Findes ikke længere i opskriften</h4>
+                  <ul>
+                    <li><p>Oregano rettet til 2 tsk. Bruges ikke.</p><button type="button" class="text-btn" aria-label="Fjern rettelsen af oregano">Fjern</button></li>
+                  </ul>
+                </div>
+
+                <h4 class="grp-name">Dej</h4>
+                <ul class="adj-list">
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af hvedemel, 400 g"><span>400 g</span></button><span class="nm">hvedemel</span><button type="button" class="icon-btn" aria-label="Fjern hvedemel i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af vand, 2½ dl"><span>2½ dl</span></button><span class="nm">lunkent vand</span><button type="button" class="icon-btn" aria-label="Fjern vand i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af gær, 25 g"><span>25 g</span></button><span class="nm">gær</span><button type="button" class="icon-btn" aria-label="Fjern gær i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af salt, 1 tsk"><span>1 tsk</span></button><span class="nm">salt <span class="note">basisvare</span></span><button type="button" class="icon-btn" aria-label="Fjern salt i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                </ul>
+
+                <h4 class="grp-name">Til toppen</h4>
+                <ul class="adj-list">
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af hakkede tomater, 1 dåse"><span>1 dåse</span></button><span class="nm">hakkede tomater</span><button type="button" class="icon-btn" aria-label="Fjern hakkede tomater i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj removed"><span class="amt-plain">2 fed</span><span class="nm"><span class="sr-only">Fjernet i dag: </span>hvidløg</span><button type="button" class="text-btn" aria-label="Fortryd: tag hvidløg med igen">Fortryd</button></li>
+                  <li class="adj editing">
+                    <label class="lbl" for="c-moz">Mozzarella <span class="note">til 4 portioner</span></label>
+                    <div class="edit-row">
+                      <div class="unit-input"><input id="c-moz" inputmode="decimal" value="300" autocomplete="off" enterkeyhint="done"><span aria-hidden="true">g</span></div>
+                      <button type="button" class="btn-sec">OK</button>
+                    </div>
+                    <button type="button" class="text-btn">Som i opskriften: 250 g</button>
+                  </li>
+                </ul>
+
+                <h4 class="grp-name">Fyld</h4>
+                <ul class="adj-list">
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af skinke, 400 g, før 500 g"><span>400 g</span><del class="was" aria-hidden="true">500 g</del></button><span class="nm">skinke</span><button type="button" class="icon-btn" aria-label="Fjern skinke i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af champignon, 250 g"><span>250 g</span></button><span class="nm">champignon</span><button type="button" class="icon-btn" aria-label="Fjern champignon i dag"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                </ul>
+
+                <h4 class="grp-name">Tilføjet i dag</h4>
+                <ul class="adj-list">
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af majs, 1 dåse"><span>1 dåse</span></button><span class="nm">majs</span><button type="button" class="icon-btn" aria-label="Fjern majs"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                  <li class="adj"><button type="button" class="amt-btn" aria-label="Ret mængden af rucola, 1 pose"><span>1 pose</span></button><span class="nm">rucola <span class="note">Ukendt vare, kommer under Kolonial</span></span><button type="button" class="icon-btn" aria-label="Fjern rucola"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>
+                </ul>
+
+                <div class="adj-add"><button type="button" class="chip-add" aria-expanded="false">+ Tilføj en linje</button></div>
+              </div>
+              <button type="button" class="text-btn save-as">Gem som fast valg …</button>
+            </section>
+          </div>
+          <div class="sheet-foot"><button type="button" class="btn-primary">Gem</button></div>
+        </div>
+      </div>
+
+      <div class="mk-frame">
+        <p class="mk-cap">Tilføj en linje <span>· og fejl i en mængde</span></p>
+        <div class="mk-state">
+          <div class="adj-add" style="margin-top: 0"><button type="button" class="chip-add" aria-expanded="true">+ Tilføj en linje</button></div>
+          <div class="panel">
+            <label for="d-add">Ny linje</label>
+            <input class="input" id="d-add" value="1 dåse majs" autocomplete="off" enterkeyhint="done" aria-describedby="d-add-h">
+            <p class="hint" id="d-add-h">Skriv som i opskriften. Til 4 portioner.</p>
+            <div class="panel-acts"><button type="button" class="btn-sec">Tilføj</button><button type="button" class="text-btn">Annuller</button></div>
+          </div>
+          <div class="panel">
+            <label for="d-add2">Ny linje</label>
+            <input class="input" id="d-add2" value="majs" aria-invalid="true" aria-describedby="d-add2-e">
+            <p class="err-msg" id="d-add2-e">Skriv mængde og vare, fx »1 dåse majs«.</p>
+            <div class="panel-acts"><button type="button" class="btn-sec">Tilføj</button><button type="button" class="text-btn">Annuller</button></div>
+          </div>
+          <ul class="adj-list" style="margin-top: var(--s-4)">
+            <li class="adj editing">
+              <label class="lbl" for="d-moz">Mozzarella <span class="note">til 4 portioner</span></label>
+              <div class="edit-row">
+                <div class="unit-input"><input id="d-moz" inputmode="decimal" value="0" aria-invalid="true" aria-describedby="d-moz-e"><span aria-hidden="true">g</span></div>
+                <button type="button" class="btn-sec">OK</button>
+              </div>
+              <p class="err-msg" id="d-moz-e">Skriv et tal over 0, eller fjern linjen.</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 4. Tilstande ================= -->
+  <section class="mk-sec" aria-labelledby="s4">
+    <h2 id="s4">4 · Faste valg, gem og fejl</h2>
+    <div class="mk-states">
+      <div class="mk-state">
+        <p class="mk-cap">Gem som fast valg <span>· gemmes med det samme</span></p>
+        <h3 class="sheet-label" style="margin-top: 0">Faste valg</h3>
+        <div class="panel">
+          <label for="e-name">Navn</label>
+          <input class="input" id="e-name" value="Vores sædvanlige" maxlength="50" autocomplete="off" aria-describedby="e-name-h">
+          <p class="hint" id="e-name-h">Fyld og rettelser til Testpizza. Dagen gemmer du stadig med Gem.</p>
+          <div class="panel-acts"><button type="button" class="btn-sec">Opret</button><button type="button" class="text-btn">Annuller</button></div>
+        </div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Navnet findes <span>· og et fast valg slettes</span></p>
+        <div class="panel" style="margin-top: 0">
+          <label for="f-name">Navn</label>
+          <input class="input" id="f-name" value="Uden svampe" aria-invalid="true" aria-describedby="f-name-e">
+          <p class="err-msg" id="f-name-e">»Uden svampe« findes allerede. Vælg et andet navn.</p>
+          <div class="panel-acts"><button type="button" class="btn-sec">Opret</button><button type="button" class="text-btn">Annuller</button></div>
+        </div>
+        <div class="confirm" role="group" aria-labelledby="f-c">
+          <p id="f-c">Slet »Uden svampe« fra Testpizza?</p>
+          <button type="button" class="text-btn danger">Slet</button><button type="button" class="text-btn">Behold</button>
+        </div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Gemmer <span>· arket kan ikke lukkes imens</span></p>
+        <p class="adj-status">2 af 3 valgt</p>
+        <div class="sheet-foot"><button type="button" class="btn-primary" disabled>Gemmer …</button></div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Kunne ikke gemme <span>· kladden bliver stående</span></p>
+        <p class="err-msg" role="alert">Mandag blev ikke gemt. Tjek forbindelsen, og prøv igen.</p>
+        <div class="sheet-foot"><button type="button" class="btn-primary">Gem</button></div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Opskriften er ændret imens <span>· 409</span></p>
+        <p class="err-msg" role="alert">Testpizza er ændret, mens du tilpassede. Tjek linjerne, og gem igen.</p>
+        <p class="adj-status">Arket er hentet igen. Rettelser, der ikke passer længere, står under »Findes ikke længere«.</p>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Uden net <span>· som resten af Tavlen</span></p>
+        <p class="cache-status">Viser data fra kl. 17.42. Ingen forbindelse, så dagen kan ikke ændres lige nu.</p>
+        <div class="sheet-foot"><button type="button" class="btn-primary" disabled>Gem</button></div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Henter dagens ingredienser</p>
+        <h3 class="sheet-label" style="margin-top: 0">Vælg fyld</h3>
+        <p class="adj-status" role="status">Henter fyld og ingredienser …</p>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Skift ret på en tilpasset dag</p>
+        <p class="sheet-warning" style="margin-top: 0">Mandagens fyld og rettelser forsvinder, når du gemmer.</p>
+        <div class="chosen t5" style="margin-bottom: 0">
+          <div class="chosen-text"><span class="chosen-lbl">Valgt</span><span class="chosen-nm">Fiskefrikadeller med kartofler</span></div>
+          <button type="button" class="text-btn">Fjern</button>
+        </div>
+      </div>
+      <div class="mk-state">
+        <p class="mk-cap">Restedag <span>· tirsdag</span></p>
+        <div class="chosen t2" style="margin-bottom: 0">
+          <div class="chosen-text">
+            <span class="chosen-lbl">Valgt</span><span class="chosen-nm">Rester fra mandag</span><span class="chosen-sub">Testpizza</span>
+            <span class="chosen-note">Fyld og rettelser følger mandag.</span>
+          </div>
+          <button type="button" class="text-btn" aria-label="Fjern rester fra mandag">Fjern</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 5. Formularen ================= -->
+  <section class="mk-sec" aria-labelledby="s5">
+    <h2 id="s5">5 · Formularen: »Vælg selv« på en gruppe</h2>
+    <p class="mk-note">Kontakten skriver »(vælg)« ind i eller ud af gruppens overskrift i tekstfeltet. Teksten er stadig sandheden; kontakten er en genvej.</p>
+    <div class="mk-row">
+      <div class="form-frame">
+        <div class="form-cols form">
+          <div class="field" style="margin-top: 0">
+            <label for="g-ing">Ingredienser</label>
+            <p class="help" id="g-ing-h">Én pr. linje. En linje med kolon til sidst bliver en gruppe, fx »Dressing:«. Skriv »(vælg)« efter navnet, hvis I vælger fra gruppen hver gang.</p>
+            <textarea class="area" id="g-ing" rows="13" aria-describedby="g-ing-h" spellcheck="false">Dej:
+400 g hvedemel
+2½ dl lunkent vand
+25 g gær
+1 tsk salt
+
+Til toppen:
+1 dåse hakkede tomater
+2 fed hvidløg
+250 g revet mozzarella
+
+Fyld (vælg):
+500 g skinke
+250 g champignon
+1 dåse ananas</textarea>
+          </div>
+          <section class="preview" aria-labelledby="g-pv">
+            <h2 id="g-pv">Sådan læser vi den</h2>
+            <h3 class="pv-sub">Ingredienser</h3>
+            <div class="pv-grp">
+              <h4 class="grp-name">Til toppen</h4>
+              <ul class="pv-list">
+                <li class="pv"><div class="main"><span class="amt">1 dåse</span><span class="nm">hakkede tomater</span></div></li>
+                <li class="pv"><div class="main"><span class="amt">250 g</span><span class="nm">revet mozzarella</span></div></li>
+              </ul>
+            </div>
+            <div class="pv-grp">
+              <div class="pv-grp-head">
+                <h4 class="grp-name" id="g-fyld">Fyld</h4>
+                <label class="choose-sw" for="g-sw">Vælg selv <span class="switch-wrap"><input type="checkbox" role="switch" class="switch" id="g-sw" checked aria-describedby="g-sw-h"></span></label>
+              </div>
+              <p class="why choose" id="g-sw-h">I vælger fyldet for hver dag på ugeplanen. Kun det valgte kommer på listen.</p>
+              <ul class="pv-list">
+                <li class="pv"><div class="main"><span class="amt">500 g</span><span class="nm">skinke</span></div></li>
+                <li class="pv"><div class="main"><span class="amt">250 g</span><span class="nm">champignon</span></div></li>
+                <li class="pv"><div class="main"><span class="amt">1 dåse</span><span class="nm">ananas</span></div></li>
+              </ul>
+            </div>
+            <div class="pv-grp">
+              <div class="pv-grp-head">
+                <h4 class="grp-name">Dej</h4>
+                <label class="choose-sw" for="g-sw2">Vælg selv <span class="switch-wrap"><input type="checkbox" role="switch" class="switch" id="g-sw2"></span></label>
+              </div>
+              <ul class="pv-list">
+                <li class="pv"><div class="main"><span class="amt">400 g</span><span class="nm">hvedemel</span></div></li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 6. Opskriften fra dagen og kogetilstanden ================= -->
+  <section class="mk-sec" aria-labelledby="s6">
+    <h2 id="s6">6 · Opskriften åbnet fra mandag og kogetilstanden</h2>
+    <p class="mk-note"><code>opskrift.html?id=13&amp;dato=2026-11-16</code>. Beskeden står under forsiden og siger kort, hvad der er anderledes. Fjernede linjer er væk fra listen (de står i beskeden), rettede mængder har den gamle streget over.</p>
+    <div class="mk-row">
+      <div class="app recipe t2 mk-frame">
+        <header class="hero flat"><h1>Testpizza</h1></header>
+        <div class="recipe-cols">
+          <div class="left">
+            <div class="dish-head">
+              <section class="day-note" aria-labelledby="h-note">
+                <h2 id="h-note">Tilpasset til mandag</h2>
+                <ul>
+                  <li>Fyld: skinke og champignon</li>
+                  <li>Skinke <b>400 g</b>, mozzarella <b>300 g</b></li>
+                  <li>Uden hvidløg</li>
+                  <li>Tilføjet: majs og rucola</li>
+                </ul>
+                <a class="chosen-link" href="#s6">Se opskriften uden tilpasning</a>
+              </section>
+            </div>
+            <div class="portions">
+              <span class="lbl" id="h-por">Portioner<small>2 mandag og 2 rester tirsdag</small></span>
+              <div class="stepper" role="group" aria-labelledby="h-por"><button type="button" aria-label="Færre portioner">−</button><output class="num">4 pers.</output><button type="button" aria-label="Flere portioner">+</button></div>
+            </div>
+            <section class="sec" aria-labelledby="h-ing">
+              <h2 id="h-ing">Ingredienser</h2>
+              <div class="grp">
+                <h3 class="grp-name">Dej</h3>
+                <ul class="ings">
+                  <li class="ing"><span class="amt">400 g</span><span class="nm">hvedemel</span></li>
+                  <li class="ing"><span class="amt">2½ dl</span><span class="nm">lunkent vand</span></li>
+                  <li class="ing"><span class="amt">25 g</span><span class="nm">gær</span></li>
+                  <li class="ing"><span class="amt">1 tsk</span><span class="nm">salt</span></li>
+                </ul>
+              </div>
+              <div class="grp">
+                <h3 class="grp-name">Til toppen</h3>
+                <ul class="ings">
+                  <li class="ing"><span class="amt">1 dåse</span><span class="nm">hakkede tomater</span></li>
+                  <li class="ing"><span class="amt">300 g<del class="was"><span class="sr-only">før </span>250 g</del></span><span class="nm">revet mozzarella</span></li>
+                </ul>
+              </div>
+              <div class="grp">
+                <h3 class="grp-name">Fyld <span class="mk-choose">valgt til mandag</span></h3>
+                <ul class="ings">
+                  <li class="ing"><span class="amt">400 g<del class="was"><span class="sr-only">før </span>500 g</del></span><span class="nm">skinke</span></li>
+                  <li class="ing"><span class="amt">250 g</span><span class="nm">champignon</span></li>
+                </ul>
+              </div>
+              <div class="grp">
+                <h3 class="grp-name">Tilføjet til mandag</h3>
+                <ul class="ings">
+                  <li class="ing"><span class="amt">1 dåse</span><span class="nm">majs</span></li>
+                  <li class="ing"><span class="amt">1 pose</span><span class="nm">rucola</span></li>
+                </ul>
+              </div>
+            </section>
+          </div>
+          <div class="right">
+            <section class="sec steps-sec" aria-labelledby="h-steps">
+              <h2 id="h-steps">Sådan gør du</h2>
+              <p class="sec-note">Mængderne med fed følger antal portioner. Andre tal i teksten, fx tider og grader, ændres ikke.</p>
+              <ol class="steps">
+                <li class="step"><span class="n">1</span><p>Rør <strong>25 g</strong> gær ud i <strong>2½ dl</strong> lunkent vand, og ælt <strong>400 g</strong> hvedemel og <strong>1 tsk</strong> salt i. Lad dejen hæve i 45 minutter.</p></li>
+                <li class="step"><span class="n">2</span><p>Kog <strong>1 dåse</strong> hakkede tomater ind med hvidløg i 10 minutter.</p></li>
+                <li class="step"><span class="n">3</span><p>Rul dejen ud til to bunde, og smør tomatsaucen på.</p></li>
+                <li class="step"><span class="n">4</span><p>Fordel <strong>300 g</strong> revet mozzarella, <strong>400 g</strong> skinke, <strong>250 g</strong> champignon og ananas over bundene.</p></li>
+                <li class="step"><span class="n">5</span><p>Bag i ovnen ved 250 grader i 10-12 minutter. Server straks.</p></li>
+              </ol>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mk-row pair">
+      <div class="mk-frame">
+        <p class="mk-cap">Kogetilstand, trin 4 <span>· samme version som opskriften</span></p>
+        <div class="cook t2">
+          <div class="cook-bar">
+            <button type="button" class="x" aria-label="Luk kogetilstanden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <span class="awake">Skærmen holdes tændt</span>
+            <button type="button" class="pers-btn">4 pers. <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          </div>
+          <div class="progress" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div>
+          <h1 class="step-head">Trin 4 <span class="add">af 5</span></h1>
+          <p class="step-text">Fordel <strong>300&nbsp;g revet</strong> mozzarella, <strong>400&nbsp;g skinke</strong>, <strong>250&nbsp;g champignon</strong> og ananas over bundene.</p>
+          <section class="for-step" aria-labelledby="k-fs">
+            <h2 id="k-fs">Til dette trin</h2>
+            <ul>
+              <li><span class="amt">300 g</span><span class="nm">revet mozzarella</span></li>
+              <li><span class="amt">400 g</span><span class="nm">skinke</span></li>
+              <li><span class="amt">250 g</span><span class="nm">champignon</span></li>
+            </ul>
+          </section>
+          <div class="nav-static nav-row">
+            <button type="button" class="btn-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Tilbage</button>
+            <button type="button" class="btn-primary">Næste <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="mk-frame">
+        <p class="mk-cap">Opskriften uden dag <span>· og intet fyld valgt</span></p>
+        <div class="mk-state">
+          <div class="grp">
+            <h3 class="grp-name" style="margin-top: 0">Fyld <span class="mk-choose">vælg selv</span></h3>
+            <ul class="ings">
+              <li class="ing"><span class="amt">500 g</span><span class="nm">skinke</span></li>
+              <li class="ing"><span class="amt">250 g</span><span class="nm">champignon</span></li>
+              <li class="ing"><span class="amt">1 dåse</span><span class="nm">ananas</span></li>
+            </ul>
+          </div>
+          <div class="grp">
+            <h3 class="grp-name">Fyld <span class="mk-choose">valgt til onsdag</span></h3>
+            <p class="grp-empty">Intet fyld valgt til onsdag. <a class="chosen-link" href="#s2" style="display: inline-flex">Vælg på ugeplanen</a></p>
+          </div>
+          <p class="cook-day" style="margin-top: var(--s-5)">Start-fladen i kogetilstanden: under »5 trin, ét ad gangen« står »Tilpasset til mandag«.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

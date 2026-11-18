@@ -73,12 +73,19 @@ export function ingredientRow(ingredient, amount, { className = "", unknown = fa
     return li;
 }
 
-/** Ingredienserne i grupper (`groups` fra groupsOf i recipe-steps.js) som .grp med overskrift og .ings-liste. */
+/**
+ * Ingredienserne i grupper (`groups` fra groupsOf i recipe-steps.js) som .grp med overskrift og .ings-liste. En
+ * "vælg selv"-gruppe (trin 7d) får mærket "vælg selv" i overskriften og viser alle sine linjer.
+ */
 export function ingredientGroupNodes(groups, amountFor, { unknown = false } = {}) {
     const nodes = [];
     for (const [group, items] of groups) {
         const wrap = el("div", "grp");
-        if (group) wrap.append(el("h3", "grp-name", group));
+        if (group) {
+            const heading = el("h3", "grp-name", group);
+            if (items.some((i) => i.choosable === true)) heading.append(" ", el("span", "mk-choose", "vælg selv"));
+            wrap.append(heading);
+        }
         const ul = el("ul", "ings");
         for (const i of items) ul.append(ingredientRow(i, amountFor(i), { className: "ing", unknown }));
         wrap.append(ul);

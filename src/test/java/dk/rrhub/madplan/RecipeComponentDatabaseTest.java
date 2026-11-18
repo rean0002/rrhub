@@ -179,7 +179,7 @@ class RecipeComponentDatabaseTest {
         List<String> lines = new ArrayList<>();
         for (int component : components) {
             lines.add("""
-                    {"rawText": "%s portion del", "amount": %s, "unitLabel": "portion", "name": "del",
+                    {"choosable": false, "rawText": "%s portion del", "amount": %s, "unitLabel": "portion", "name": "del",
                      "componentRecipeId": %d, "stepIndexes": [0]}""".formatted(times, times, component));
         }
         return """
@@ -210,9 +210,9 @@ class RecipeComponentDatabaseTest {
                 {"name": "Testgryde", "servings": 2,
                  "steps": [{"text": "Hak testavocadoen."}, {"text": "Steg testavocadoen med testlime."}],
                  "ingredients": [
-                   {"rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
+                   {"choosable": false, "rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
                     "stepIndexes": [1, 0, 1]},
-                   {"rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
+                   {"choosable": false, "rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
                     "stepIndexes": [1]}
                  ]}""".formatted(avocado, lime);
         int gryde = create(body);
@@ -237,9 +237,9 @@ class RecipeComponentDatabaseTest {
                 {"name": "Testgryde", "servings": 2,
                  "steps": [{"text": "Hak testavocadoen."}, {"text": "Pres testlimen."}, {"text": "Bland det hele."}],
                  "ingredients": [
-                   {"rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
+                   {"choosable": false, "rawText": "1 testavocado", "amount": 1, "unit": "STK", "name": "testavocado", "itemId": %d,
                     "stepIndexes": [0, 2]},
-                   {"rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
+                   {"choosable": false, "rawText": "1 testlime", "amount": 1, "unit": "STK", "name": "testlime", "itemId": %d,
                     "stepIndexes": []}
                  ]}""".formatted(avocado, lime);
         JsonNode updated = expect(200, perform(put("/api/recipes/" + gryde), changed));
@@ -344,6 +344,68 @@ class RecipeComponentDatabaseTest {
         expect(200, perform(post(WEEK + "/shopping-list/regenerate"), null));
         list = expect(200, perform(get(WEEK + "/shopping-list"), null));
         assertEquals("8 stk", line(list, "Testavocado").get("amountText").asText());
+    }
+
+    // ---------- "Vælg selv"-grupper (trin 7d) ----------
+
+    @Test
+    void vælgSelvGruppeGemmesHentesOgTællerHeleGruppenIndtilTrin7e() throws Exception {
+        String body = """
+                {"name": "Testpizza", "servings": 2, "steps": [{"text": "Fordel fyldet."}],
+                 "ingredients": [
+                   {"choosable": true, "rawText": "1 testavocado", "group": "Fyld", "amount": 1, "unit": "STK",
+                    "name": "testavocado", "itemId": %d, "stepIndexes": [0]},
+                   {"choosable": true, "rawText": "1 testlime", "group": "Fyld", "amount": 1, "unit": "STK",
+                    "name": "testlime", "itemId": %d, "stepIndexes": [0]},
+                   {"choosable": false, "rawText": "2 fed testhvidløg", "group": "Dej", "amount": 2, "unitLabel": "fed",
+                    "name": "testhvidløg", "itemId": %d}
+                 ]}""".formatted(avocado, lime, hvidloeg);
+        int pizza = create(body);
+        JsonNode detail = expect(200, perform(get("/api/recipes/" + pizza), null));
+        assertTrue(detail.get("ingredients").get(0).get("choosable").asBoolean());
+        assertTrue(detail.get("ingredients").get(1).get("choosable").asBoolean());
+        assertFalse(detail.get("ingredients").get(2).get("choosable").asBoolean());
+        String saved = "SELECT count(*) FROM recipe_ingredient WHERE recipe_id = ? AND choosable";
+        assertEquals(2, jdbc.queryForObject(saved, Integer.class, pizza));
+
+        // En side uden feltet (åbnet før trin 7d) afvises, og markeringen bliver stående
+        JsonNode stale = expect(400, perform(put("/api/recipes/" + pizza),
+                body.replace("\"choosable\": true, ", "").replace("\"choosable\": false, ", "")));
+        assertEquals("Siden er forældet. Kopiér teksten, og genindlæs siden.", stale.get("message").asText());
+        assertEquals(2, jdbc.queryForObject(saved, Integer.class, pizza));
+
+        // Uens i gruppen giver 400 ved linjen og ændrer intet
+        JsonNode mixed = expect(400, perform(put("/api/recipes/" + pizza),
+                body.replaceFirst("\"choosable\": true", "\"choosable\": false")));
+        assertEquals("Hele gruppen skal være »vælg selv«, eller ingen af linjerne.",
+                mixed.get("fields").get("ingredients[1].choosable").asText());
+        assertEquals(2, jdbc.queryForObject(saved, Integer.class, pizza));
+
+        // Indtil dagens valg (trin 7e) kommer hele gruppen på listen
+        expect(200, perform(put(WEEK + "/days/1"), "{\"persons\": 2, \"recipeId\": " + pizza + "}"));
+        JsonNode list = expect(200, perform(get(WEEK + "/shopping-list"), null));
+        assertEquals("1 stk", line(list, "Testavocado").get("amountText").asText());
+        assertEquals("1 stk", line(list, "Testlime").get("amountText").asText());
+        assertEquals("2 fed", line(list, "Testhvidløg").get("amountText").asText());
+
+        // PUT slår gruppen fra igen
+        expect(200, perform(put("/api/recipes/" + pizza), body.replace("\"choosable\": true", "\"choosable\": false")));
+        assertEquals(0, jdbc.queryForObject(saved, Integer.class, pizza));
+    }
+
+    @Test
+    void databasenAfviserVælgSelvUdenGruppe() {
+        int ret = recipe("Testret", 2);
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO recipe_ingredient (recipe_id, position, raw_text, name, choosable)
+                VALUES (?, 0, 'salt', 'salt', true)""", ret));
+        jdbc.update("""
+                INSERT INTO recipe_ingredient (recipe_id, position, group_name, raw_text, name, choosable)
+                VALUES (?, 0, 'Fyld', 'salt', 'salt', true)""", ret);
+        // Standardværdien er false
+        jdbc.update("INSERT INTO recipe_ingredient (recipe_id, position, raw_text, name) VALUES (?, 1, 'x', 'x')", ret);
+        assertEquals(List.of(true, false), jdbc.queryForList(
+                "SELECT choosable FROM recipe_ingredient WHERE recipe_id = ? ORDER BY position", Boolean.class, ret));
     }
 
     // ---------- Validering og sletning ----------

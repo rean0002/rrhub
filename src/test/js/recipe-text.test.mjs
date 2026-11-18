@@ -7,6 +7,7 @@ import {
     unlinkItems, itemErrorIndexes, ingredientKeys, stepKeys, applyStepOverrides, setStepLink, overridesFromSaved,
     stepPickerOptions, fieldsHaveText, splitToFields, splitResultText, skippedSummary, stepIndexesOf, firstStepIndex,
     stepNumbersText, savedLinks, linkTo, linkAlias, suggestedItem,
+    CHOOSE_MARK, groupHeading, headingParts, setChooseMark, showsChooseSwitch, chooseHelp, CHOOSE_NOT_FOUND,
 } from "../../main/resources/static/js/recipe-text.js";
 
 const ing = (name, extra = {}) => ({
@@ -223,7 +224,7 @@ test("forespørgslen sender det, forhåndsvisningen viser", () => {
         steps: [{ text: "Hak løget." }, { text: "Steg løget." }],
         ingredients: [{
             rawText: "1 løg", group: null, amountMin: null, amount: 1, unit: "STK", unitLabel: null, name: "løg",
-            note: null, itemId: 3, stepIndexes: [0, 1], componentRecipeId: null,
+            note: null, itemId: 3, stepIndexes: [0, 1], componentRecipeId: null, choosable: false,
         }],
     });
 });
@@ -827,4 +828,98 @@ test("del-opskrift (QA B1): en gemt linje, som parseren deler i to (»+« i navn
     assert.equal(result[0].amount, 1);
     assert.deepEqual(result[0].stepIndexes, [0]);
     assert.equal(result[0].itemId, null);
+});
+
+// ---------- "Vælg selv"-grupper (trin 7d) ----------
+
+test("vælg selv: en gemt gruppe genåbnes med »(vælg)« i overskriften", () => {
+    const fields = recipeToFields({
+        name: "Testpizza", servings: 4,
+        ingredients: [
+            { position: 0, group: "Dej", rawText: "400 g hvedemel", choosable: false },
+            { position: 1, group: "Fyld", rawText: "500 g skinke", choosable: true },
+            { position: 2, group: "Fyld", rawText: "250 g champignon", choosable: true },
+        ],
+        steps: [],
+    });
+    assert.equal(fields.ingredientsText, "Dej:\n400 g hvedemel\n\nFyld (vælg):\n500 g skinke\n250 g champignon");
+});
+
+test("vælg selv: overskriften skrives med og uden mærket", () => {
+    assert.equal(CHOOSE_MARK, "(vælg)");
+    assert.equal(groupHeading("Fyld", true), "Fyld (vælg):");
+    assert.equal(groupHeading("Fyld", false), "Fyld:");
+});
+
+test("vælg selv: en overskrift læses som parseren (regel 1)", () => {
+    assert.deepEqual(headingParts("Fyld (vælg):"), { name: "Fyld", chosen: true });
+    assert.deepEqual(headingParts("• Fyld (VÆLG) :"), { name: "Fyld", chosen: true });
+    assert.deepEqual(headingParts("Fyld(vælg):"), { name: "Fyld", chosen: true });
+    assert.deepEqual(headingParts("✅ Til  toppen:"), { name: "Til toppen", chosen: false });
+    assert.deepEqual(headingParts("-Sauce:"), { name: "Sauce", chosen: false });
+    assert.deepEqual(headingParts("Sauce (vælg) til kød:"), { name: "Sauce (vælg) til kød", chosen: false });
+    assert.equal(headingParts("2 dl fløde:"), null);
+    assert.equal(headingParts("½ Fyld:"), null);
+    assert.equal(headingParts("500 g skinke"), null);
+    assert.equal(headingParts("(vælg):"), null);
+});
+
+test("vælg selv: samme gruppenavn som IngredientParser (paritet med IngredientParserTest)", () => {
+    // Samme tre linjer som IngredientParserTest.VælgSelv.sammeOverskriftsreglerSomFormularen
+    assert.deepEqual(headingParts("# Fyld:"), { name: "# Fyld", chosen: false });
+    assert.deepEqual(headingParts('"Fyld":'), { name: '"Fyld"', chosen: false });
+    assert.equal(headingParts("+ Fyld:"), null); // "+" først sætter linjen sammen med den forrige, ingen gruppe
+});
+
+test("vælg selv: kontakten skriver mærket ind og ud af gruppens overskrifter og rører ikke resten", () => {
+    const text = "Dej:\n400 g hvedemel\n\nFyld:\n500 g skinke\n1 dåse ananas\nFyld:\n1 dl majs";
+    const on = setChooseMark(text, "Fyld", true);
+    assert.equal(on, "Dej:\n400 g hvedemel\n\nFyld (vælg):\n500 g skinke\n1 dåse ananas\nFyld (vælg):\n1 dl majs");
+    assert.equal(setChooseMark(on, "Fyld", false), text);
+    assert.equal(setChooseMark(text, "Dej", false), text); // allerede uden mærke
+    assert.equal(setChooseMark("• Fyld:\n1 skinke", "Fyld", true), "• Fyld (vælg):\n1 skinke");
+    assert.equal(setChooseMark("# Fyld:\n1 skinke", "# Fyld", true), "# Fyld (vælg):\n1 skinke");
+    assert.equal(setChooseMark('"Fyld":\n1 skinke', '"Fyld"', true), '"Fyld" (vælg):\n1 skinke');
+    assert.equal(setChooseMark("Fyld(VÆLG) :\n1 skinke", "Fyld", false), "Fyld:\n1 skinke");
+    assert.equal(setChooseMark(text, "Findes ikke", true), text); // uændret: formularen sætter kontakten tilbage
+    assert.equal(setChooseMark("# Fyld:\n1 skinke", "Fyld", true), "# Fyld:\n1 skinke");
+});
+
+test("vælg selv: hjælpeteksten nævner gruppen og lover ikke listen før trin 7e", () => {
+    assert.equal(chooseHelp("Fyld"),
+        "I vælger fra »Fyld« for hver dag på ugeplanen. Indtil videre kommer hele gruppen på indkøbslisten.");
+    assert.equal(CHOOSE_NOT_FOUND, "Skriv »(vælg)« i overskriften.");
+});
+
+test("vælg selv: forhåndsvisningens gruppe ved, om den er valgbar", () => {
+    const groups = previewGroups([
+        ing("skinke", { group: "Fyld", choosable: true }), ing("ananas", { group: "Fyld", choosable: true }),
+        ing("mel", { group: "Dej" }), ing("salt"),
+    ]);
+    assert.deepEqual(groups.map((g) => [g.group, g.choosable]), [["Fyld", true], ["Dej", false], [null, false]]);
+});
+
+test("vælg selv: kontakten vises ved mindst to linjer, eller når gruppen allerede er valgbar", () => {
+    const groups = previewGroups([
+        ing("skinke", { group: "Fyld" }), ing("ananas", { group: "Fyld" }),
+        ing("mel", { group: "Dej" }),
+        ing("parmesan", { group: "Topping", choosable: true }),
+        ing("salt"), ing("peber"),
+    ]);
+    assert.deepEqual(groups.map(showsChooseSwitch), [true, false, true, false]);
+});
+
+test("vælg selv: forespørgslen sender choosable, men kun på en linje med gruppe", () => {
+    const parsed = {
+        ingredients: [
+            ing("skinke", { group: "Fyld", choosable: true }),
+            ing("mel", { group: "Dej", choosable: false }),
+            ing("salt", { choosable: true }),
+            ing("peber"),
+        ],
+        steps: [],
+        notes: null,
+    };
+    const request = buildRecipeRequest({ name: "Testpizza", servings: 4, sourceUrl: "", tips: "" }, parsed);
+    assert.deepEqual(request.ingredients.map((i) => i.choosable), [true, false, false, false]);
 });

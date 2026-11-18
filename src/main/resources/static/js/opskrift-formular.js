@@ -29,6 +29,10 @@
  * vareknapper, og som en chip på trinnet med en note om, hvor dens trin havner. En "portion"-linje uden opskrift er en
  * ukendt ingrediens med en tekst om navnet.
  *
+ * "Vælg selv"-grupper (trin 7d): en gruppe med mindst to linjer får kontakten "Vælg selv" i forhåndsvisningen. Den
+ * skriver "(vælg)" ind i eller ud af gruppens overskrift i tekstfeltet ("Fyld (vælg):") og tolker igen, så teksten er
+ * sandheden. En gemt "vælg selv"-gruppe åbnes igen med "(vælg)" i overskriften.
+ *
  * "Slet opskrift" står nederst på en gemt opskrift og går til listen bagefter.
  *
  * Sikkerhed: al tekst fra brugeren og serveren sættes med textContent, aldrig innerHTML.
@@ -45,6 +49,7 @@ import {
     isComponent, isSelfComponent, portionAmount, savedComponents, applySavedComponents,
     isIntervalComponent, INTERVAL_COMPONENT_TEXT, isUnmatchedPortion, unmatchedPortionText, SELF_COMPONENT_TEXT, componentStepNote,
     fieldsHaveText, splitToFields, splitResultText, skippedSummary,
+    setChooseMark, showsChooseSwitch, chooseHelp, CHOOSE_NOT_FOUND,
 } from "./recipe-text.js";
 
 const DEFAULT_SERVINGS = 4;
@@ -509,9 +514,13 @@ function renderJump() {
     jump.textContent = countSummary(ingredients, state.recipeId);
 }
 
-function groupNode({ group, entries }) {
+let chooseSwitchCount = 0;
+
+function groupNode(grp) {
+    const { group, entries } = grp;
     const wrap = el("div", "pv-grp");
-    if (group) wrap.append(el("h4", "grp-name", group));
+    if (showsChooseSwitch(grp)) wrap.append(...chooseHead(grp));
+    else if (group) wrap.append(el("h4", "grp-name", group));
     const ul = el("ul", "pv-list");
     for (const entry of entries) {
         if (entry.splitFrom && entry.items.length > 1) {
@@ -528,6 +537,69 @@ function groupNode({ group, entries }) {
     }
     wrap.append(ul);
     return wrap;
+}
+
+/**
+ * Gruppens overskrift med kontakten "Vælg selv" (trin 7d, design/v1b/tilpas-dag-spec.md afsnit 4) og, når den er slået
+ * til, hjælpeteksten under. Kontakten skriver "(vælg)" ind i eller ud af overskriften i tekstfeltet og tolker igen.
+ */
+function chooseHead({ group, choosable }) {
+    const n = ++chooseSwitchCount;
+    const head = el("div", "pv-grp-head");
+    const name = el("h4", "grp-name", group);
+    const label = el("label", "choose-sw", "Vælg selv ");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "switch";
+    input.id = `pv-choose-${n}`;
+    input.setAttribute("role", "switch");
+    input.checked = choosable;
+    input.dataset.group = group;
+    input.setAttribute("aria-label", `Vælg selv: ${group}`);
+    label.htmlFor = input.id;
+    const wrapSwitch = el("span", "switch-wrap");
+    wrapSwitch.append(input);
+    label.append(wrapSwitch);
+    head.append(name, label);
+    input.addEventListener("change", () => toggleChoosable(group, input));
+    if (!choosable) return [head];
+    const help = el("p", "why choose", chooseHelp(group));
+    help.id = `pv-choose-help-${n}`;
+    input.setAttribute("aria-describedby", help.id);
+    return [head, help];
+}
+
+/**
+ * Skriver "(vælg)" ind i eller ud af gruppens overskrift og tolker igen. Fokus bliver på gruppens kontakt. Findes
+ * overskriften ikke i tekstfeltet (fx rettet, men ikke tolket igen endnu), sættes kontakten tilbage med en kort besked.
+ */
+async function toggleChoosable(group, input) {
+    const on = input.checked;
+    const area = $("ing");
+    const next = setChooseMark(area.value, group, on);
+    if (next === area.value) {
+        input.checked = !on;
+        const head = input.closest(".pv-grp-head");
+        let note = head.parentElement.querySelector(".why.choose-missing");
+        if (!note) {
+            note = el("p", "why choose choose-missing");
+            note.setAttribute("role", "status");
+            head.after(note);
+        }
+        note.textContent = CHOOSE_NOT_FOUND;
+        return;
+    }
+    area.value = next;
+    state.dirty = true;
+    try {
+        await ensureParsed();
+    } catch (err) {
+        if (!(err instanceof ShownError)) throw err;
+        return;
+    }
+    const again = [...document.querySelectorAll("#pv-ingredients .choose-sw .switch")]
+        .find((input) => input.dataset.group === group);
+    again?.focus({ preventScroll: true });
 }
 
 /**

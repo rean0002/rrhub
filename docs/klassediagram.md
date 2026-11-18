@@ -420,8 +420,10 @@ classDiagram
         -Unit unit
         -String unitLabel
         -String note
+        -boolean choosable
         +getComponentRecipeId() Integer
         +isComponent() boolean
+        +isChoosable() boolean
     }
 
     Recipe "*" --> "1" Household
@@ -490,6 +492,8 @@ classDiagram
 Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen sender sine `stepIndexes` pr. ingrediens. Den husker selv rettelserne på tværs af tolkninger og ved redigering ud fra ingrediensens gruppe + `rawText` og trinnets tekst (`applyStepOverrides` og `overridesFromSaved` i `recipe-text.js`).
 
 Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndexes`) med felt-stier som `ingredients[3].stepIndexes`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
+
+**"Vælg selv"-grupper (trin 7d).** `RecipeIngredient.choosable` markerer en gruppe, hvor man vælger for hver dag ("Fyld (vælg):"). `IngredientParser` fjerner "(vælg)" fra gruppens navn og sætter `choosable` på alle gruppens linjer (`ParsedIngredient`, `LinkedIngredient`). `RecipeIngredientRequest.choosable` er et `Boolean`, der skal stå der: mangler det, afviser `RecipeRequestValidator` hele opskriften som en forældet side, ellers kun med gruppe og ens i hele gruppen. Indtil trin 7e tæller `ShoppingListCalculator` alle linjer som før.
 
 **Del-opskrifter (trin 6h).** En ingrediens med `componentRecipe` er en anden af husstandens opskrifter ("1 portion guacamole"): `amount` er antal gange, `unitLabel` er "portion", og der er ingen vare, enhed eller interval. `RecipeRequestValidator` tjekker de regler og, at samme del-opskrift kun står én gang. `RecipeService` låser del-opskrifterne med `findAllForShare` (`FOR SHARE`, sorteret efter id) efter rettens egen `findForUpdate`, og tjekker derefter, at de findes i husstanden, ikke er retten selv, ikke selv har del-opskrifter (`findIdsWithComponents`), og at retten ikke selv bruges som del-opskrift (`findParentNames`). Alle fejl står ved `ingredients[i].componentRecipeId`. Kun ét niveau, og to samtidige PUT kan ikke tilsammen give to: den ene venter på den andens lås og ser bagefter dens resultat. `delete` giver 409 med rettenes navne, hvis opskriften bruges som del-opskrift (`RESTRICT` i databasen er sikkerhedsnettet). `GET` giver `components` (én pr. del-opskrift med ingredienser, trin med `mentions` og noter), bygget med samme hjælper som rettens egne ingredienser og trin. Del-opskrifterne hentes med to ekstra forespørgsler i alt (`findAllWithIngredients` og `findAllWithSteps`), fordi to lister ikke kan join-fetches sammen (`MultipleBagFetchException`). `IngredientParseService` slår opskrifternes navne op (`findIdsAndNames`, kun når en linje har "portion") og sætter `componentRecipeId` og `componentRecipeName` på `ParsedIngredient` og `LinkedIngredient`; en del-opskrift tæller ikke som ukendt.
 

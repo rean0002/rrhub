@@ -19,12 +19,13 @@ import static dk.rrhub.madplan.dto.Decimals.plain;
  * @param componentRecipeId   del-opskriften ("1 portion guacamole"), eller null. Dens ingredienser og trin står i
  *                            {@link RecipeDetail#components()}
  * @param componentRecipeName del-opskriftens navn, eller null
+ * @param choosable linjen hører til en "vælg selv"-gruppe ("Fyld (vælg):", trin 7d); ens for hele gruppen
  */
 public record RecipeIngredientResponse(Integer id, int position, String group, String rawText, String name,
                                        Integer itemId, String itemName, @JsonProperty("isStaple") boolean isStaple,
                                        BigDecimal amountMin, BigDecimal amount, Unit unit, String unitLabel,
                                        String note, List<Integer> stepIndexes, Integer componentRecipeId,
-                                       String componentRecipeName) {
+                                       String componentRecipeName, boolean choosable) {
 
     public static RecipeIngredientResponse of(RecipeIngredient i, List<Integer> stepIndexes) {
         Item item = i.getItem();
@@ -32,6 +33,6 @@ public record RecipeIngredientResponse(Integer id, int position, String group, S
                 i.getName(), item == null ? null : item.getId(), item == null ? null : item.getName(),
                 item != null && item.isStaple(), plain(i.getAmountMin()), plain(i.getAmount()), i.getUnit(),
                 i.getUnitLabel(), i.getNote(), stepIndexes, i.getComponentRecipeId(),
-                i.isComponent() ? i.getComponentRecipe().getName() : null);
+                i.isComponent() ? i.getComponentRecipe().getName() : null, i.isChoosable());
     }
 }

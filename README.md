@@ -96,7 +96,17 @@ RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt)
 
 Backup: hver nat krypteres et `pg_dump` med age og uploades til Backblaze B2 (14 dages opbevaring). Opsætning, gendannelsestest på Mac'en (`deploy/backup/restore-local.sh`) og gendannelse til produktion står i [docs/backup.md](docs/backup.md).
 
-## Hvad der virker nu (trin 12, 10b, 10, 6h og 6i)
+## Hvad der virker nu (trin 7d, 12, 10b, 10, 6h og 6i)
+
+### "Vælg selv"-grupper (trin 7d)
+
+En ingrediensgruppe kan markeres som "vælg selv", fx fyldet på en pizza, hvor I vælger for hver dag. **Kør migrationen `2026-11-18-vaelg-selv.sql` først** (se "Ændringer i databasen"). Den tilføjer kolonnen `recipe_ingredient.choosable` (standard false) uden at røre de gemte opskrifter, og appen starter ikke uden den.
+
+- **Skriv det i teksten:** `Fyld (vælg):` som gruppeoverskrift gør gruppen til "vælg selv". Gruppen hedder stadig "Fyld" ("(vælg)" gemmes ikke i navnet), og store og små bogstaver er ligegyldige (plan-v1, regel 1).
+- **Formularen:** i forhåndsvisningen har hver gruppe med mindst to linjer kontakten **Vælg selv**. Den skriver "(vælg)" ind i eller ud af gruppens overskrift i tekstfeltet og tolker igen, så teksten er sandheden. En gemt "vælg selv"-gruppe åbnes igen med "(vælg)" i overskriften. En gruppe med én linje kan godt være "vælg selv", hvis "(vælg)" skrives i teksten (så er linjen valgfri), og den får så også kontakten, så den kan slås fra.
+- **Opskriften og kogetilstanden:** gruppen viser mærket "vælg selv" ved navnet og alle sine linjer.
+- **Indkøbslisten** er uændret indtil videre: alle linjer i en "vælg selv"-gruppe kommer på listen. Først med dagens valg (trin 7e) kommer kun det valgte med.
+- **API:** `choosable` på hver ingrediens i `POST /api/recipes/parse`, `POST`/`PUT /api/recipes` og `GET /api/recipes/{id}`. Ved gem skal feltet altid stå der; mangler det, svarer serveren 400 "Siden er forældet. Kopiér teksten, og genindlæs siden.", så en side åbnet før opdateringen ikke kan gøre en "vælg selv"-gruppe almindelig. `choosable: true` uden gruppe, eller forskellig i samme gruppe, giver 400 ved `ingredients[i].choosable`.
 
 ### Samme ingrediens ved flere trin
 

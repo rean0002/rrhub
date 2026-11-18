@@ -26,6 +26,8 @@ import java.math.BigDecimal;
  * @param componentRecipeId   del-opskriften ("1 portion guacamole", trin 6h), eller null. Så er itemId og aliasset
  *                            null, og amount er antal gange
  * @param componentRecipeName del-opskriftens navn, som det står i opskrifterne, eller null
+ * @param choosable     linjen står i en "vælg selv"-gruppe: en overskrift for gruppen sluttede på "(vælg)" ("Fyld
+ *                      (vælg):"). Gruppens navn er uden "(vælg)". Altid false uden gruppe
  */
 public record ParsedIngredient(
         String rawText,
@@ -44,7 +46,17 @@ public record ParsedIngredient(
         Integer matchedAliasId,
         String matchedAlias,
         Integer componentRecipeId,
-        String componentRecipeName) {
+        String componentRecipeName,
+        boolean choosable) {
+
+    /** Ikke i en "vælg selv"-gruppe. */
+    public ParsedIngredient(String rawText, String splitFrom, String group, BigDecimal amountMin, BigDecimal amount,
+                            Unit unit, String unitLabel, String name, String note, String convertedFrom,
+                            Integer itemId, String itemName, boolean isStaple, Integer matchedAliasId,
+                            String matchedAlias, Integer componentRecipeId, String componentRecipeName) {
+        this(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note, convertedFrom, itemId,
+                itemName, isStaple, matchedAliasId, matchedAlias, componentRecipeId, componentRecipeName, false);
+    }
 
     /** Uden alias: et match på varens eget navn eller en ukendt vare. */
     public ParsedIngredient(String rawText, String splitFrom, String group, BigDecimal amountMin, BigDecimal amount,
@@ -66,12 +78,19 @@ public record ParsedIngredient(
     /** Samme linje som del-opskrift: opskriften vinder over en vare med samme navn, så vare og alias fjernes. */
     public ParsedIngredient asComponent(Integer recipeId, String recipeName) {
         return new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, name, note,
-                convertedFrom, null, null, false, null, null, recipeId, recipeName);
+                convertedFrom, null, null, false, null, null, recipeId, recipeName, choosable);
     }
 
     /** Som {@link #asComponent(Integer, String)}, men med et andet navn og en anden note (hele linjen var navnet). */
     public ParsedIngredient asComponent(Integer recipeId, String recipeName, String newName, String newNote) {
         return new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit, unitLabel, newName, newNote,
-                convertedFrom, null, null, false, null, null, recipeId, recipeName);
+                convertedFrom, null, null, false, null, null, recipeId, recipeName, choosable);
+    }
+
+    /** Samme linje i eller uden for en "vælg selv"-gruppe. */
+    public ParsedIngredient withChoosable(boolean value) {
+        return value == choosable ? this : new ParsedIngredient(rawText, splitFrom, group, amountMin, amount, unit,
+                unitLabel, name, note, convertedFrom, itemId, itemName, isStaple, matchedAliasId, matchedAlias,
+                componentRecipeId, componentRecipeName, value);
     }
 }

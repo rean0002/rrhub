@@ -683,6 +683,13 @@ a.btn-primary { text-decoration: none; }
 
 .pv-grp { margin-top: var(--s-4); }
 .pv-grp .grp-name { margin-top: 0; }
+/* "Vælg selv" på en gruppe (trin 7d, design/v1b/tilpas-dag.css) */
+.pv-grp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.pv-grp-head .grp-name { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.choose-sw { display: flex; align-items: center; gap: var(--s-1); flex: none; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.pv-grp .why.choose { margin: var(--s-1) 0 var(--s-1); font-size: var(--fs-sm); color: var(--ink-soft); }
+.pv-grp .why.choose-missing { color: var(--peach-ink); font-weight: 600; }
+.grp-name .mk-choose { margin-left: var(--s-2); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: var(--fs-sm); color: var(--ink-soft); }
 .pv-list { margin: 0; padding: 0; list-style: none; }
 .pv { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .pv .main { display: grid; grid-template-columns: 5.25rem 1fr; gap: var(--s-3); align-items: baseline; }

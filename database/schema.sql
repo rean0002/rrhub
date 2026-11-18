@@ -102,6 +102,8 @@ CREATE TABLE IF NOT EXISTS recipe_step (
 -- component_recipe_id (trin 6h): linjen er en del-opskrift ("1 portion guacamole"). amount er antal gange (1, 0,5, 2),
 -- unit er NULL og unit_label 'portion'. Kun ét niveau (tjekkes i RecipeService). RESTRICT: en del-opskrift i brug kan
 -- ikke slettes (RecipeService giver 409 først). Ændringer her kommer også som migration i database/migrations/.
+-- choosable (trin 7d): linjen hører til en "vælg selv"-gruppe ("Fyld (vælg):"). Kun på en linje med gruppe, og ens for
+-- alle linjer i samme gruppe (tjekkes i RecipeRequestValidator). Migration 2026-11-18-vaelg-selv.sql.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS recipe_ingredient (
     id         SERIAL        PRIMARY KEY,
@@ -118,13 +120,16 @@ CREATE TABLE IF NOT EXISTS recipe_ingredient (
     unit_label VARCHAR(20)   NULL,                 -- "fed", "skiver", "knivspids", "dåse"
     note       VARCHAR(100)  NULL,
     component_recipe_id INTEGER NULL REFERENCES recipe(id) ON DELETE RESTRICT,
+    choosable  BOOLEAN       NOT NULL DEFAULT false, -- "vælg selv"-gruppe (trin 7d)
     CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
     CHECK (unit IS NULL OR amount IS NOT NULL),
     CHECK (unit IS NULL OR unit_label IS NULL OR unit = 'PK'),
     -- En del-opskrift har antal gange og ingen vare, enhed eller interval
     CONSTRAINT recipe_ingredient_component_check CHECK (component_recipe_id IS NULL
         OR (item_id IS NULL AND unit IS NULL AND amount IS NOT NULL AND amount_min IS NULL)),
-    CONSTRAINT recipe_ingredient_component_self_check CHECK (component_recipe_id <> recipe_id)
+    CONSTRAINT recipe_ingredient_component_self_check CHECK (component_recipe_id <> recipe_id),
+    -- Kun en gruppe kan være "vælg selv"
+    CONSTRAINT recipe_ingredient_choosable_group_check CHECK (NOT choosable OR group_name IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS recipe_ingredient_recipe_idx ON recipe_ingredient (recipe_id);
 CREATE INDEX IF NOT EXISTS recipe_ingredient_item_idx ON recipe_ingredient (item_id);

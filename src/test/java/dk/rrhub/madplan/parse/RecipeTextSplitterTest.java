@@ -403,6 +403,26 @@ class RecipeTextSplitterTest {
         }
 
         @Test
+        void vælgSelvGruppenBeholderMærket() {
+            // Trin 7d: "(vælg)" står stadig i overskriften, så IngredientParser kan se det
+            RecipeTextParts parts = splitter.split("""
+                    Testpizza | 4 personer
+                    Ingredienser:
+                    Dej:
+                    400 g hvedemel
+                    1 tsk salt
+
+                    Fyld (vælg):
+                    500 g skinke
+                    250 g champignon
+
+                    1. Rul dejen ud.
+                    2. Kom fyldet på.""");
+            assertEquals("Dej:\n400 g hvedemel\n1 tsk salt\n\nFyld (vælg):\n500 g skinke\n250 g champignon",
+                    parts.ingredientsText());
+        }
+
+        @Test
         void portionerIOverskriften() {
             RecipeTextParts parts = splitter.split("Ingredienser (4 personer):\n2 dl linser\n1 løg\n\n1. Kog linserne.\n2. Hak løget.");
             assertEquals(4, parts.servings());

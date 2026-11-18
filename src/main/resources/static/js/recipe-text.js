@@ -102,9 +102,112 @@ export const isIntervalComponent = (ingredient) => isComponent(ingredient) && in
 export const isSelfComponent = (ingredient, recipeId) =>
     recipeId != null && ingredient.componentRecipeId != null && ingredient.componentRecipeId === recipeId;
 
+// ---------- "Vælg selv"-grupper (trin 7d) ----------
+
+/** Mærket i en gruppeoverskrift, der gør gruppen til "vælg selv": "Fyld (vælg):". Samme regel som IngredientParser. */
+export const CHOOSE_MARK = "(vælg)";
+
+/**
+ * Hjælpeteksten under en "vælg selv"-gruppe i forhåndsvisningen. Indtil dagens valg (trin 7e) kommer hele gruppen på
+ * indkøbslisten; trin 7e ændrer anden sætning til "Kun det valgte kommer på indkøbslisten."
+ */
+export const chooseHelp = (group) =>
+    `I vælger fra »${group}« for hver dag på ugeplanen. Indtil videre kommer hele gruppen på indkøbslisten.`;
+
+/** Beskeden, når kontakten ikke kan finde gruppens overskrift i tekstfeltet. */
+export const CHOOSE_NOT_FOUND = "Skriv »(vælg)« i overskriften.";
+
+/** Overskriften for en gruppe, som den skrives i tekstfeltet: "Fyld:" eller "Fyld (vælg):". */
+export function groupHeading(group, choosable) {
+    return choosable ? `${group} ${CHOOSE_MARK}:` : `${group}:`;
+}
+
+// Samme regler som IngredientParser (normalizeSpaces, stripBullets, stripTightBullet, isHeader, trimPunctuation og
+// withoutChooseMark), så kontakten finder præcis de overskrifter, parseren har lavet grupper af.
+const FRACTION_CHARS = "½¼¾⅓⅔⅛";
+const LEAD_PUNCTUATION = " :;,.-–—";
+const TRAIL_PUNCTUATION = " :;,.";
+
+function normalizeSpaces(raw) {
+    return raw.replace(/[\u200B\uFEFF]/gu, "").replace(/\s+/gu, " ").trim();
+}
+
+function stripBullets(line) {
+    let s = line;
+    while (s) {
+        const cp = s.codePointAt(0);
+        const ch = String.fromCodePoint(cp);
+        const symbol = /\p{So}/u.test(ch) || (/\p{Sk}/u.test(ch) && cp > 0x7f)
+            || cp === 0xfe0f || cp === 0x200d || cp === 0x20e3;
+        if (symbol || "•·‣".includes(s[0])) s = s.slice(ch.length).trimStart();
+        else if ("-–*".includes(s[0]) && s[1] === " ") s = s.slice(1).trimStart();
+        else break;
+    }
+    return s;
+}
+
+function stripTightBullet(line) {
+    if (line.length > 1 && "-–*".includes(line[0])
+        && (/[\p{L}\p{Nd}]/u.test(line[1]) || FRACTION_CHARS.includes(line[1]))) return line.slice(1);
+    return line;
+}
+
+function trimPunctuation(text) {
+    let start = 0;
+    let end = text.length;
+    while (start < end && LEAD_PUNCTUATION.includes(text[start])) start++;
+    while (end > start && TRAIL_PUNCTUATION.includes(text[end - 1])) end--;
+    return text.slice(start, end);
+}
+
+/**
+ * En linje som gruppeoverskrift (regel 1: ikke et tal først, ikke "+" først og kolon til sidst): {name, chosen}, hvor
+ * name er gruppens navn, som parseren giver det (uden "(vælg)"), og chosen, om mærket stod der. Ellers null, også når
+ * navnet er tomt (overskriften ignoreres af parseren).
+ */
+export function headingParts(line) {
+    const text = stripTightBullet(stripBullets(normalizeSpaces(line ?? "")));
+    if (!text.endsWith(":") || text[0] === "+" || /^[0-9]/u.test(text) || FRACTION_CHARS.includes(text[0])) return null;
+    let name = trimPunctuation(text.slice(0, -1));
+    const chosen = name.toLowerCase().endsWith(CHOOSE_MARK);
+    if (chosen) name = trimPunctuation(name.slice(0, name.length - CHOOSE_MARK.length));
+    return name ? { name, chosen } : null;
+}
+
+/** Linjen med "(vælg)" sat på eller fjernet til sidst; alt foran navnet (punkttegn, emoji …) bliver stående. */
+function withMark(line, on) {
+    let head = line.replace(/\s+$/u, "").slice(0, -1); // uden kolonet
+    head = head.replace(/[ :;,.]+$/u, "");
+    if (head.toLowerCase().endsWith(CHOOSE_MARK)) head = head.slice(0, -CHOOSE_MARK.length).replace(/[ :;,.]+$/u, "");
+    return on ? `${head} ${CHOOSE_MARK}:` : `${head}:`;
+}
+
+/**
+ * Ingrediensfeltet med gruppen `group` som "vælg selv" (on) eller ikke: "(vælg)" skrives ind i eller ud af hver
+ * overskrift, som parseren læser som gruppen. Resten af teksten røres ikke, så teksten er stadig sandheden. Teksten er
+ * uændret, hvis ingen overskrift passer (formularen sætter så kontakten tilbage).
+ */
+export function setChooseMark(text, group, on) {
+    return (text ?? "").split("\n").map((line) => {
+        const parts = headingParts(line);
+        if (!parts || parts.name !== group || parts.chosen === Boolean(on)) return line;
+        return withMark(line, on);
+    }).join("\n");
+}
+
+/**
+ * Om gruppen i forhåndsvisningen får kontakten "Vælg selv": en gruppe med navn og mindst to linjer, eller en gruppe,
+ * der allerede er "vælg selv" (så den kan slås fra igen).
+ */
+export function showsChooseSwitch({ group, entries, choosable }) {
+    if (!group) return false;
+    const lines = entries.reduce((n, e) => n + e.items.length, 0);
+    return choosable || lines >= 2;
+}
+
 /**
  * De tre tekstfelter og de andre felter for en gemt opskrift (GET /api/recipes/{id}):
- * grupper som "Navn:" med en tom linje imellem, nummererede trin (så de ikke sættes sammen) og noterne som tips.
+ * grupper som "Navn:" (en "vælg selv"-gruppe som "Navn (vælg):") med en tom linje imellem, nummererede trin (så de ikke sættes sammen) og noterne som tips.
  */
 export function recipeToFields(recipe) {
     const ingredients = [...(recipe.ingredients ?? [])].sort((a, b) => a.position - b.position);
@@ -114,7 +217,7 @@ export function recipeToFields(recipe) {
         const g = ingredient.group ?? null;
         if (g !== null && g !== group) {
             if (lines.length) lines.push("");
-            lines.push(`${g}:`);
+            lines.push(groupHeading(g, ingredient.choosable === true));
         }
         // En linje uden gruppe efter en gruppe kan ikke skrives i tekstfeltet: den kommer med i gruppen over den.
         group = g ?? group;
@@ -232,8 +335,8 @@ export function itemErrorIndexes(fields) {
 
 /**
  * Ingredienserne i grupper (i den rækkefølge, de først står) og inden for gruppen de dele, der kom fra samme
- * "+"-linje: [{group, entries: [{splitFrom, items: [{ingredient, index}]}]}]. index er placeringen i listen,
- * som serverens feltstier bruger.
+ * "+"-linje: [{group, choosable, entries: [{splitFrom, items: [{ingredient, index}]}]}]. index er placeringen i
+ * listen, som serverens feltstier bruger. choosable: gruppen er "vælg selv" (trin 7d).
  */
 export function previewGroups(ingredients) {
     const groups = [];
@@ -243,10 +346,11 @@ export function previewGroups(ingredients) {
         if (!current || current.group !== g) {
             current = groups.find((x) => x.group === g) ?? null;
             if (!current) {
-                current = { group: g, entries: [] };
+                current = { group: g, entries: [], choosable: false };
                 groups.push(current);
             }
         }
+        if (g !== null && ingredient.choosable === true) current.choosable = true;
         const last = current.entries[current.entries.length - 1];
         const split = ingredient.splitFrom ?? null;
         if (split !== null && last && last.splitFrom === split) {
@@ -594,6 +698,8 @@ export function buildRecipeRequest({ name, servings, sourceUrl, tips }, parsed) 
             stepIndexes: stepIndexesOf(i),
             // En linje koblet til en vare er ikke (længere) en del-opskrift
             componentRecipeId: i.itemId == null ? (i.componentRecipeId ?? null) : null,
+            // Skal altid med: serveren afviser en side uden feltet som forældet (trin 7d)
+            choosable: (i.group ?? null) !== null && i.choosable === true,
         })),
     };
 }

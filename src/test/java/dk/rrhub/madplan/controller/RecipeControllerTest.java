@@ -10,6 +10,7 @@ import dk.rrhub.core.security.SecurityConfig;
 import dk.rrhub.madplan.dto.MentionResponse;
 import dk.rrhub.madplan.dto.RecipeComponentResponse;
 import dk.rrhub.madplan.dto.RecipeDetail;
+import dk.rrhub.madplan.dto.RecipeIngredientRequest;
 import dk.rrhub.madplan.dto.RecipeIngredientResponse;
 import dk.rrhub.madplan.dto.RecipeRequest;
 import dk.rrhub.madplan.dto.RecipeStepResponse;
@@ -42,6 +43,7 @@ import java.util.Map;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -74,12 +76,12 @@ class RecipeControllerTest {
             {"name": "  Testgryde  ", "servings": 4, "sourceUrl": "https://example.com/gryde", "notes": "  ",
              "steps": [{"text": " Hak løget. "}, {"text": "Kom fløden i."}],
              "ingredients": [
-               {"rawText": "1 løg", "group": " Gryde ", "amount": 1, "unit": "STK", "name": "løg",
+               {"choosable": false, "rawText": "1 løg", "group": " Gryde ", "amount": 1, "unit": "STK", "name": "løg",
                 "itemId": 3, "stepIndexes": [0, 1]},
-               {"rawText": "3-4 gulerødder", "amountMin": 3, "amount": 4, "unit": "STK", "name": "gulerødder",
+               {"choosable": false, "rawText": "3-4 gulerødder", "amountMin": 3, "amount": 4, "unit": "STK", "name": "gulerødder",
                 "stepIndexes": [1]},
-               {"rawText": "1 bundt persille", "amount": 1, "unit": "PK", "unitLabel": "bundt", "name": "persille"},
-               {"rawText": "2 fed hvidløg", "amount": 2, "unitLabel": "fed", "name": "hvidløg", "group": ""}
+               {"choosable": false, "rawText": "1 bundt persille", "amount": 1, "unit": "PK", "unitLabel": "bundt", "name": "persille"},
+               {"choosable": false, "rawText": "2 fed hvidløg", "amount": 2, "unitLabel": "fed", "name": "hvidløg", "group": ""}
              ]}""";
 
     @Autowired
@@ -108,9 +110,9 @@ class RecipeControllerTest {
 
     private static RecipeDetail detail() {
         RecipeIngredientResponse loeg = new RecipeIngredientResponse(11, 0, "Gryde", "1 løg", "løg", 3, "Løg", false,
-                null, new BigDecimal("1"), Unit.STK, null, null, List.of(0, 1), null, null);
+                null, new BigDecimal("1"), Unit.STK, null, null, List.of(0, 1), null, null, true);
         RecipeIngredientResponse persille = new RecipeIngredientResponse(12, 1, null, "1 bundt persille", "persille",
-                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, List.of(), null, null);
+                null, null, false, null, new BigDecimal("1"), Unit.PK, "bundt", null, List.of(), null, null, false);
         RecipeStepResponse step = new RecipeStepResponse(0, "Hak løget.", List.of(11),
                 List.of(new MentionResponse(11, 4, 9)));
         return new RecipeDetail(7, "Testgryde", 4, "https://example.com/gryde", "Tip til sidst", true, null,
@@ -175,6 +177,7 @@ class RecipeControllerTest {
                 .andExpect(jsonPath("$.ingredients[0].itemName").value("Vand"))
                 .andExpect(jsonPath("$.ingredients[0].group").value("Gryde"))
                 .andExpect(jsonPath("$.ingredients[0].stepIndexes", contains(0, 2)))
+                .andExpect(jsonPath("$.ingredients[0].choosable").value(false))
                 .andExpect(jsonPath("$.ingredients[0].splitFrom").value((Object) null))
                 .andExpect(jsonPath("$.ingredients[0].matchedAliasId").value(30))
                 .andExpect(jsonPath("$.ingredients[0].matchedAlias").value("vand"))
@@ -294,6 +297,8 @@ class RecipeControllerTest {
                 .andExpect(jsonPath("$.ingredients[0].amount").value(1))
                 .andExpect(jsonPath("$.ingredients[0].unit").value("STK"))
                 .andExpect(jsonPath("$.ingredients[0].stepIndexes", contains(0, 1)))
+                .andExpect(jsonPath("$.ingredients[0].choosable").value(true))
+                .andExpect(jsonPath("$.ingredients[1].choosable").value(false))
                 .andExpect(jsonPath("$.ingredients[1].stepIndexes", empty()))
                 .andExpect(jsonPath("$.ingredients[1].unitLabel").value("bundt"))
                 .andExpect(jsonPath("$.ingredients[1].itemId").value((Object) null))
@@ -336,7 +341,7 @@ class RecipeControllerTest {
         String body = """
                 {"name": "Test\\u0000gryde", "servings": 2, "notes": "Tip\\u0000",
                  "steps": [{"text": "Rør\\u0000 rundt."}],
-                 "ingredients": [{"rawText": "1\\u0000 løg", "name": "løg\\u0000", "amount": 1, "unit": "STK"}]}""";
+                 "ingredients": [{"choosable": false, "rawText": "1\\u0000 løg", "name": "løg\\u0000", "amount": 1, "unit": "STK"}]}""";
         mvc.perform(json(post("/api/recipes"), body).with(member())).andExpect(status().isCreated());
         ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
         verify(service).create(captor.capture());
@@ -401,11 +406,11 @@ class RecipeControllerTest {
         String body = """
                 {"name": "Testret", "servings": 2, "steps": [{"text": "Hak løget."}, {"text": "Steg løget."}],
                  "ingredients": [
-                   {"rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "stepIndexes": [0, 1, 1]},
-                   {"rawText": "salt", "name": "salt", "stepIndexes": [0, 2]},
-                   {"rawText": "peber", "name": "peber", "stepIndexes": [-1]},
-                   {"rawText": "olie", "name": "olie", "stepIndexes": [null]},
-                   {"rawText": "vand", "name": "vand", "stepIndexes": []}
+                   {"choosable": false, "rawText": "1 løg", "amount": 1, "unit": "STK", "name": "løg", "stepIndexes": [0, 1, 1]},
+                   {"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": [0, 2]},
+                   {"choosable": false, "rawText": "peber", "name": "peber", "stepIndexes": [-1]},
+                   {"choosable": false, "rawText": "olie", "name": "olie", "stepIndexes": [null]},
+                   {"choosable": false, "rawText": "vand", "name": "vand", "stepIndexes": []}
                  ]}""";
         mvc.perform(json(post("/api/recipes"), body).with(member()))
                 .andExpect(status().isBadRequest())
@@ -423,7 +428,7 @@ class RecipeControllerTest {
     void stepIndexesUdenTrinGiver400() throws Exception {
         String body = """
                 {"name": "Testret", "servings": 2,
-                 "ingredients": [{"rawText": "salt", "name": "salt", "stepIndexes": [0]}]}""";
+                 "ingredients": [{"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": [0]}]}""";
         mvc.perform(json(put("/api/recipes/7"), body).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].stepIndexes']").exists());
@@ -433,10 +438,10 @@ class RecipeControllerTest {
     @Test
     void stepIndexesMedDecimaltalEllerEtEnkeltTalGiver400() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient("""
-                        {"rawText": "salt", "name": "salt", "stepIndexes": [0.5]}""")).with(member()))
+                        {"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": [0.5]}""")).with(member()))
                 .andExpect(status().isBadRequest());
         mvc.perform(json(post("/api/recipes"), withIngredient("""
-                        {"rawText": "salt", "name": "salt", "stepIndexes": 0}""")).with(member()))
+                        {"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": 0}""")).with(member()))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
@@ -446,24 +451,84 @@ class RecipeControllerTest {
         // En side åbnet før opdateringen sender stepIndex; koblingerne må ikke forsvinde stille
         for (String legacy : List.of("\"stepIndex\": 0", "\"stepIndex\": null")) {
             mvc.perform(json(post("/api/recipes"), withIngredient("""
-                            {"rawText": "salt", "name": "salt", %s}""".formatted(legacy))).with(member()))
+                            {"choosable": false, "rawText": "salt", "name": "salt", %s}""".formatted(legacy))).with(member()))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Siden er forældet. Genindlæs og prøv igen."))
+                    .andExpect(jsonPath("$.message").value("Siden er forældet. Kopiér teksten, og genindlæs siden."))
                     .andExpect(jsonPath("$.fields").doesNotExist()); // ingen feltfejl: beskeden står øverst
             mvc.perform(json(put("/api/recipes/7"), withIngredient("""
-                            {"rawText": "salt", "name": "salt", "stepIndexes": [0], %s}""".formatted(legacy)))
+                            {"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": [0], %s}""".formatted(legacy)))
                             .with(member()))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Siden er forældet. Genindlæs og prøv igen."));
+                    .andExpect(jsonPath("$.message").value("Siden er forældet. Kopiér teksten, og genindlæs siden."));
         }
         verifyNoInteractions(service);
+    }
+
+    // ---------- "Vælg selv"-grupper (trin 7d) ----------
+
+    @Test
+    void udenChoosableAfvisesSomForældetSide() throws Exception {
+        // En side åbnet før trin 7d sender ikke choosable; en "vælg selv"-gruppe må ikke blive almindelig stille
+        for (String field : List.of("", ", \"choosable\": null")) {
+            mvc.perform(json(put("/api/recipes/7"), withIngredient("""
+                            {"rawText": "salt", "group": "Fyld", "name": "salt", "stepIndexes": [0]%s}"""
+                            .formatted(field))).with(member()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Siden er forældet. Kopiér teksten, og genindlæs siden."))
+                    .andExpect(jsonPath("$.fields").doesNotExist());
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void choosableGemmesPåEnGruppe() throws Exception {
+        when(service.create(any())).thenReturn(detail());
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"choosable": true, "rawText": "500 g skinke", "group": "Fyld", "name": "skinke"},
+                        {"choosable": true, "rawText": "250 g champignon", "group": "Fyld", "name": "champignon"},
+                        {"choosable": false, "rawText": "1 tsk salt", "group": "Dej", "name": "salt"}"""))
+                        .with(member()))
+                .andExpect(status().isCreated());
+        ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+        verify(service).create(captor.capture());
+        List<RecipeIngredientRequest> sent = captor.getValue().ingredients();
+        assertTrue(sent.get(0).toData().choosable());
+        assertTrue(sent.get(1).toData().choosable());
+        assertFalse(sent.get(2).toData().choosable());
+    }
+
+    @Test
+    void choosableUdenGruppeEllerUensIGruppenGiver400() throws Exception {
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"choosable": true, "rawText": "salt", "name": "salt"},
+                        {"choosable": true, "rawText": "1 skinke", "group": "Fyld", "name": "skinke"},
+                        {"choosable": false, "rawText": "1 ananas", "group": "Fyld", "name": "ananas"},
+                        {"choosable": true, "rawText": "1 tomat", "group": "Fyld", "name": "tomat"}"""))
+                        .with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['ingredients[0].choosable']")
+                        .value("Kun en gruppe kan være »vælg selv«. Skriv en overskrift som »Fyld (vælg):«."))
+                .andExpect(jsonPath("$.fields['ingredients[1].choosable']").doesNotExist())
+                .andExpect(jsonPath("$.fields['ingredients[2].choosable']")
+                        .value("Hele gruppen skal være »vælg selv«, eller ingen af linjerne."))
+                .andExpect(jsonPath("$.fields['ingredients[3].choosable']").doesNotExist());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void enGruppeMedÉnLinjeMåGodtVæreChoosable() throws Exception {
+        when(service.create(any())).thenReturn(detail());
+        mvc.perform(json(post("/api/recipes"), withIngredient("""
+                        {"choosable": true, "rawText": "1 dl parmesan", "group": "Topping", "name": "parmesan"}"""))
+                        .with(member()))
+                .andExpect(status().isCreated());
     }
 
     @Test
     void udenDetGamleFeltGemmesSomFør() throws Exception {
         when(service.create(any())).thenReturn(detail());
         mvc.perform(json(post("/api/recipes"), withIngredient("""
-                        {"rawText": "salt", "name": "salt", "stepIndexes": [0]}""")).with(member()))
+                        {"choosable": false, "rawText": "salt", "name": "salt", "stepIndexes": [0]}""")).with(member()))
                 .andExpect(status().isCreated());
         ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
         verify(service).create(captor.capture());
@@ -473,13 +538,13 @@ class RecipeControllerTest {
     @Test
     void amountMinSkalVæreMindreEndAmount() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"4-4 æg\",\"amountMin\":4,\"amount\":4,\"unit\":\"STK\",\"name\":\"æg\"}"))
+                        "{\"choosable\":false,\"rawText\":\"4-4 æg\",\"amountMin\":4,\"amount\":4,\"unit\":\"STK\",\"name\":\"æg\"}"))
                         .with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].amountMin']")
                         .value("Den laveste mængde skal være mindre end den højeste."));
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"æg\",\"amountMin\":2,\"name\":\"æg\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"æg\",\"amountMin\":2,\"name\":\"æg\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].amountMin']").exists());
         verifyNoInteractions(service);
@@ -488,7 +553,7 @@ class RecipeControllerTest {
     @Test
     void enhedOgOrdUdenPakkeGiver400() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"2 dl fed\",\"amount\":2,\"unit\":\"DL\",\"unitLabel\":\"fed\",\"name\":\"hvidløg\"}"))
+                        "{\"choosable\":false,\"rawText\":\"2 dl fed\",\"amount\":2,\"unit\":\"DL\",\"unitLabel\":\"fed\",\"name\":\"hvidløg\"}"))
                         .with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].unitLabel']").exists());
@@ -498,7 +563,7 @@ class RecipeControllerTest {
     @Test
     void enhedUdenMængdeGiver400() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"g mel\",\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"g mel\",\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].unit']").value("En enhed kræver en mængde."));
     }
@@ -506,15 +571,15 @@ class RecipeControllerTest {
     @Test
     void mængdeSkalVærePositivOgIkkeForStor() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"0 g mel\",\"amount\":0,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"0 g mel\",\"amount\":0,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].amount']").value("Mængden skal være større end 0."));
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"mange g mel\",\"amount\":10000000,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"mange g mel\",\"amount\":10000000,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].amount']").exists());
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"x\",\"amount\":1.2345,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"x\",\"amount\":1.2345,\"unit\":\"G\",\"name\":\"mel\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].amount']").exists());
         verifyNoInteractions(service);
@@ -542,7 +607,7 @@ class RecipeControllerTest {
     void tomtIngrediensnavnGiver400() throws Exception {
         // Som parserens "1 cup": mængde og enhed, men intet navn
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"1 cup\",\"amount\":237,\"unit\":\"ML\",\"name\":\"  \"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"1 cup\",\"amount\":237,\"unit\":\"ML\",\"name\":\"  \"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['ingredients[0].name']").value("Skriv ingrediensens navn."));
         verifyNoInteractions(service);
@@ -571,7 +636,7 @@ class RecipeControllerTest {
                         .with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.steps").value("Der må højst være 100 trin."));
-        String ingredients = String.join(",", Collections.nCopies(201, "{\"rawText\":\"salt\",\"name\":\"salt\"}"));
+        String ingredients = String.join(",", Collections.nCopies(201, "{\"choosable\":false,\"rawText\":\"salt\",\"name\":\"salt\"}"));
         mvc.perform(json(post("/api/recipes"), "{\"name\":\"Testret\",\"servings\":2,\"ingredients\":["
                         + ingredients + "]}").with(member()))
                 .andExpect(status().isBadRequest())
@@ -582,7 +647,7 @@ class RecipeControllerTest {
     @Test
     void forLangeFelterIIngrediensen() throws Exception {
         String ingredient = """
-                {"rawText": "%s", "group": "%s", "name": "%s", "unitLabel": "%s", "note": "%s"}""".formatted(
+                {"choosable": false, "rawText": "%s", "group": "%s", "name": "%s", "unitLabel": "%s", "note": "%s"}""".formatted(
                 "r".repeat(201), "g".repeat(61), "n".repeat(101), "u".repeat(21), "o".repeat(101));
         mvc.perform(json(post("/api/recipes"), withIngredient(ingredient)).with(member()))
                 .andExpect(status().isBadRequest())
@@ -623,7 +688,7 @@ class RecipeControllerTest {
     @Test
     void ukendtEnhedGiver400() throws Exception {
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"1 kop mel\",\"amount\":1,\"unit\":\"KOP\",\"name\":\"mel\"}")).with(member()))
+                        "{\"choosable\":false,\"rawText\":\"1 kop mel\",\"amount\":1,\"unit\":\"KOP\",\"name\":\"mel\"}")).with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.unit").value("Ugyldig værdi."));
     }
@@ -676,7 +741,7 @@ class RecipeControllerTest {
     // ---------- Del-opskrifter (trin 6h) ----------
 
     private static final String GUACAMOLE_LINE =
-            "{\"rawText\":\"1 portion guacamole\",\"amount\":1,\"unitLabel\":\"portion\",\"name\":\"guacamole\","
+            "{\"choosable\":false,\"rawText\":\"1 portion guacamole\",\"amount\":1,\"unitLabel\":\"portion\",\"name\":\"guacamole\","
                     + "\"componentRecipeId\":30%s}";
 
     @Test
@@ -689,9 +754,9 @@ class RecipeControllerTest {
         assertEquals(30, captor.getValue().ingredients().get(0).componentRecipeId());
 
         RecipeIngredientResponse line = new RecipeIngredientResponse(13, 0, null, "1 portion guacamole", "guacamole",
-                null, null, false, null, BigDecimal.ONE, null, "portion", null, List.of(0), 30, "Guacamole");
+                null, null, false, null, BigDecimal.ONE, null, "portion", null, List.of(0), 30, "Guacamole", false);
         RecipeIngredientResponse avocado = new RecipeIngredientResponse(300, 0, null, "3 avocado", "avocado",
-                null, null, false, null, new BigDecimal("3"), Unit.STK, null, null, List.of(0), null, null);
+                null, null, false, null, new BigDecimal("3"), Unit.STK, null, null, List.of(0), null, null, false);
         RecipeComponentResponse component = new RecipeComponentResponse(30, "Guacamole", 4, List.of(avocado),
                 List.of(new RecipeStepResponse(0, "Mos avocadoen.", List.of(300), List.of())), "Tip");
         when(service.get(7)).thenReturn(new RecipeDetail(7, "Testtacos", 2, null, null, false, null, List.of(line),
@@ -731,7 +796,7 @@ class RecipeControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath(field).value("En del-opskrift kan ikke have et interval. Skriv fx »1 portion«."));
         mvc.perform(json(post("/api/recipes"), withIngredient(
-                        "{\"rawText\":\"portion guacamole\",\"name\":\"guacamole\",\"componentRecipeId\":30}"))
+                        "{\"choosable\":false,\"rawText\":\"portion guacamole\",\"name\":\"guacamole\",\"componentRecipeId\":30}"))
                         .with(member()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath(field).exists());
@@ -751,7 +816,7 @@ class RecipeControllerTest {
 
     @Test
     void navnIFejlenTolkesAldrigSomSkabelon() throws Exception {
-        String line = "{\"rawText\":\"1 portion x\",\"amount\":1,\"unitLabel\":\"portion\","
+        String line = "{\"choosable\":false,\"rawText\":\"1 portion x\",\"amount\":1,\"unitLabel\":\"portion\","
                 + "\"name\":\"{min} ${1+1} \\\\ sovs\",\"componentRecipeId\":30}";
         mvc.perform(json(post("/api/recipes"), withIngredient(line + "," + line)).with(member()))
                 .andExpect(status().isBadRequest())

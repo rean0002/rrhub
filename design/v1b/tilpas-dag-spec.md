@@ -89,10 +89,13 @@ Mængderne i arket er til **dagens portioner inkl. rester**, og en rettelse send
 ## 4 · Formularen: »Vælg selv«
 
 - I forhåndsvisningen får hver gruppe med navn en hoveddel `.pv-grp-head`: gruppenavnet til venstre og `label.choose-sw` »Vælg selv« + den eksisterende `.switch` (`role="switch"`, 44 px trykflade) til højre.
-- Slået til: under overskriften `.why.choose` »I vælger fyldet for hver dag på ugeplanen. Kun det valgte kommer på listen.«
+- Slået til: under overskriften `.why.choose` med gruppens navn: »I vælger fra »Fyld« for hver dag på ugeplanen. Indtil videre kommer hele gruppen på indkøbslisten.« (trin 7d). Når dagens valg findes (trin 7e), ændres anden sætning til »Kun det valgte kommer på indkøbslisten.«
+- Kontakten har `aria-label` »Vælg selv: Fyld«, så hver kontakt kan skelnes.
+- Finder kontakten ikke gruppens overskrift i tekstfeltet (fx rettet, men ikke tolket igen), springer den tilbage, og under overskriften står »Skriv »(vælg)« i overskriften.« (`role="status"`).
 - Kontakten skriver `(vælg)` ind i eller ud af gruppens overskrift i tekstfeltet og tolker teksten igen. Teksten er sandheden, så det virker ens, uanset om man skriver eller trykker.
 - Hjælpeteksten over feltet får en sætning: »Skriv »(vælg)« efter navnet, hvis I vælger fra gruppen hver gang.«
 - Ingredienser uden gruppe kan ikke være »vælg selv« (ingen overskrift at sætte den på).
+- Kontakten vises kun på grupper med mindst to linjer, og på en gruppe, der allerede er »vælg selv« (så den kan slås fra).
 
 ## 5 · Opskriften og kogetilstanden fra dagen
 

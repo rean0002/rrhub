@@ -169,7 +169,8 @@ public final class IngredientParser {
         if (ingredientsText == null || ingredientsText.isBlank()) {
             return result;
         }
-        for (LogicalLine line : logicalLines(ingredientsText)) {
+        java.util.Set<String> choosableGroups = new java.util.HashSet<>();
+        for (LogicalLine line : logicalLines(ingredientsText, choosableGroups)) {
             String text = line.text.toString();
             List<String> parts = splitOnPlus(text);
             String splitFrom = parts.size() > 1 ? text : null;
@@ -194,7 +195,21 @@ public final class IngredientParser {
                 }
             }
         }
+        // En gruppe er "vælg selv" på alle sine linjer, hvis bare én af dens overskrifter har "(vælg)"
+        result.replaceAll(i -> i.withChoosable(i.group() != null && choosableGroups.contains(i.group())));
         return result;
+    }
+
+    /** "(vælg)" sidst i en gruppeoverskrift, uanset store og små bogstaver: "Fyld (vælg):". */
+    static final String CHOOSE_MARK = "(vælg)";
+
+    /** Navnet uden "(vælg)" til sidst, eller null, når overskriften ikke har det. */
+    static String withoutChooseMark(String name) {
+        int start = name.length() - CHOOSE_MARK.length();
+        if (start < 0 || !name.regionMatches(true, start, CHOOSE_MARK, 0, CHOOSE_MARK.length())) {
+            return null;
+        }
+        return trimPunctuation(name.substring(0, start));
     }
 
     /** En del uden mængde, ord og note (fx "-" eller ", ,") giver ingen ingrediens. */
@@ -207,7 +222,7 @@ public final class IngredientParser {
         String note = p.note() == null ? extra : p.note() + ", " + extra;
         return new ParsedIngredient(p.rawText(), p.splitFrom(), p.group(), p.amountMin(), p.amount(), p.unit(),
                 p.unitLabel(), p.name(), note, p.convertedFrom(), p.itemId(), p.itemName(), p.isStaple(),
-                p.matchedAliasId(), p.matchedAlias(), p.componentRecipeId(), p.componentRecipeName());
+                p.matchedAliasId(), p.matchedAlias(), p.componentRecipeId(), p.componentRecipeName(), p.choosable());
     }
 
     /** Kan kaldes før kataloget hentes, så for stort input afvises uden et databaseopslag. */
@@ -235,7 +250,8 @@ public final class IngredientParser {
         }
     }
 
-    private static List<LogicalLine> logicalLines(String ingredientsText) {
+    /** @param choosableGroups fyldes med navnene på grupper, hvis overskrift har "(vælg)" (regel 1) */
+    private static List<LogicalLine> logicalLines(String ingredientsText, java.util.Set<String> choosableGroups) {
         List<LogicalLine> lines = new ArrayList<>();
         String group = null;
         LogicalLine current = null; // seneste ingredienslinje siden sidste overskrift
@@ -252,9 +268,16 @@ public final class IngredientParser {
             }
             if (header) {
                 String name = trimPunctuation(line.substring(0, line.length() - 1));
+                String chosen = withoutChooseMark(name);
+                if (chosen != null) {
+                    name = chosen;
+                }
                 if (!name.isEmpty()) {
                     group = name;
                     current = null;
+                    if (chosen != null) {
+                        choosableGroups.add(name);
+                    }
                 }
                 continue;
             }

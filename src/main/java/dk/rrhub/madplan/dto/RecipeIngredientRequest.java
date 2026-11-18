@@ -25,6 +25,9 @@ import java.util.List;
  *                    eller null: intet trin. Samme index to gange tæller som ét
  * @param componentRecipeId del-opskriften ("1 portion guacamole", trin 6h), eller null. Så er {@code amount} antal
  *                          gange, og der må ikke være vare, enhed eller interval. Gemmes med unitLabel "portion"
+ * @param choosable linjen hører til en "vælg selv"-gruppe ("Fyld (vælg):", trin 7d). Skal altid stå der: mangler
+ *                  feltet (en side åbnet før trin 7d), afvises hele opskriften (RecipeRequestValidator), så en
+ *                  markering aldrig forsvinder stille. Kun med en gruppe, og ens for alle linjer i gruppen
  * @param legacyStepIndex det gamle felt {@code stepIndex} (ét trin), som en side åbnet før 18. nov. stadig sender.
  *                        Står det der (også som null), afvises hele opskriften (RecipeRequestValidator), så
  *                        trinkoblingerne ikke forsvinder stille. Null, når feltet mangler
@@ -55,6 +58,7 @@ public record RecipeIngredientRequest(
         @Size(max = 100, message = "Der må højst være 100 koblinger til trin.")
         List<Integer> stepIndexes,
         Integer componentRecipeId,
+        Boolean choosable,
         @JsonProperty("stepIndex")
         JsonNode legacyStepIndex) {
 
@@ -70,14 +74,28 @@ public record RecipeIngredientRequest(
     /** Uden det gamle felt {@code stepIndex}, som kun en forældet side sender. */
     public RecipeIngredientRequest(String rawText, String group, BigDecimal amountMin, BigDecimal amount, Unit unit,
                                    String unitLabel, String name, String note, Integer itemId,
+                                   List<Integer> stepIndexes, Integer componentRecipeId, Boolean choosable) {
+        this(rawText, group, amountMin, amount, unit, unitLabel, name, note, itemId, stepIndexes, componentRecipeId,
+                choosable, null);
+    }
+
+    /** Ikke i en "vælg selv"-gruppe. */
+    public RecipeIngredientRequest(String rawText, String group, BigDecimal amountMin, BigDecimal amount, Unit unit,
+                                   String unitLabel, String name, String note, Integer itemId,
                                    List<Integer> stepIndexes, Integer componentRecipeId) {
         this(rawText, group, amountMin, amount, unit, unitLabel, name, note, itemId, stepIndexes, componentRecipeId,
-                null);
+                Boolean.FALSE);
+    }
+
+    /** Om linjen er i en "vælg selv"-gruppe; false, når feltet mangler (afvises af RecipeRequestValidator). */
+    public boolean inChoosableGroup() {
+        return Boolean.TRUE.equals(choosable);
     }
 
     /** Ingrediensens egne felter. En del-opskrift får altid unitLabel "portion" (se schema.sql). */
     public RecipeIngredient.Data toData() {
         String label = componentRecipeId == null ? unitLabel : IngredientParser.PORTION;
-        return new RecipeIngredient.Data(group, rawText, name, amountMin, amount, unit, label, note);
+        return new RecipeIngredient.Data(group, rawText, name, amountMin, amount, unit, label, note,
+                inChoosableGroup());
     }
 }

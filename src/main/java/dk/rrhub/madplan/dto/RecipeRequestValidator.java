@@ -4,8 +4,10 @@ import dk.rrhub.madplan.model.Unit;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,15 +21,20 @@ import java.util.Set;
  *       tæller som ét (RecipeService);</li>
  *   <li>en del-opskrift (componentRecipeId) har et antal gange og ingen vare, enhed eller interval, og samme
  *       del-opskrift står højst én gang. Fejlen står ved {@code ingredients[i].componentRecipeId}.</li>
+ *   <li>"vælg selv" (choosable, trin 7d) kun på en linje med gruppe, og ens for alle linjer med samme gruppenavn.
+ *       Fejlen står ved {@code ingredients[i].choosable} på den første linje, der afviger. En gruppe med én linje
+ *       må godt være "vælg selv" (så er linjen valgfri); formularen viser kun kontakten ved mindst to linjer, eller
+ *       når gruppen allerede er "vælg selv". En del-opskrift må stå i en "vælg selv"-gruppe.</li>
  * </ul>
  * Sender en forældet side det gamle felt {@code stepIndex} (før 18. nov. hørte en ingrediens til højst ét trin), afvises
  * hele opskriften med én samlet besked ({@link #STALE_PAGE}) i stedet for feltfejl, så trinkoblingerne aldrig går
- * tabt stille. Den står uden felt, så ApiExceptionHandler bruger den som svarets besked.
+ * tabt stille. Den står uden felt, så ApiExceptionHandler bruger den som svarets besked. Det samme sker, når feltet
+ * {@code choosable} mangler (en side åbnet før trin 7d), så en "vælg selv"-gruppe ikke bliver almindelig ved gem.
  * <p>At del-opskriften findes i husstanden, ikke er retten selv og kun giver ét niveau, tjekkes af RecipeService.
  */
 public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, RecipeRequest> {
 
-    public static final String STALE_PAGE = "Siden er forældet. Genindlæs og prøv igen.";
+    public static final String STALE_PAGE = "Siden er forældet. Kopiér teksten, og genindlæs siden.";
 
     @Override
     public boolean isValid(RecipeRequest recipe, ConstraintValidatorContext context) {
@@ -38,8 +45,9 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
         int stepCount = recipe.steps().size();
         boolean valid = true;
         Set<Integer> components = new HashSet<>();
+        Map<String, Boolean> choosableByGroup = new HashMap<>();
         context.disableDefaultConstraintViolation();
-        if (ingredients.stream().anyMatch(i -> i != null && i.legacyStepIndex() != null)) {
+        if (ingredients.stream().anyMatch(i -> i != null && (i.legacyStepIndex() != null || i.choosable() == null))) {
             context.buildConstraintViolationWithTemplate(STALE_PAGE).addConstraintViolation();
             return false;
         }
@@ -61,6 +69,10 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             if (!validStepIndexes(ingredient.stepIndexes(), stepCount)) {
                 valid = fail(context, i, "stepIndexes", "Trinnet findes ikke.");
             }
+            String choosable = choosableError(ingredient, choosableByGroup);
+            if (choosable != null) {
+                valid = fail(context, i, "choosable", choosable);
+            }
             String component = componentError(ingredient, components);
             if (component != null) {
                 valid = fail(context, i, "componentRecipeId", component);
@@ -77,6 +89,22 @@ public class RecipeRequestValidator implements ConstraintValidator<ValidRecipe, 
             }
         }
         return true;
+    }
+
+    /**
+     * Fejlen ved "vælg selv", eller null. {@code byGroup} er den første markering pr. gruppenavn på linjerne før; den
+     * første linje i gruppen bestemmer.
+     */
+    private static String choosableError(RecipeIngredientRequest ingredient, Map<String, Boolean> byGroup) {
+        boolean choosable = ingredient.inChoosableGroup();
+        if (ingredient.group() == null) {
+            return choosable ? "Kun en gruppe kan være »vælg selv«. Skriv en overskrift som »Fyld (vælg):«." : null;
+        }
+        Boolean first = byGroup.putIfAbsent(ingredient.group(), choosable);
+        if (first != null && first != choosable) {
+            return "Hele gruppen skal være »vælg selv«, eller ingen af linjerne.";
+        }
+        return null;
     }
 
     /** Fejlen ved en del-opskrift, eller null. {@code seen} er del-opskrifterne på linjerne før. */

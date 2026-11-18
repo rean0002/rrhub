@@ -92,6 +92,7 @@ erDiagram
         varchar unit_label "fed, dåse"
         varchar note
         int component_recipe_id FK "del-opskrift, RESTRICT"
+        boolean choosable "vælg selv-gruppe, kun med gruppe"
     }
     step_ingredient {
         int step_id PK,FK "slettes med trinnet"
@@ -159,6 +160,7 @@ erDiagram
 - **Unikke navne** uden forskel på store og små bogstaver: `UNIQUE INDEX (household_id, lower(name))` på `item` og `lower(alias)` på `item_alias`. Reglen om, at et alias ikke må være en anden vares navn, tjekkes i koden, fordi den går på tværs af to tabeller.
 - **Enheder** er en CHECK-liste på `item.unit` og `recipe_ingredient.unit`. Java-enum'en `Unit` har de samme værdier.
 - **Opskriftens ingredienser** har de samme regler som i Java: et interval kræver `amount_min < amount`, en enhed kræver en mængde, og enhed og ord (`unit_label`) står kun sammen ved `PK` ("1 bundt"). En vare, der bruges i en opskrift, kan ikke slettes (`RESTRICT`, 409 i API'et). Slettes et trin, mister ingrediensen bare sin kobling (`SET NULL`).
+- **"Vælg selv"-grupper** (trin 7d): `choosable` er true på alle linjer i en gruppe, hvor man vælger for hver dag ("Fyld (vælg):"). CHECK sikrer, at kun en linje med gruppe kan være det; at hele gruppen er ens, tjekkes i `RecipeRequestValidator`, fordi det går på tværs af rækker. Migration `2026-11-18-vaelg-selv.sql`.
 - **Del-opskrifter** (trin 6h): `component_recipe_id` peger på en anden opskrift ("1 portion guacamole"). CHECK sikrer, at linjen så har en mængde (antal gange) og ingen vare, enhed eller interval, og at en opskrift ikke bruger sig selv. Et delvist unikt indeks giver højst én linje pr. del-opskrift i hver ret. `RESTRICT`: en del-opskrift i brug kan ikke slettes (409 i API'et). At der kun er ét niveau, tjekkes i `RecipeService`, fordi det går på tværs af rækker.
 - **Billedet** ligger i sin egen tabel med `recipe_id` som primærnøgle, så der højst er ét pr. ret, og så billedets bytes aldrig hentes, når opskrifter listes (`Recipe` har ingen kobling til `RecipeImage`). Det slettes sammen med retten (`ON DELETE CASCADE`) og kommer med i backuppen. `recipe.image_updated_at` er sat, når der findes en række, og bruges som `imageVersion` (`?v=`). CHECK sikrer højst 1 MB og højst 1600 px pr. side, ligesom serveren.
 - **Ugeplanen** (trin 7a): `week_plan` har `UNIQUE (household_id, week_start)` og en CHECK på, at `week_start` er en mandag. Ugen oprettes først, når en dag gemmes. En dag er hjemme, når der findes en `plan_meal`; `UNIQUE (week_plan_id, day_of_week, meal_type)` giver højst ét aftensmåltid pr. dag. CHECK sikrer, at en dag ikke både har en ret og rester og ikke er rester fra sig selv, og at `persons` er 1-20. At kilden ligger tidligere i samme uge, har en ret og ikke selv er rester, tjekkes i `WeekPlanService`, fordi det går på tværs af rækker. Slettes kildedagen, bliver restedagen tom (`ON DELETE SET NULL`). Slettes en opskrift, bliver dagen tom (`ON DELETE SET NULL`, ingen 409), og `RecipeService` tømmer restedagene fra den i samme transaktion.

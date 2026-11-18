@@ -197,6 +197,22 @@ class RecipeServiceTest {
     }
 
     @Test
+    void opretGemmerVælgSelvPåGruppenOgGiverDenTilbage() {
+        RecipeIngredientRequest skinke = new RecipeIngredientRequest("500 g skinke", "Fyld", null,
+                new BigDecimal("500"), Unit.G, null, "skinke", null, null, List.of(), null, true);
+        RecipeIngredientRequest salt = new RecipeIngredientRequest("1 tsk salt", "Dej", null,
+                new BigDecimal("1"), Unit.TSK, null, "salt", null, null, List.of(), null, false);
+        RecipeDetail detail = service.create(new RecipeRequest("Testpizza", 4, null, null, List.of(),
+                List.of(skinke, salt)));
+
+        Recipe recipe = savedRecipe();
+        assertTrue(recipe.getIngredients().get(0).isChoosable());
+        assertFalse(recipe.getIngredients().get(1).isChoosable());
+        assertTrue(detail.ingredients().get(0).choosable());
+        assertFalse(detail.ingredients().get(1).choosable());
+    }
+
+    @Test
     void vareFraAndenHusstandAfvises() {
         // Vare 99 findes ikke i husstanden (findAllByIdInAndHouseholdId giver den ikke)
         RecipeRequest request = request("Testgryde", List.of("Hak løget."),

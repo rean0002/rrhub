@@ -28,6 +28,9 @@ import java.util.Set;
  * ingrediensen bruges i (tabellen "step_ingredient"), evt. ingen. Samme ingrediens kan stå ved flere trin ("skær
  * løget", "kom løget i gryden"), men tæller kun én gang på indkøbslisten.
  *
+ * <p>{@code choosable}: linjen hører til en "vælg selv"-gruppe ("Fyld (vælg):", trin 7d), hvor man vælger for hver dag.
+ * Gruppen er markeret på alle sine linjer (ens i hele gruppen).
+ *
  * <p>Med {@code componentRecipe} er linjen en del-opskrift ("1 portion guacamole", trin 6h): {@code amount} er antal
  * gange, uden vare, enhed og interval, og {@code unitLabel} er "portion". Kun ét niveau: en del-opskrift har ikke selv
  * del-opskrifter (tjekkes i RecipeService).
@@ -42,9 +45,16 @@ public class RecipeIngredient {
      * @param amountMin laveste tal i et interval ("3-4" giver 3), ellers null
      * @param amount    mængden (ved interval den høje værdi), eller null
      * @param unitLabel "fed", "skiver", eller pakkeordet ved unit PK ("dåse")
+     * @param choosable linjen hører til en "vælg selv"-gruppe ("Fyld (vælg):", trin 7d). Kun med en gruppe
      */
     public record Data(String group, String rawText, String name, BigDecimal amountMin, BigDecimal amount,
-                       Unit unit, String unitLabel, String note) {
+                       Unit unit, String unitLabel, String note, boolean choosable) {
+
+        /** Ikke i en "vælg selv"-gruppe. */
+        public Data(String group, String rawText, String name, BigDecimal amountMin, BigDecimal amount,
+                    Unit unit, String unitLabel, String note) {
+            this(group, rawText, name, amountMin, amount, unit, unitLabel, note, false);
+        }
     }
 
     @Id
@@ -91,6 +101,8 @@ public class RecipeIngredient {
     @JoinColumn(name = "component_recipe_id")
     private Recipe componentRecipe;
 
+    private boolean choosable;
+
     protected RecipeIngredient() {
     }
 
@@ -109,6 +121,7 @@ public class RecipeIngredient {
         this.item = item;
         this.steps.addAll(steps);
         this.componentRecipe = componentRecipe;
+        this.choosable = data.choosable();
     }
 
     public Integer getId() {
@@ -176,5 +189,13 @@ public class RecipeIngredient {
 
     public boolean isComponent() {
         return componentRecipe != null;
+    }
+
+    /**
+     * Om linjen hører til en "vælg selv"-gruppe (trin 7d). Indtil dagens valg findes (trin 7e), tæller alle linjer i
+     * gruppen stadig på indkøbslisten.
+     */
+    public boolean isChoosable() {
+        return choosable;
     }
 }

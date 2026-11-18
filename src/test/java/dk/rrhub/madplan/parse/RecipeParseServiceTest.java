@@ -34,6 +34,28 @@ class RecipeParseServiceTest {
     private final RecipeParseService service = new RecipeParseService(ingredientParseService);
 
     @Test
+    void vælgSelvGruppenKommerMedIForhåndsvisningenOgKoblesSomGruppe() {
+        // Trin 7d: gruppenavnet er uden "(vælg)", så "fyldet" i trinnet kobler hele gruppen (regel 11)
+        String ingredientsText = "Fyld (vælg):\n150 g mayo\n1 tsk ukendt krydderi\nVand";
+        when(ingredientParseService.parseWithCatalog(ingredientsText)).thenReturn(parsed(ingredientsText));
+
+        RecipeParseResult result = service.parse(ingredientsText, "1. Fordel fyldet.");
+
+        for (LinkedIngredient i : result.ingredients()) {
+            assertEquals("Fyld", i.group());
+            assertTrue(i.choosable(), i::rawText);
+            assertEquals(List.of(0), i.stepIndexes());
+        }
+    }
+
+    @Test
+    void enDelOpskriftBeholderVælgSelv() {
+        ParsedIngredient line = PARSER.parse("Tilbehør (vælg):\n1 portion guacamole").get(0);
+        assertTrue(line.asComponent(5, "Guacamole").choosable());
+        assertTrue(line.asComponent(5, "Guacamole", "guacamole", null).choosable());
+    }
+
+    @Test
     void samlerIngredienserTrinNotesOgKobling() {
         String ingredientsText = "Dip:\n150 g mayo\n1 tsk ukendt krydderi\nVand";
         when(ingredientParseService.parseWithCatalog(ingredientsText)).thenReturn(parsed(ingredientsText));

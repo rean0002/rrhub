@@ -161,6 +161,88 @@ class IngredientParserTest {
         assertEquals("Vand til at dække kødet", water.rawText());
     }
 
+    // ---------- Regel 1: "vælg selv"-grupper (trin 7d) ----------
+
+    @Nested
+    class VælgSelv {
+
+        @Test
+        void vælgIOverskriftenGørGruppenValgbarOgFjernesFraNavnet() {
+            List<ParsedIngredient> result = parser.parse("""
+                    1 tsk salt
+
+                    Fyld (vælg):
+                    500 g skinke
+                    250 g champignon + 1 dåse ananas
+
+                    Desuden:
+                    2 fed hvidløg""");
+            assertEquals(5, result.size());
+            assertNull(result.get(0).group());
+            assertFalse(result.get(0).choosable());
+            for (ParsedIngredient p : result.subList(1, 4)) {
+                assertEquals("Fyld", p.group());
+                assertTrue(p.choosable(), p::rawText);
+            }
+            assertEquals("Desuden", result.get(4).group());
+            assertFalse(result.get(4).choosable());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Fyld (vælg):", "Fyld(vælg):", "Fyld (VÆLG):", "• Fyld (Vælg) :", "Fyld  (vælg):"})
+        void stavemåderAfMærket(String heading) {
+            ParsedIngredient p = one(heading + "\n500 g skinke");
+            assertEquals("Fyld", p.group());
+            assertTrue(p.choosable());
+        }
+
+        @Test
+        void mærketMidtINavnetTællerIkke() {
+            ParsedIngredient p = one("Sauce (vælg) til kød:\n1 dl fløde");
+            assertEquals("Sauce (vælg) til kød", p.group());
+            assertFalse(p.choosable());
+        }
+
+        @Test
+        void enGruppeErValgbarPåAlleLinjerNårÉnAfDensOverskrifterHarMærket() {
+            // Samme gruppe to gange: én markering gælder hele gruppen, så den er ens på alle linjer (validering)
+            List<ParsedIngredient> result = parser.parse("""
+                    Fyld:
+                    500 g skinke
+                    Dej:
+                    400 g mel
+                    Fyld (vælg):
+                    1 dåse ananas""");
+            assertTrue(result.get(0).choosable());
+            assertFalse(result.get(1).choosable());
+            assertTrue(result.get(2).choosable());
+        }
+
+        @Test
+        void sammeOverskriftsreglerSomFormularen() {
+            // Paritet med headingParts i recipe-text.js (recipe-text.test.mjs): kontakten skal finde netop disse navne
+            assertEquals("# Fyld", one("# Fyld:\n500 g skinke").group());
+            assertEquals("\"Fyld\"", one("\"Fyld\":\n500 g skinke").group());
+            assertTrue(one("# Fyld (vælg):\n500 g skinke").choosable());
+            // "+" først sætter linjen sammen med den forrige: ingen ny gruppe
+            List<ParsedIngredient> plus = parser.parse("Sauce:\n1 dl fløde\n+ Fyld:\n500 g skinke");
+            assertEquals("Sauce", plus.get(plus.size() - 1).group());
+        }
+
+        @Test
+        void kunMærketGiverIngenGruppe() {
+            ParsedIngredient p = one("Sauce:\n(vælg):\n1 dl fløde");
+            assertEquals("Sauce", p.group());
+            assertFalse(p.choosable());
+        }
+
+        @Test
+        void udenMærketErGruppenAlmindelig() {
+            assertFalse(one("Fyld:\n500 g skinke").choosable());
+            assertFalse(one("500 g skinke").choosable());
+        }
+    }
+
     // ---------- Regel 1: grupper ----------
 
     @Nested

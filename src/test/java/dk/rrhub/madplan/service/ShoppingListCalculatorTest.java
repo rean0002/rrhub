@@ -136,6 +136,24 @@ class ShoppingListCalculatorTest {
     }
 
     @Test
+    void vælgSelvGruppenTællerIndtilVidereHeleGruppen() {
+        // Trin 7d: dagens valg findes først i trin 7e. Indtil da kommer alle linjer i en "vælg selv"-gruppe på listen
+        Item skinke = item("Skinke", koed, Unit.G, null);
+        Item ananas = item("Ananas", kolonial, Unit.PK, null);
+        Recipe pizza = recipe("Testpizza", 4);
+        pizza.addIngredient(new RecipeIngredient.Data("Fyld", "500 g skinke", "skinke", null, new BigDecimal("500"),
+                Unit.G, null, null, true), skinke, List.of(), null);
+        pizza.addIngredient(new RecipeIngredient.Data("Fyld", "1 dåse ananas", "ananas", null, BigDecimal.ONE,
+                Unit.PK, "dåse", null, true), ananas, List.of(), null);
+        day(1, 4, pizza);
+
+        List<CalculatedLine> lines = calculate();
+        assertEquals(2, lines.size());
+        assertTrue(lines.stream().anyMatch(l -> skinke.getId().equals(l.itemId()) && "500 g".equals(l.amountText())));
+        assertTrue(lines.stream().anyMatch(l -> ananas.getId().equals(l.itemId())));
+    }
+
+    @Test
     void ingrediensVedFlereTrinTællerKunÉnGang() {
         // "Hak løget" og "Steg løget": samme linje ved to trin er stadig ét løg
         Item loeg = item("Løg", groent, Unit.STK, null);

@@ -1,9 +1,12 @@
 package dk.rrhub.madplan.service;
 
 import dk.rrhub.madplan.model.CalculatedLine;
+import dk.rrhub.madplan.model.DayIngredient;
+import dk.rrhub.madplan.model.DayVersion;
 import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.PlanMeal;
 import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeAdjustment;
 import dk.rrhub.madplan.model.RecipeIngredient;
 import dk.rrhub.madplan.model.TextKey;
 import dk.rrhub.madplan.model.Unit;
@@ -45,6 +48,11 @@ import java.util.Set;
  *       {@code amount × gange × personer / rettens servings}; del-opskriftens egne servings bruges ikke. Ellers gælder
  *       alle reglerne ovenfor (basisvarer, ukendte, pakker, intervaller), og "fra hvilke retter" viser kun retten.
  *       Findes del-opskriften ikke blandt dem, der er givet med, står linjen som en ukendt ingrediens.</li>
+ *   <li><b>Dagens tilpasning</b> (trin 7e): hver ret tæller i dagens version ({@link DayIngredientsCalculator}). I en
+ *       "vælg selv"-gruppe tæller kun det valgte (intet valgt giver intet fra gruppen), fjernede linjer tæller ikke,
+ *       rettede mængder er til {@code for_persons} ({@code amount × personer / for_persons}), og tilføjede linjer
+ *       tæller som andre linjer. Restedage bruger kildedagens version. En del-opskrifts egne "vælg selv"-grupper
+ *       tæller som alle valgt. "Fra hvilke retter" er stadig kun rettens navn.</li>
  * </ul>
  */
 @Service
@@ -74,6 +82,20 @@ public class ShoppingListCalculator {
      */
     public List<CalculatedLine> calculate(List<PlanMeal> weekMeals, Map<Integer, Recipe> components,
                                           Integer unknownDepartmentId) {
+        return calculate(weekMeals, components, Map.of(), unknownDepartmentId);
+    }
+
+    /**
+     * @param weekMeals           ugens dage (plan_meal), i vilkårlig rækkefølge
+     * @param components          del-opskrifterne, som retterne bruger, pr. id, med ingredienser og varer hentet
+     * @param adjustments         dagenes tilpasninger (trin 7e) pr. plan_meal-id, med de tilføjede linjers varer og
+     *                            afdelinger hentet. En dag uden tilpasning behøver ikke stå her
+     * @param unknownDepartmentId afdelingen til ukendte ingredienser (Kolonial)
+     * @return linjerne i den rækkefølge, varerne først optræder (dag for dag, ingrediens for ingrediens)
+     */
+    public List<CalculatedLine> calculate(List<PlanMeal> weekMeals, Map<Integer, Recipe> components,
+                                          Map<Integer, List<RecipeAdjustment>> adjustments,
+                                          Integer unknownDepartmentId) {
         List<PlanMeal> days = new ArrayList<>(weekMeals);
         days.sort(Comparator.comparingInt(PlanMeal::getDayOfWeek));
 
@@ -85,17 +107,22 @@ public class ShoppingListCalculator {
             }
             BigDecimal persons = BigDecimal.valueOf(totalPersons(meal, days));
             BigDecimal servings = BigDecimal.valueOf(recipe.getServings());
-            for (RecipeIngredient ingredient : recipe.getIngredients()) {
-                Recipe component = ingredient.isComponent() && ingredient.getAmount() != null
-                        ? components.get(ingredient.getComponentRecipeId()) : null;
+            DayVersion version = DayIngredientsCalculator.version(recipe,
+                    adjustments.getOrDefault(meal.getId(), List.of()));
+            for (DayIngredient ingredient : version.counted()) {
+                BigDecimal base = BigDecimal.valueOf(ingredient.basePersons());
+                Recipe component = ingredient.isComponent() && ingredient.amount() != null
+                        ? components.get(ingredient.componentRecipeId()) : null;
                 if (component == null) {
-                    add(lines, ingredient, persons, servings, recipe.getName(), unknownDepartmentId);
+                    add(lines, ingredient, persons, base, recipe.getName(), unknownDepartmentId);
                     continue;
                 }
-                // Gange med antal portioner af del-opskriften; delt med rettens egne servings
-                BigDecimal componentPersons = persons.multiply(ingredient.getAmount());
+                // Gange med antal portioner af del-opskriften; delt med linjens personer (rettens servings, eller
+                // for_persons, hvis antallet er rettet i dag). Del-opskriftens linjer tæller alle (også "vælg selv")
+                BigDecimal componentPersons = persons.multiply(ingredient.amount());
                 for (RecipeIngredient part : component.getIngredients()) {
-                    add(lines, part, componentPersons, servings, recipe.getName(), unknownDepartmentId);
+                    add(lines, DayIngredient.of(part, recipe.getServings()), componentPersons, base,
+                            recipe.getName(), unknownDepartmentId);
                 }
             }
         }
@@ -103,9 +130,9 @@ public class ShoppingListCalculator {
     }
 
     /** Lægger én ingrediens til sin linje (varen eller det ukendte navn). Basisvarer springes over. */
-    private static void add(Map<Key, LineSum> lines, RecipeIngredient ingredient, BigDecimal persons,
-                            BigDecimal servings, String recipeName, Integer unknownDepartmentId) {
-        Item item = ingredient.getItem();
+    private static void add(Map<Key, LineSum> lines, DayIngredient ingredient, BigDecimal persons,
+                            BigDecimal basePersons, String recipeName, Integer unknownDepartmentId) {
+        Item item = ingredient.item();
         if (item != null && item.isStaple()) {
             return;
         }
@@ -114,7 +141,7 @@ public class ShoppingListCalculator {
                         k -> new LineSum(item, null, item.getDepartment().getId()))
                 : lines.computeIfAbsent(new Key(null, unknownKey(ingredient)),
                         k -> new LineSum(null, unknownName(ingredient), unknownDepartmentId));
-        line.add(ingredient, persons, servings);
+        line.add(ingredient, persons, basePersons);
         line.recipeNames.add(recipeName);
     }
 
@@ -129,13 +156,13 @@ public class ShoppingListCalculator {
         return total;
     }
 
-    private static String unknownName(RecipeIngredient ingredient) {
+    private static String unknownName(DayIngredient ingredient) {
         // Mellemrum inde i navnet samles til ét, så "fiske  sauce" og "fiske sauce" bliver én linje
-        String name = ingredient.getName() == null ? "" : ingredient.getName().strip().replaceAll("\\s+", " ");
-        return name.isEmpty() ? ingredient.getRawText().strip().replaceAll("\\s+", " ") : name;
+        String name = ingredient.name() == null ? "" : ingredient.name().strip().replaceAll("\\s+", " ");
+        return name.isEmpty() ? ingredient.rawText().strip().replaceAll("\\s+", " ") : name;
     }
 
-    private static String unknownKey(RecipeIngredient ingredient) {
+    private static String unknownKey(DayIngredient ingredient) {
         return TextKey.of(unknownName(ingredient));
     }
 
@@ -189,14 +216,14 @@ public class ShoppingListCalculator {
             this.departmentId = departmentId;
         }
 
-        private void add(RecipeIngredient ingredient, BigDecimal persons, BigDecimal servings) {
-            if (ingredient.getAmount() == null) {
+        private void add(DayIngredient ingredient, BigDecimal persons, BigDecimal basePersons) {
+            if (ingredient.amount() == null) {
                 withoutAmount = true;
                 return;
             }
-            BigDecimal scaled = ingredient.getAmount().multiply(persons).divide(servings, MathContext.DECIMAL64);
-            Unit unit = ingredient.getUnit();
-            String word = ingredient.getUnitLabel() == null ? null : ingredient.getUnitLabel().strip();
+            BigDecimal scaled = ingredient.amount().multiply(persons).divide(basePersons, MathContext.DECIMAL64);
+            Unit unit = ingredient.unit();
+            String word = ingredient.unitLabel() == null ? null : ingredient.unitLabel().strip();
             if (word != null && word.isEmpty()) {
                 word = null;
             }

@@ -46,6 +46,7 @@ Kør altid alle migrationer, før `schema.sql` køres igen på en eksisterende d
 | Migration | Ændring |
 |---|---|
 | `2026-11-13-del-opskrift.sql` | `recipe_ingredient.component_recipe_id` til del-opskrifter (trin 6h) med CHECK-regler og indeks |
+| `2026-11-19-tilpas-dag.sql` | Ny tabel `recipe_adjustment` til dagens tilpasning (trin 7e). Rører ingen eksisterende data |
 
 Tilføjer en ændring kun en ny tabel (som `recipe_image` i trin 6d eller `shopping_list` i trin 9), kan `schema.sql` også køres igen, fordi den kun opretter det, der mangler:
 
@@ -60,7 +61,7 @@ docker compose up -d --build app
 docker run --rm -v "$PWD":/app -w /app maven:3.9-eclipse-temurin-21 mvn -q test
 ```
 
-Testene kræver ingen database. Undtagelsen er `ShoppingListDatabaseTest` (indkøbslisten og samtidige afkrydsninger mod en rigtig PostgreSQL) og `RecipeComponentDatabaseTest` (del-opskrifter, databasens regler og samtidige PUT), som kun kører, når `RRHUB_TEST_DATABASE_URL` er sat. Den sletter data, så brug altid en midlertidig database og aldrig den fra `docker compose`:
+Testene kræver ingen database. Undtagelsen er `ShoppingListDatabaseTest` (indkøbslisten og samtidige afkrydsninger mod en rigtig PostgreSQL) `RecipeComponentDatabaseTest` (del-opskrifter, databasens regler og samtidige PUT) og `DayAdjustmentDatabaseTest` (dagens tilpasning, trin 7e), som kun kører, når `RRHUB_TEST_DATABASE_URL` er sat. Den sletter data, så brug altid en midlertidig database og aldrig den fra `docker compose`:
 
 ```
 docker network create rrhub-test
@@ -96,7 +97,19 @@ RRhub kører på en VPS bag en Caddy, der allerede findes (fra et andet projekt)
 
 Backup: hver nat krypteres et `pg_dump` med age og uploades til Backblaze B2 (14 dages opbevaring). Opsætning, gendannelsestest på Mac'en (`deploy/backup/restore-local.sh`) og gendannelse til produktion står i [docs/backup.md](docs/backup.md).
 
-## Hvad der virker nu (trin 7d, 12, 10b, 10, 6h og 6i)
+## Hvad der virker nu (trin 7e, 7d, 12, 10b, 10, 6h og 6i)
+
+### Tilpas til i dag, backend (trin 7e)
+
+En dag med en ret kan tilpasses uden at ændre opskriften: vælg fyld, fjern en linje, ret en mængde eller tilføj en linje. Kun serveren er bygget; arket på Tavlen (7g) og opskriften fra dagen (7f) kommer bagefter. **Trin 7e deployes ikke alene, men sammen med 7f og 7g:** indkøbslisten tager kun det valgte fyld med, og uden arket kan fyldet ikke vælges, så en ret med en "vælg selv"-gruppe ville miste hele gruppen på listen. Ugeplanen og de andre sider virker uændret (de nye felter i svarene ignoreres). **Kør migrationen `2026-11-19-tilpas-dag.sql` først** (se "Ændringer i databasen"). Den opretter tabellen `recipe_adjustment`, og appen starter ikke uden den.
+
+- **Gemmes pr. dag** som ændringer (CHOOSE, REMOVE, CHANGE, ADD), der peger på linjen med gruppe og navn, ikke med id. Står samme navn to gange i en gruppe, skilles linjerne ad med deres nummer (`occurrence`). Rettes opskriften, gælder tilpasningen stadig. Findes linjen ikke længere, eller har den fået en anden enhed, ignoreres ændringen og vises som "findes ikke længere" (`stale`).
+- **Vælg fyld:** i en "vælg selv"-gruppe kommer kun det valgte på indkøbslisten. Er intet valgt, kommer intet fra gruppen, og ugen viser `needsChoice`. En del-opskrifts egne "vælg selv"-grupper tæller som alle valgt.
+- **Mængder** gemmes som skrevet med antallet af personer, de var til (`forPersons`), og skaleres til dagens personer inkl. rester: 200 g til 2 på en dag til 2 med rester til 2 giver 400 g. En tilføjet linje ("1 dåse majs") tolkes som i formularen og kobles til en vare, hvis den findes.
+- **Rester** bruger kildedagens version. En restedag kan ikke selv tilpasses (400).
+- **Skifter dagen ret**, eller bliver den rester, tom eller ude, slettes tilpasningen. Slettes retten eller dagen, gør databasen det samme.
+- **API:** `GET /api/weeks/{uge}/days/{dag}` giver dagens linjer med markeringer og de gemte ændringer. `PUT` på dagen tager `adjustments: [...]` (højst 100) og erstatter dagens tilpasning; uden feltet er den uændret, så en side åbnet før opdateringen ikke sletter noget, og en tom liste på en dag uden egen ret ændrer ingenting. Med `adjustmentsForRecipeId` giver PUT 409, hvis dagen har fået en anden ret imens. Ugen har `adjusted` og `needsChoice` på hver dag. En vare fra en anden husstand giver 400, en linje fra en ældre udgave af retten 409 ("Testpizza er ændret, mens du tilpassede …"), og en dag, der ikke er hjemme, 404. En tilføjet del-opskrift ("1 portion guacamole") eller en for lang linje giver 400. Eksempler i `http/requests.http`.
+- **Indkøbslisten** regnes med dagens version ved hver planændring og "Opdater liste". Afkrydsninger bevares som før, og "fra hvilke retter" viser stadig kun rettens navn.
 
 ### "Vælg selv"-grupper (trin 7d)
 
@@ -105,7 +118,7 @@ En ingrediensgruppe kan markeres som "vælg selv", fx fyldet på en pizza, hvor 
 - **Skriv det i teksten:** `Fyld (vælg):` som gruppeoverskrift gør gruppen til "vælg selv". Gruppen hedder stadig "Fyld" ("(vælg)" gemmes ikke i navnet), og store og små bogstaver er ligegyldige (plan-v1, regel 1).
 - **Formularen:** i forhåndsvisningen har hver gruppe med mindst to linjer kontakten **Vælg selv**. Den skriver "(vælg)" ind i eller ud af gruppens overskrift i tekstfeltet og tolker igen, så teksten er sandheden. En gemt "vælg selv"-gruppe åbnes igen med "(vælg)" i overskriften. En gruppe med én linje kan godt være "vælg selv", hvis "(vælg)" skrives i teksten (så er linjen valgfri), og den får så også kontakten, så den kan slås fra.
 - **Opskriften og kogetilstanden:** gruppen viser mærket "vælg selv" ved navnet og alle sine linjer.
-- **Indkøbslisten** er uændret indtil videre: alle linjer i en "vælg selv"-gruppe kommer på listen. Først med dagens valg (trin 7e) kommer kun det valgte med.
+- **Indkøbslisten** tager kun dagens valg med (trin 7e, se "Tilpas til i dag" nedenfor). Er intet valgt, kommer intet fra gruppen på listen.
 - **API:** `choosable` på hver ingrediens i `POST /api/recipes/parse`, `POST`/`PUT /api/recipes` og `GET /api/recipes/{id}`. Ved gem skal feltet altid stå der; mangler det, svarer serveren 400 "Siden er forældet. Kopiér teksten, og genindlæs siden.", så en side åbnet før opdateringen ikke kan gøre en "vælg selv"-gruppe almindelig. `choosable: true` uden gruppe, eller forskellig i samme gruppe, giver 400 ved `ingredients[i].choosable`.
 
 ### Samme ingrediens ved flere trin

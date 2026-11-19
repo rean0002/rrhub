@@ -6,6 +6,7 @@ import dk.rrhub.madplan.model.CalculatedLine;
 import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.PlanMeal;
 import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeAdjustment;
 import dk.rrhub.madplan.model.RecipeIngredient;
 import dk.rrhub.madplan.model.RecipeStep;
 import dk.rrhub.madplan.model.Unit;
@@ -136,21 +137,132 @@ class ShoppingListCalculatorTest {
     }
 
     @Test
-    void vælgSelvGruppenTællerIndtilVidereHeleGruppen() {
-        // Trin 7d: dagens valg findes først i trin 7e. Indtil da kommer alle linjer i en "vælg selv"-gruppe på listen
+    void vælgSelvGruppenTællerKunDetValgteOgIntetUdenValg() {
+        // Trin 7e: i en "vælg selv"-gruppe kommer kun det valgte på listen; er intet valgt, kommer intet fra gruppen
         Item skinke = item("Skinke", koed, Unit.G, null);
         Item ananas = item("Ananas", kolonial, Unit.PK, null);
+        Item mel = item("Mel", kolonial, Unit.G, null);
         Recipe pizza = recipe("Testpizza", 4);
-        pizza.addIngredient(new RecipeIngredient.Data("Fyld", "500 g skinke", "skinke", null, new BigDecimal("500"),
-                Unit.G, null, null, true), skinke, List.of(), null);
+        RecipeIngredient skinkeLinje = pizza.addIngredient(new RecipeIngredient.Data("Fyld", "500 g skinke", "skinke",
+                null, new BigDecimal("500"), Unit.G, null, null, true), skinke, List.of(), null);
         pizza.addIngredient(new RecipeIngredient.Data("Fyld", "1 dåse ananas", "ananas", null, BigDecimal.ONE,
                 Unit.PK, "dåse", null, true), ananas, List.of(), null);
-        day(1, 4, pizza);
+        ingredient(pizza, mel, "400", Unit.G);
+        PlanMeal mandag = day(1, 4, pizza);
 
         List<CalculatedLine> lines = calculate();
-        assertEquals(2, lines.size());
-        assertTrue(lines.stream().anyMatch(l -> skinke.getId().equals(l.itemId()) && "500 g".equals(l.amountText())));
-        assertTrue(lines.stream().anyMatch(l -> ananas.getId().equals(l.itemId())));
+        assertEquals(List.of(mel.getId()), lines.stream().map(CalculatedLine::itemId).toList());
+
+        lines = calculator.calculate(meals, Map.of(),
+                Map.of(mandag.getId(), List.of(RecipeAdjustment.choose(mandag, pizza, skinkeLinje))), KOLONIAL);
+        assertEquals(List.of(skinke.getId(), mel.getId()), lines.stream().map(CalculatedLine::itemId).toList());
+        assertEquals("500 g", lines.get(0).amountText());
+    }
+
+    // ---------- Dagens tilpasning (trin 7e) ----------
+
+    @Test
+    void testpizzaMedResterValgtFyldRettetMængdeFjernetOgTilføjetLinje() {
+        // Plan 7e: Testpizza til 4 med 500 g skinke, mandag 2 + rester tirsdag 2. Skinke og champignon valgt, skinke
+        // rettet til 200 g til 2 personer giver 400 g og ingen ananas. Fjernet hvidløg er væk, "1 dåse majs" til 2
+        // personer giver 2 dåser
+        Item skinke = item("Skinke", koed, Unit.G, null);
+        Item champignon = item("Champignon", groent, Unit.G, "250");
+        Item ananas = item("Ananas", kolonial, Unit.PK, null);
+        Item hvidloeg = item("Hvidløg", groent, Unit.STK, null);
+        Item majs = withId(new Item(household, "Majs", kolonial, Unit.PK, BigDecimal.ONE, "dåse", false), nextId++);
+        Recipe pizza = recipe("Testpizza", 4);
+        RecipeIngredient skinkeLinje = pizza.addIngredient(new RecipeIngredient.Data("Fyld", "500 g skinke", "skinke",
+                null, new BigDecimal("500"), Unit.G, null, null, true), skinke, List.of(), null);
+        RecipeIngredient champignonLinje = pizza.addIngredient(new RecipeIngredient.Data("Fyld", "250 g champignon",
+                "champignon", null, new BigDecimal("250"), Unit.G, null, null, true), champignon, List.of(), null);
+        pizza.addIngredient(new RecipeIngredient.Data("Fyld", "1 dåse ananas", "ananas", null, BigDecimal.ONE,
+                Unit.PK, "dåse", null, true), ananas, List.of(), null);
+        RecipeIngredient hvidloegLinje = pizza.addIngredient(new RecipeIngredient.Data("Dej", "2 fed hvidløg",
+                "hvidløg", null, new BigDecimal("2"), null, "fed", null), hvidloeg, List.of(), null);
+        PlanMeal mandag = day(1, 2, pizza);
+        leftovers(2, 2, mandag);
+
+        List<RecipeAdjustment> adjustments = List.of(
+                RecipeAdjustment.choose(mandag, pizza, skinkeLinje),
+                RecipeAdjustment.choose(mandag, pizza, champignonLinje),
+                RecipeAdjustment.change(mandag, pizza, skinkeLinje, null, new BigDecimal("200"), 2),
+                RecipeAdjustment.remove(mandag, pizza, hvidloegLinje),
+                RecipeAdjustment.add(mandag, pizza, "1 dåse majs", "majs",
+                        new RecipeAdjustment.Amount(null, BigDecimal.ONE, Unit.PK, "dåse"), null, majs, 2));
+        List<CalculatedLine> lines = calculator.calculate(meals, Map.of(), Map.of(mandag.getId(), adjustments),
+                KOLONIAL);
+
+        assertEquals(List.of(skinke.getId(), champignon.getId(), majs.getId()),
+                lines.stream().map(CalculatedLine::itemId).toList());
+        assertEquals("400 g", lines.get(0).amountText());
+        assertEquals("250 g", lines.get(1).amountText());
+        assertEquals(1, lines.get(1).packages());
+        assertEquals("2 dåse", lines.get(2).amountText());
+        assertEquals(2, lines.get(2).packages());
+        assertEquals(List.of("Testpizza"), lines.get(2).recipeNames());
+    }
+
+    @Test
+    void enTilføjetUkendtLinjeKommerUnderKolonialOgLæggesSammenMedSammeNavn() {
+        Recipe gryde = recipe("Testgryde", 2);
+        unknown(gryde, "Rucola", "50", Unit.G);
+        PlanMeal mandag = day(1, 2, gryde);
+        RecipeAdjustment rucola = RecipeAdjustment.add(mandag, gryde, "1 pose rucola", "rucola",
+                new RecipeAdjustment.Amount(null, new BigDecimal("100"), Unit.G, null), null, null, 4);
+
+        CalculatedLine line = calculator.calculate(meals, Map.of(), Map.of(mandag.getId(), List.of(rucola)), KOLONIAL)
+                .get(0);
+        assertEquals("Rucola", line.text());
+        assertEquals(KOLONIAL, line.departmentId());
+        assertEquals("100 g", line.amountText());
+    }
+
+    @Test
+    void enRettelseMedAndenEnhedEllerTilEnAndenRetIgnoreres() {
+        Item mel = item("Mel", kolonial, Unit.G, null);
+        Recipe gryde = recipe("Testgryde", 2);
+        RecipeIngredient melLinje = gryde.addIngredient(new RecipeIngredient.Data(null, "200 g mel", "mel", null,
+                new BigDecimal("200"), Unit.G, null, null), mel, null);
+        PlanMeal mandag = day(1, 2, gryde);
+        RecipeAdjustment change = RecipeAdjustment.change(mandag, gryde, melLinje, null, new BigDecimal("500"), 2);
+        // Opskriften er rettet til dl bagefter: rettelsen passer ikke længere
+        ReflectionTestUtils.setField(melLinje, "unit", Unit.DL);
+        ReflectionTestUtils.setField(melLinje, "amount", new BigDecimal("3"));
+        Recipe andenRet = recipe("Testsuppe", 2);
+        RecipeAdjustment fremmed = RecipeAdjustment.remove(mandag, gryde, melLinje);
+        ReflectionTestUtils.setField(fremmed, "recipe", andenRet);
+
+        CalculatedLine line = calculator.calculate(meals, Map.of(), Map.of(mandag.getId(), List.of(change, fremmed)),
+                KOLONIAL).get(0);
+        assertEquals("3 dl", line.amountText());
+    }
+
+    @Test
+    void delOpskriftensVælgSelvGrupperTællerSomAlleValgtOgEtRettetAntalGangeSkalerer() {
+        Item avocado = item("Avocado", groent, Unit.STK, null);
+        Item lime = item("Lime", groent, Unit.STK, null);
+        Recipe guacamole = recipe("Guacamole", 4);
+        guacamole.addIngredient(new RecipeIngredient.Data("Topping", "2 avocado", "avocado", null,
+                new BigDecimal("2"), Unit.STK, null, null, true), avocado, List.of(), null);
+        guacamole.addIngredient(new RecipeIngredient.Data("Topping", "1 lime", "lime", null, BigDecimal.ONE,
+                Unit.STK, null, null, true), lime, List.of(), null);
+        Recipe tacos = recipe("Testtacos", 2);
+        RecipeIngredient del = tacos.addIngredient(new RecipeIngredient.Data(null, "1 portion guacamole", "guacamole",
+                null, BigDecimal.ONE, null, "portion", null), null, List.of(), guacamole);
+        PlanMeal mandag = day(1, 2, tacos);
+        Map<Integer, Recipe> components = Map.of(guacamole.getId(), guacamole);
+
+        List<CalculatedLine> lines = calculator.calculate(meals, components, Map.of(), KOLONIAL);
+        assertEquals(List.of("2 stk", "1 stk"), lines.stream().map(CalculatedLine::amountText).toList());
+
+        // "2 portioner til 4 personer" på en dag til 2 er 1 gang
+        RecipeAdjustment halv = RecipeAdjustment.change(mandag, tacos, del, null, new BigDecimal("2"), 4);
+        lines = calculator.calculate(meals, components, Map.of(mandag.getId(), List.of(halv)), KOLONIAL);
+        assertEquals(List.of("2 stk", "1 stk"), lines.stream().map(CalculatedLine::amountText).toList());
+        RecipeAdjustment dobbelt = RecipeAdjustment.change(mandag, tacos, del, null, new BigDecimal("2"), 2);
+        lines = calculator.calculate(meals, components, Map.of(mandag.getId(), List.of(dobbelt)), KOLONIAL);
+        assertEquals(List.of("4 stk", "2 stk"), lines.stream().map(CalculatedLine::amountText).toList());
     }
 
     @Test

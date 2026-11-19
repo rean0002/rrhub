@@ -781,6 +781,34 @@ public final class IngredientParser {
         return new Amount(null, clean(first.value), first.end);
     }
 
+    /**
+     * En mængde alene, som i regel 4.
+     *
+     * @param min laveste tal i et interval ("3-4" giver 3), ellers null
+     * @param max mængden (ved interval den høje værdi), altid over 0
+     */
+    public record AmountOnly(BigDecimal min, BigDecimal max) {
+    }
+
+    /**
+     * Teksten tolket som en mængde alene efter regel 4: "200", "1,5", "1.5", "½", "1 ½", "1/2", "1.000" og intervallet
+     * "3-4" (også "3 til 4"). Bruges, når en mængde rettes til i dag (trin 7e), så den læses som i formularen.
+     *
+     * @return mængden, eller null, hvis teksten er tom, har andet end en mængde, eller mængden ikke er over 0
+     */
+    public static AmountOnly amountOnly(String text) {
+        if (text == null) {
+            return null;
+        }
+        String s = normalizeSpaces(text).strip();
+        Amount amount = s.isEmpty() ? null : parseAmount(s, 0);
+        if (amount == null || amount.end != s.length() || amount.max.signum() <= 0) {
+            return null;
+        }
+        BigDecimal min = amount.min != null && amount.min.signum() > 0 ? amount.min : null;
+        return new AmountOnly(min, amount.max);
+    }
+
     private static Amount interval(Num first, Num second) {
         BigDecimal a = clean(first.value);
         BigDecimal b = clean(second.value);

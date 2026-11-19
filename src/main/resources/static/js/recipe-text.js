@@ -108,11 +108,11 @@ export const isSelfComponent = (ingredient, recipeId) =>
 export const CHOOSE_MARK = "(vælg)";
 
 /**
- * Hjælpeteksten under en "vælg selv"-gruppe i forhåndsvisningen. Indtil dagens valg (trin 7e) kommer hele gruppen på
- * indkøbslisten; trin 7e ændrer anden sætning til "Kun det valgte kommer på indkøbslisten."
+ * Hjælpeteksten under en "vælg selv"-gruppe i forhåndsvisningen. Fra trin 7e kommer kun dagens valg på
+ * indkøbslisten (intet valgt giver intet fra gruppen).
  */
 export const chooseHelp = (group) =>
-    `I vælger fra »${group}« for hver dag på ugeplanen. Indtil videre kommer hele gruppen på indkøbslisten.`;
+    `I vælger fra »${group}« for hver dag på ugeplanen. Kun det valgte kommer på indkøbslisten.`;
 
 /** Beskeden, når kontakten ikke kan finde gruppens overskrift i tekstfeltet. */
 export const CHOOSE_NOT_FOUND = "Skriv »(vælg)« i overskriften.";

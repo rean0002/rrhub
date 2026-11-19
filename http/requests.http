@@ -299,6 +299,39 @@ Authorization: Bearer {{token}}
 DELETE http://localhost:8082/api/weeks/2026-11-09/days/1
 Authorization: Bearer {{token}}
 
+### ---------- Tilpas til i dag (trin 7e) ----------
+
+### Én dag med dagens version af retten: alle linjer (ingredientId, counts, chosen, removed, changed, added) med
+# mængder til totalPersons (inkl. rester), og de gemte ændringer (adjustments) med stale på dem, der ikke passer
+# længere. En restedag viser kildedagens version. En dag ude, eller en uge, der ikke findes -> 404.
+GET http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+
+### Tilpas mandag: erstatter dagens tilpasning (en tom liste fjerner den; uden feltet er den uændret).
+# ingredientId kommer fra GET ovenfor. CHOOSE kun i en "vælg selv"-gruppe. CHANGE: amountText som i parseren ("200",
+# "1,5", "½", "3-4") i linjens egen enhed, til forPersons personer. ADD: tolkes som i formularen, itemId valgfri.
+# Et ingredientId fra en ældre udgave af retten -> 409. En vare fra en anden husstand -> 400 (adjustments[i].itemId).
+# Ændringer på en restedag eller en dag uden ret -> 400 (adjustments); en tom liste dér ændrer ingenting. Skifter
+# dagen ret uden adjustments, slettes tilpasningen. adjustmentsForRecipeId (valgfri): er det ikke dagens ret -> 409.
+# En tilføjet del-opskrift ("1 portion …") eller en for lang linje -> 400 (adjustments[i].text). Højst 100 ændringer.
+PUT http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"adjustmentsForRecipeId": 3, "adjustments": [
+  {"kind": "CHOOSE", "ingredientId": 21},
+  {"kind": "CHANGE", "ingredientId": 21, "amountText": "200", "forPersons": 2},
+  {"kind": "REMOVE", "ingredientId": 24},
+  {"kind": "ADD", "text": "1 dåse majs", "forPersons": 2}
+]}
+
+### Fjern dagens tilpasning
+PUT http://localhost:8082/api/weeks/2026-11-09/days/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"adjustments": []}
+
 ### ---------- Indkøbsliste (trin 9) ----------
 
 ### Ugens liste grupperet pr. afdeling. Hver PUT/DELETE på en dag genberegner den. Uge uden liste: tom, revision 0.

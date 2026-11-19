@@ -199,6 +199,62 @@ CREATE INDEX IF NOT EXISTS plan_meal_recipe_idx ON plan_meal (recipe_id);
 CREATE INDEX IF NOT EXISTS plan_meal_leftovers_from_idx ON plan_meal (leftovers_from_id);
 
 -- ---------------------------------------------------------------------
+-- recipe_adjustment: dagens tilpasning af retten (trin 7e), uden at opskriften ændres. Én række pr. ændring:
+--   CHOOSE  en linje i en "vælg selv"-gruppe er valgt (kun det valgte tæller; intet valgt = intet fra gruppen)
+--   REMOVE  linjen er fjernet i dag
+--   CHANGE  ny mængde (amount_min/amount) til for_persons personer, i linjens enhed (unit/unit_label)
+--   ADD     en ekstra linje (raw_text tolket som i formularen), evt. koblet til en vare
+-- CHOOSE, REMOVE og CHANGE peger på ingrediensen med gruppe og navn (group_key/name_key = TextKey.java i Java, ''
+-- uden gruppe) og occurrence (0 = første linje med den gruppe og det navn, 1 = anden, ...), ikke med id, fordi en
+-- rettet opskrift får nye ingrediens-id'er. Findes linjen ikke længere, eller har
+-- den fået en anden enhed, ignoreres rækken og vises som "findes ikke længere". group_name/name er teksten til den
+-- visning. Mængder gemmes som skrevet og skaleres til dagens personer inkl. rester: amount × personer / for_persons.
+-- Husstanden følger dagen (plan_meal -> week_plan). Slettes dagen eller retten, forsvinder rækkerne (CASCADE). Skifter
+-- dagen ret, sletter WeekPlanService dem; recipe_id er retten, de er lavet til, så de aldrig gælder en anden ret.
+-- Slettes en vare, bliver en tilføjet linje en ukendt vare (SET NULL). Migration 2026-11-19-tilpas-dag.sql.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recipe_adjustment (
+    id           SERIAL        PRIMARY KEY,
+    plan_meal_id INTEGER       NOT NULL REFERENCES plan_meal(id) ON DELETE CASCADE,
+    recipe_id    INTEGER       NOT NULL REFERENCES recipe(id) ON DELETE CASCADE,
+    position     SMALLINT      NOT NULL CHECK (position >= 0),      -- rækkefølgen, som den blev sendt
+    kind         VARCHAR(10)   NOT NULL CHECK (kind IN ('CHOOSE', 'REMOVE', 'CHANGE', 'ADD')),
+    group_name   VARCHAR(60)   NULL,                                -- som skrevet i opskriften, til visning
+    name         VARCHAR(100)  NOT NULL,                            -- ingrediensens navn (ADD: det tolkede navn)
+    group_key    TEXT          NULL,                                -- TextKey af gruppen, '' uden gruppe; ikke ved ADD
+    name_key     TEXT          NULL,                                -- TextKey af navnet; ikke ved ADD
+    occurrence   SMALLINT      NOT NULL DEFAULT 0 CHECK (occurrence >= 0),  -- n'te linje med samme gruppe og navn
+    raw_text     VARCHAR(200)  NULL,                                -- ADD: linjen som skrevet, fx "1 dåse majs"
+    item_id      INTEGER       NULL REFERENCES item(id) ON DELETE SET NULL,  -- ADD: varen, NULL = ukendt
+    amount_min   NUMERIC(10,3) NULL,
+    amount       NUMERIC(10,3) NULL CHECK (amount > 0),
+    unit         VARCHAR(5)    NULL
+                 CHECK (unit IN ('G', 'KG', 'ML', 'DL', 'L', 'SPSK', 'TSK', 'STK', 'PK')),
+    unit_label   VARCHAR(20)   NULL,                                -- "fed", "dåse", "portion"
+    note         VARCHAR(100)  NULL,                                -- ADD
+    for_persons  SMALLINT      NULL CHECK (for_persons BETWEEN 1 AND 140),  -- 7 dage × 20 personer
+    CONSTRAINT recipe_adjustment_target_check CHECK ((kind = 'ADD') = (group_key IS NULL AND name_key IS NULL)
+        AND (kind = 'ADD' OR (group_key IS NOT NULL AND name_key IS NOT NULL))),
+    CONSTRAINT recipe_adjustment_add_check CHECK ((kind = 'ADD') = (raw_text IS NOT NULL)
+        AND (kind = 'ADD' OR (item_id IS NULL AND note IS NULL))),
+    CONSTRAINT recipe_adjustment_fields_check CHECK (
+        CASE kind
+            WHEN 'CHANGE' THEN amount IS NOT NULL AND for_persons IS NOT NULL
+            WHEN 'ADD' THEN for_persons IS NOT NULL
+            ELSE amount IS NULL AND amount_min IS NULL AND unit IS NULL AND unit_label IS NULL AND for_persons IS NULL
+        END),
+    CHECK (amount_min IS NULL OR (amount_min > 0 AND amount IS NOT NULL AND amount_min < amount)),
+    CHECK (unit IS NULL OR amount IS NOT NULL),
+    UNIQUE (plan_meal_id, position)
+);
+CREATE INDEX IF NOT EXISTS recipe_adjustment_recipe_idx ON recipe_adjustment (recipe_id);
+CREATE INDEX IF NOT EXISTS recipe_adjustment_item_idx ON recipe_adjustment (item_id);
+-- Højst én af hver slags pr. linje og dag (CHOOSE og CHANGE på samme linje må gerne stå sammen). occurrence skiller
+-- to linjer med samme gruppe og navn ad ("2 fed hvidløg" i dejen og "1 fed hvidløg" senere i samme gruppe)
+CREATE UNIQUE INDEX IF NOT EXISTS recipe_adjustment_target_uq
+    ON recipe_adjustment (plan_meal_id, kind, group_key, name_key, occurrence) WHERE kind <> 'ADD';
+
+-- ---------------------------------------------------------------------
 -- shopping_list: ugens indkøbsliste (trin 9). Én pr. uge, oprettes første gang listen får en linje.
 -- revision tælles op i samme transaktion ved hver ændring af listens linjer; klienten poller med
 -- ?sinceRevision=n og får 204, når den er uændret. Rækken låses (FOR UPDATE) af alle, der ændrer linjerne.

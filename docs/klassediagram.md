@@ -493,7 +493,7 @@ Rettede koblinger til trin (trin 6c) kræver ingen ændring her: formularen send
 
 Valideringen sker i to lag. Bean Validation på `RecipeRequest` tjekker længder og grænser, og `RecipeRequestValidator` tjekker reglerne på tværs af felter (interval, enhed og ord, `stepIndexes`) med felt-stier som `ingredients[3].stepIndexes`. Servicen tjekker, at hver `itemId` hører til husstanden, i ét opslag.
 
-**"Vælg selv"-grupper (trin 7d).** `RecipeIngredient.choosable` markerer en gruppe, hvor man vælger for hver dag ("Fyld (vælg):"). `IngredientParser` fjerner "(vælg)" fra gruppens navn og sætter `choosable` på alle gruppens linjer (`ParsedIngredient`, `LinkedIngredient`). `RecipeIngredientRequest.choosable` er et `Boolean`, der skal stå der: mangler det, afviser `RecipeRequestValidator` hele opskriften som en forældet side, ellers kun med gruppe og ens i hele gruppen. Indtil trin 7e tæller `ShoppingListCalculator` alle linjer som før.
+**"Vælg selv"-grupper (trin 7d).** `RecipeIngredient.choosable` markerer en gruppe, hvor man vælger for hver dag ("Fyld (vælg):"). `IngredientParser` fjerner "(vælg)" fra gruppens navn og sætter `choosable` på alle gruppens linjer (`ParsedIngredient`, `LinkedIngredient`). `RecipeIngredientRequest.choosable` er et `Boolean`, der skal stå der: mangler det, afviser `RecipeRequestValidator` hele opskriften som en forældet side, ellers kun med gruppe og ens i hele gruppen. Fra trin 7e tæller `ShoppingListCalculator` kun dagens valg (se "Tilpas til i dag").
 
 **Del-opskrifter (trin 6h).** En ingrediens med `componentRecipe` er en anden af husstandens opskrifter ("1 portion guacamole"): `amount` er antal gange, `unitLabel` er "portion", og der er ingen vare, enhed eller interval. `RecipeRequestValidator` tjekker de regler og, at samme del-opskrift kun står én gang. `RecipeService` låser del-opskrifterne med `findAllForShare` (`FOR SHARE`, sorteret efter id) efter rettens egen `findForUpdate`, og tjekker derefter, at de findes i husstanden, ikke er retten selv, ikke selv har del-opskrifter (`findIdsWithComponents`), og at retten ikke selv bruges som del-opskrift (`findParentNames`). Alle fejl står ved `ingredients[i].componentRecipeId`. Kun ét niveau, og to samtidige PUT kan ikke tilsammen give to: den ene venter på den andens lås og ser bagefter dens resultat. `delete` giver 409 med rettenes navne, hvis opskriften bruges som del-opskrift (`RESTRICT` i databasen er sikkerhedsnettet). `GET` giver `components` (én pr. del-opskrift med ingredienser, trin med `mentions` og noter), bygget med samme hjælper som rettens egne ingredienser og trin. Del-opskrifterne hentes med to ekstra forespørgsler i alt (`findAllWithIngredients` og `findAllWithSteps`), fordi to lister ikke kan join-fetches sammen (`MultipleBagFetchException`). `IngredientParseService` slår opskrifternes navne op (`findIdsAndNames`, kun når en linje har "portion") og sætter `componentRecipeId` og `componentRecipeName` på `ParsedIngredient` og `LinkedIngredient`; en del-opskrift tæller ikke som ukendt.
 
@@ -616,15 +616,84 @@ classDiagram
     class WeekPlanController {
         <<RestController /api/weeks/weekStart>>
         +get(weekStart) WeekResponse
+        +getDay(weekStart, dayOfWeek) PlanDayDetail
         +setDay(weekStart, dayOfWeek, PlanDayRequest) WeekResponse
         +removeDay(weekStart, dayOfWeek) WeekResponse
     }
     class WeekPlanService {
         <<Service>>
         +get(weekStart) WeekResponse
+        +getDay(weekStart, dayOfWeek) PlanDayDetail
         +setDay(weekStart, dayOfWeek, PlanDayRequest) WeekResponse
         +removeDay(weekStart, dayOfWeek) WeekResponse
     }
+    class RecipeAdjustment {
+        <<Entity>>
+        -AdjustmentKind kind
+        -short position
+        -String groupKey
+        -String nameKey
+        -short occurrence
+        -BigDecimal amountMin
+        -BigDecimal amount
+        -Unit unit
+        -Short forPersons
+        +choose(PlanMeal, Recipe, RecipeIngredient)$
+        +remove(PlanMeal, Recipe, RecipeIngredient)$
+        +change(PlanMeal, Recipe, RecipeIngredient, min, amount, forPersons)$
+        +add(PlanMeal, Recipe, rawText, name, Amount, note, Item, forPersons)$
+        +targets(RecipeIngredient, occurrence) boolean
+        +occurrenceOf(Recipe, RecipeIngredient)$ int
+    }
+    class AdjustmentKind {
+        <<enumeration>>
+        CHOOSE
+        REMOVE
+        CHANGE
+        ADD
+    }
+    class DayIngredientsCalculator {
+        <<ren beregning>>
+        +version(Recipe, adjustments)$ DayVersion
+        +needsChoice(Recipe, adjustments)$ boolean
+    }
+    class DayVersion {
+        <<record>>
+        +List~DayIngredient~ lines
+        +List~RecipeAdjustment~ adjustments
+        +Set~RecipeAdjustment~ stale
+        +boolean needsChoice
+        +counted() List~DayIngredient~
+        +adjusted() boolean
+    }
+    class DayIngredient {
+        <<record>>
+        +RecipeIngredient ingredient
+        +RecipeAdjustment adjustment
+        +BigDecimal amount
+        +int basePersons
+        +boolean choosable
+        +boolean chosen
+        +boolean removed
+        +counts() boolean
+        +scale(value, persons) BigDecimal
+    }
+    class RecipeAdjustmentRepository {
+        <<JpaRepository>>
+        +findForWeek(weekPlanId)
+        +findForMeal(planMealId)
+        +deleteForMeal(planMealId) int
+    }
+
+    RecipeAdjustment "*" --> "1" PlanMeal : planMeal
+    RecipeAdjustment "*" --> "1" Recipe : recipe
+    RecipeAdjustment "*" --> "0..1" Item : item (ADD)
+    RecipeAdjustment --> AdjustmentKind
+    DayIngredientsCalculator ..> DayVersion : giver
+    DayVersion --> DayIngredient
+    WeekPlanService ..> DayIngredientsCalculator : adjusted, needsChoice, getDay
+    WeekPlanService --> RecipeAdjustmentRepository
+    WeekPlanService --> IngredientParseService : tolker ADD
     class WeekPath {
         <<dto>>
         +weekStart(LocalDate)$ LocalDate
@@ -663,7 +732,9 @@ Ugen oprettes dovent: `GET` på en uge uden rækker giver 7 dage ude og opretter
 
 Låse: `PUT` med en ret låser først retten med `findForShare` (`FOR SHARE`), derefter ugen og dens dage med `findForUpdate` (`FOR UPDATE`, sorteret efter dag). `RecipeService.delete` låser retten (`FOR UPDATE`) og derefter alle dage i de uger, hvor retten er planlagt (`lockWeeksUsingRecipe`, sorteret efter uge og dag), før den sletter. Begge veje låser altså ret og derefter dage i samme rækkefølge, så de ikke kan give deadlock. Sletter nogen retten samtidig, venter den ene: enten gemmes dagen først og bliver tom ved sletningen, eller også finder `findForShare` ingen ret, og `PUT` giver 400 "Retten findes ikke.". Bagefter tømmer `RecipeService.delete` restedage, hvis kilde ikke længere har en ret (`clearLeftoversWithoutRecipe`). Svaret hentes efter flush med `findWithRecipes` i én forespørgsel.
 
-Svaret (`WeekResponse` med 7 `PlanDayResponse`) bygges i servicen og har for hver dag datoen, personer, retten (`PlanRecipeResponse`: id, navn, portioner, `imageVersion`), `leftoversFromDay`, `leftoverDays` og `totalPersons` (egne personer plus restedagenes, kun på dage med en ret).
+Svaret (`WeekResponse` med 7 `PlanDayResponse`) bygges i servicen og har for hver dag datoen, personer, retten (`PlanRecipeResponse`: id, navn, portioner, `imageVersion`), `leftoversFromDay`, `leftoverDays`, `totalPersons` (egne personer plus restedagenes, kun på dage med en ret) og fra trin 7e `adjusted` og `needsChoice` (kun på dage med egen ret).
+
+**Tilpas til i dag (trin 7e).** `RecipeAdjustment` er én ændring på en dag (CHOOSE, REMOVE, CHANGE, ADD). CHOOSE, REMOVE og CHANGE peger på linjen med gruppe, navn (`TextKey`) og `occurrence` (n'te linje med samme nøgle), ikke id, så en rettet opskrift beholder dagens tilpasning. `DayIngredientsCalculator` er ren beregning uden database: opskriften og dagens ændringer ind, `DayVersion` ud med alle linjer markeret (valgt, fjernet, rettet, tilføjet), de ændringer, der ikke passer længere (`stale`: linjen findes ikke, har en anden enhed, eller gruppen er ikke "vælg selv"), og `needsChoice`. I en "vælg selv"-gruppe tæller kun det valgte; intet valgt giver intet. En rettet eller tilføjet mængde er til `forPersons` (`DayIngredient.basePersons`) og skaleres til dagens personer inkl. rester. `PlanDayRequest.adjustments` skelner udeladt (uændret, som en side fra før trin 7e sender) fra en liste (erstatter) og `null` (400). `WeekPlanService.setDay` tolker alle ADD med ét katalogopslag (`IngredientParseService.parseEach`) og finder varerne med ét opslag før låsene. Beholder dagen sin ret, læses den uden lås (`PlanMealRepository.findRecipeId`) og låses FOR SHARE før ugen, og efter låsene tjekkes, at dagen stadig har den (ellers 409). Linjerne tjekkes mod dagens ret efter låsene: et `ingredientId`, der ikke er i retten, eller et `adjustmentsForRecipeId`, der ikke er dagens ret, giver 409. En tom liste på en dag uden egen ret ændrer ingenting. Skifter dagen ret, slettes tilpasningen (`deleteForMeal`). `getDay` viser én dag (`PlanDayDetail`) med kildedagens version på en restedag.
 
 ## 8. Listeberegning (trin 8)
 
@@ -674,6 +745,7 @@ classDiagram
     class ShoppingListCalculator {
         <<Service>>
         +calculate(List~PlanMeal~ weekMeals, Integer unknownDepartmentId) List~CalculatedLine~
+        +calculate(weekMeals, components, adjustments, unknownDepartmentId) List~CalculatedLine~
     }
     class CalculatedLine {
         <<record>>
@@ -690,9 +762,10 @@ classDiagram
     ShoppingListCalculator ..> PlanMeal : læser dagene
     ShoppingListCalculator ..> Unit : omregner til g, ml, stk
     ShoppingListCalculator ..> CalculatedLine : giver
+    ShoppingListCalculator ..> DayIngredientsCalculator : dagens version (trin 7e)
 ```
 
-Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er unit-testet med opdigtede retter. Kun dage med en ret tæller, skaleret til egne personer plus restedagenes. Hver linje er enten en vare (`itemId`) eller en ukendt ingrediens som fri tekst under Kolonial (`text`, samme navn uden hensyn til store og små bogstaver lægges sammen). `neededAmount` er summen i basisenhed og kun sat, når mængden er én størrelse; `amountText` viser altid det hele ("3 fed", "500 g + 2 stk"). `packages` er null uden pakkestørrelse. Trin 9 fletter linjerne ind i `shopping_list_line` (afsnit 9).
+Ren beregning uden database, så alle regler for listen (plan-v1, regel 2-3) er unit-testet med opdigtede retter. Kun dage med en ret tæller, skaleret til egne personer plus restedagenes. Hver linje er enten en vare (`itemId`) eller en ukendt ingrediens som fri tekst under Kolonial (`text`, samme navn uden hensyn til store og små bogstaver lægges sammen). `neededAmount` er summen i basisenhed og kun sat, når mængden er én størrelse; `amountText` viser altid det hele ("3 fed", "500 g + 2 stk"). `packages` er null uden pakkestørrelse. Fra trin 7e tæller hver ret i dagens version (`DayIngredientsCalculator`): kun det valgte i en "vælg selv"-gruppe, ingen fjernede linjer, rettede mængder til `forPersons` og tilføjede linjer; "fra hvilke retter" er stadig kun rettens navn. Trin 9 fletter linjerne ind i `shopping_list_line` (afsnit 9).
 
 ## 9. Indkøbslisten gemmes (trin 9)
 
@@ -790,6 +863,7 @@ classDiagram
     ShoppingListService --> ShoppingListRepository
     ShoppingListService --> ShoppingListLineRepository
     ShoppingListService --> PlanMealRepository : findForShoppingList
+    ShoppingListService --> RecipeAdjustmentRepository : findForWeek (trin 7e)
     ShoppingListService --> CurrentHousehold
     ShoppingListMerger ..> CalculatedLine : læser
     ShoppingListMerger ..> ShoppingListLine : opretter, opdaterer, sletter

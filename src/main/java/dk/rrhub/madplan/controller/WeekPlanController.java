@@ -1,5 +1,6 @@
 package dk.rrhub.madplan.controller;
 
+import dk.rrhub.madplan.dto.PlanDayDetail;
 import dk.rrhub.madplan.dto.PlanDayRequest;
 import dk.rrhub.madplan.dto.WeekPath;
 import dk.rrhub.madplan.dto.WeekResponse;
@@ -18,7 +19,8 @@ import java.time.LocalDate;
 
 /**
  * Ugeplanen (trin 7a). {@code weekStart} er ugens mandag som 2026-11-09, og {@code dayOfWeek} er 1 (mandag) til 7
- * (søndag). Alle tre svarer med hele ugen, fordi en ændring af én dag kan tømme restedage senere i ugen.
+ * (søndag). GET, PUT og DELETE på ugen og dagen svarer med hele ugen, fordi en ændring af én dag kan tømme restedage
+ * senere i ugen. GET på én dag svarer med dagens version af retten.
  */
 @RestController
 @RequestMapping("/api/weeks/{weekStart}")
@@ -36,7 +38,20 @@ public class WeekPlanController {
         return service.get(WeekPath.weekStart(weekStart));
     }
 
-    /** Dagen er hjemme med en ret, rester fra en tidligere dag, eller intet valgt endnu. */
+    /**
+     * Én dag med dagens version af retten (trin 7e): linjerne med valg, fjernet, rettet og tilføjet, og de gemte
+     * ændringer. 404, hvis dagen ikke er planlagt hjemme.
+     */
+    @GetMapping("/days/{dayOfWeek}")
+    public PlanDayDetail getDay(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
+                                @PathVariable int dayOfWeek) {
+        return service.getDay(WeekPath.weekStart(weekStart), WeekPath.dayOfWeek(dayOfWeek));
+    }
+
+    /**
+     * Dagen er hjemme med en ret, rester fra en tidligere dag, eller intet valgt endnu. Med {@code adjustments}
+     * erstattes dagens tilpasning (trin 7e); uden feltet er den uændret.
+     */
     @PutMapping("/days/{dayOfWeek}")
     public WeekResponse setDay(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
                                @PathVariable int dayOfWeek, @Valid @RequestBody PlanDayRequest request) {

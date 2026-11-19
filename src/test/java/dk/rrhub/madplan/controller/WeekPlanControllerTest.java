@@ -5,6 +5,10 @@ import dk.rrhub.core.security.ClerkConfig;
 import dk.rrhub.core.security.HouseholdMemberConverter;
 import dk.rrhub.core.security.HouseholdMembers;
 import dk.rrhub.core.security.SecurityConfig;
+import dk.rrhub.madplan.dto.AdjustmentRequest;
+import dk.rrhub.madplan.dto.AdjustmentResponse;
+import dk.rrhub.madplan.dto.DayIngredientResponse;
+import dk.rrhub.madplan.dto.PlanDayDetail;
 import dk.rrhub.madplan.dto.PlanDayRequest;
 import dk.rrhub.madplan.dto.PlanDayResponse;
 import dk.rrhub.madplan.dto.PlanRecipeResponse;
@@ -86,7 +90,7 @@ class WeekPlanControllerTest {
     private static WeekResponse week() {
         List<PlanDayResponse> days = new ArrayList<>();
         days.add(new PlanDayResponse(1, MONDAY, true, 2, new PlanRecipeResponse(7, "Testgryde", 4, 1762603200123L),
-                null, List.of(2), 5));
+                null, List.of(2), 5, true, true));
         days.add(new PlanDayResponse(2, MONDAY.plusDays(1), true, 3, null, 1, List.of(), null));
         days.add(new PlanDayResponse(3, MONDAY.plusDays(2), true, 2, null, null, List.of(), null));
         for (int d = 4; d <= 7; d++) {
@@ -140,6 +144,10 @@ class WeekPlanControllerTest {
                 .andExpect(jsonPath("$.days[0].recipe.imageVersion").value(1762603200123L))
                 .andExpect(jsonPath("$.days[0].leftoverDays[0]").value(2))
                 .andExpect(jsonPath("$.days[0].totalPersons").value(5))
+                .andExpect(jsonPath("$.days[0].adjusted").value(true))
+                .andExpect(jsonPath("$.days[0].needsChoice").value(true))
+                .andExpect(jsonPath("$.days[1].adjusted").value(false))
+                .andExpect(jsonPath("$.days[1].needsChoice").value(false))
                 .andExpect(jsonPath("$.days[1].leftoversFromDay").value(1))
                 .andExpect(jsonPath("$.days[1].recipe").value((Object) null))
                 .andExpect(jsonPath("$.days[2].home").value(true))
@@ -176,6 +184,9 @@ class WeekPlanControllerTest {
         assertFalse(request.recipeIdSent());
         assertFalse(request.leftoversFromDaySent());
         assertFalse(request.personsSentAsNull());
+        // En side åbnet før trin 7e sender aldrig adjustments: uændret, ikke tømt
+        assertFalse(request.adjustmentsSent());
+        assertNull(request.adjustments());
 
         mvc.perform(json(put(BASE + "/days/2"), "{\"recipeId\":null,\"persons\":null}").with(member()))
                 .andExpect(status().isOk());
@@ -307,5 +318,87 @@ class WeekPlanControllerTest {
         mvc.perform(json(put(BASE + "/days/1"), "{\"recipeId\":7}").with(member()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Nogen ændrede det samme på samme tid. Prøv igen."));
+    }
+
+    // ---------- Tilpas til i dag (trin 7e) ----------
+
+    @Test
+    void adjustmentsSendesVidereSomListe() throws Exception {
+        when(service.setDay(eq(MONDAY), eq(1), any())).thenReturn(week());
+        mvc.perform(json(put(BASE + "/days/1"), """
+                        {"adjustmentsForRecipeId": 13, "adjustments": [
+                          {"kind": "CHOOSE", "ingredientId": 11},
+                          {"kind": "REMOVE", "ingredientId": 12},
+                          {"kind": "CHANGE", "ingredientId": 11, "amountText": " 200 ", "forPersons": 2},
+                          {"kind": "ADD", "text": "1 dåse majs", "forPersons": 2, "itemId": 5}
+                        ]}""").with(member()))
+                .andExpect(status().isOk());
+        verify(service).setDay(MONDAY, 1, new PlanDayRequest().withAdjustmentsForRecipeId(13).withAdjustments(List.of(
+                AdjustmentRequest.choose(11), AdjustmentRequest.remove(12),
+                AdjustmentRequest.change(11, "200", 2), AdjustmentRequest.add("1 dåse majs", 5, 2))));
+    }
+
+    @Test
+    void tomListeOgNullSkelnes() throws Exception {
+        when(service.setDay(eq(MONDAY), anyInt(), any())).thenReturn(week());
+        ArgumentCaptor<PlanDayRequest> captor = ArgumentCaptor.forClass(PlanDayRequest.class);
+        mvc.perform(json(put(BASE + "/days/1"), "{\"adjustments\": []}").with(member())).andExpect(status().isOk());
+        verify(service).setDay(eq(MONDAY), eq(1), captor.capture());
+        assertTrue(captor.getValue().adjustmentsSent());
+        assertEquals(List.of(), captor.getValue().adjustments());
+
+        mvc.perform(json(put(BASE + "/days/2"), "{\"adjustments\": null}").with(member())).andExpect(status().isOk());
+        verify(service).setDay(eq(MONDAY), eq(2), captor.capture());
+        assertTrue(captor.getValue().adjustmentsSentAsNull());
+    }
+
+    @Test
+    void ugyldigTilpasningGiver400VedFeltet() throws Exception {
+        mvc.perform(json(put(BASE + "/days/1"), """
+                        {"adjustments": [{"kind": "CHANGE", "ingredientId": 1, "amountText": "2", "forPersons": 0},
+                                         {"ingredientId": 2}]}""").with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['adjustments[0].forPersons']")
+                        .value("Antal personer skal være mellem 1 og 140."))
+                .andExpect(jsonPath("$.fields['adjustments[1].kind']").value("Vælg, hvad der ændres."));
+        mvc.perform(json(put(BASE + "/days/1"), "{\"adjustments\": [{\"kind\": \"RENAME\"}]}").with(member()))
+                .andExpect(status().isBadRequest());
+        // Højst 100 ændringer pr. dag
+        String many = String.join(",", java.util.Collections.nCopies(101, "{\"kind\": \"REMOVE\", \"ingredientId\": 1}"));
+        mvc.perform(json(put(BASE + "/days/1"), "{\"adjustments\": [" + many + "]}").with(member()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.adjustments").value("Der er for mange ændringer på dagen."));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void getDagenSvarerMedDagensVersion() throws Exception {
+        when(service.getDay(MONDAY, 1)).thenReturn(new PlanDayDetail(1, MONDAY, 2,
+                new PlanRecipeResponse(13, "Testpizza", 4, null), null, List.of(2), 4, true, false,
+                List.of(new DayIngredientResponse(21, "Fyld", "500 g skinke", "skinke", 5, "Skinke", false, null,
+                        new java.math.BigDecimal("400"), dk.rrhub.madplan.model.Unit.G, null, null, null, true, true,
+                        true, false, true, false, null, new java.math.BigDecimal("500"))),
+                List.of(new AdjustmentResponse(dk.rrhub.madplan.model.AdjustmentKind.CHANGE, "Fyld", "skinke", null,
+                        null, null, new java.math.BigDecimal("200"), dk.rrhub.madplan.model.Unit.G, null, null, 2,
+                        false))));
+        mvc.perform(get(BASE + "/days/1").with(member()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipe.name").value("Testpizza"))
+                .andExpect(jsonPath("$.totalPersons").value(4))
+                .andExpect(jsonPath("$.adjusted").value(true))
+                .andExpect(jsonPath("$.ingredients[0].ingredientId").value(21))
+                .andExpect(jsonPath("$.ingredients[0].amount").value(400))
+                .andExpect(jsonPath("$.ingredients[0].originalAmount").value(500))
+                .andExpect(jsonPath("$.ingredients[0].changed").value(true))
+                .andExpect(jsonPath("$.ingredients[0].isStaple").value(false))
+                .andExpect(jsonPath("$.adjustments[0].kind").value("CHANGE"))
+                .andExpect(jsonPath("$.adjustments[0].forPersons").value(2))
+                .andExpect(jsonPath("$.adjustments[0].stale").value(false));
+    }
+
+    @Test
+    void getDagUdenForUgenGiver400OgUdenTokenGiver401() throws Exception {
+        mvc.perform(get(BASE + "/days/1")).andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/days/8").with(member())).andExpect(status().isBadRequest());
     }
 }

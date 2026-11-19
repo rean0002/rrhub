@@ -885,9 +885,9 @@ test("vælg selv: kontakten skriver mærket ind og ud af gruppens overskrifter o
     assert.equal(setChooseMark("# Fyld:\n1 skinke", "Fyld", true), "# Fyld:\n1 skinke");
 });
 
-test("vælg selv: hjælpeteksten nævner gruppen og lover ikke listen før trin 7e", () => {
+test("vælg selv: hjælpeteksten nævner gruppen og at kun det valgte kommer på listen (trin 7e)", () => {
     assert.equal(chooseHelp("Fyld"),
-        "I vælger fra »Fyld« for hver dag på ugeplanen. Indtil videre kommer hele gruppen på indkøbslisten.");
+        "I vælger fra »Fyld« for hver dag på ugeplanen. Kun det valgte kommer på indkøbslisten.");
     assert.equal(CHOOSE_NOT_FOUND, "Skriv »(vælg)« i overskriften.");
 });
 

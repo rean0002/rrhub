@@ -349,7 +349,7 @@ class RecipeComponentDatabaseTest {
     // ---------- "Vælg selv"-grupper (trin 7d) ----------
 
     @Test
-    void vælgSelvGruppeGemmesHentesOgTællerHeleGruppenIndtilTrin7e() throws Exception {
+    void vælgSelvGruppeGemmesHentesOgTællerKunDagensValg() throws Exception {
         String body = """
                 {"name": "Testpizza", "servings": 2, "steps": [{"text": "Fordel fyldet."}],
                  "ingredients": [
@@ -381,12 +381,18 @@ class RecipeComponentDatabaseTest {
                 mixed.get("fields").get("ingredients[1].choosable").asText());
         assertEquals(2, jdbc.queryForObject(saved, Integer.class, pizza));
 
-        // Indtil dagens valg (trin 7e) kommer hele gruppen på listen
+        // Fra trin 7e kommer kun dagens valg på listen: intet valgt giver intet fra gruppen
         expect(200, perform(put(WEEK + "/days/1"), "{\"persons\": 2, \"recipeId\": " + pizza + "}"));
         JsonNode list = expect(200, perform(get(WEEK + "/shopping-list"), null));
-        assertEquals("1 stk", line(list, "Testavocado").get("amountText").asText());
-        assertEquals("1 stk", line(list, "Testlime").get("amountText").asText());
+        assertNull(line(list, "Testavocado"));
+        assertNull(line(list, "Testlime"));
         assertEquals("2 fed", line(list, "Testhvidløg").get("amountText").asText());
+        int avocadoLine = detail.get("ingredients").get(0).get("id").asInt();
+        expect(200, perform(put(WEEK + "/days/1"),
+                "{\"adjustments\": [{\"kind\": \"CHOOSE\", \"ingredientId\": " + avocadoLine + "}]}"));
+        list = expect(200, perform(get(WEEK + "/shopping-list"), null));
+        assertEquals("1 stk", line(list, "Testavocado").get("amountText").asText());
+        assertNull(line(list, "Testlime"));
 
         // PUT slår gruppen fra igen
         expect(200, perform(put("/api/recipes/" + pizza), body.replace("\"choosable\": true", "\"choosable\": false")));

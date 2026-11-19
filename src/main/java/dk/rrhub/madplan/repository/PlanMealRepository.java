@@ -7,9 +7,21 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface PlanMealRepository extends JpaRepository<PlanMeal, Integer> {
+
+    /**
+     * Rettens id på dagen uden lås, eller tom (dagen er ude, tom eller rester). Bruges før låsene, så retten kan låses
+     * før ugen (WeekPlanService, trin 7e); kalderen tjekker igen efter låsene.
+     */
+    @Query("""
+            select r.id from PlanMeal m left join m.recipe r
+            where m.weekPlan.household.id = :householdId and m.weekPlan.weekStart = :weekStart
+              and m.dayOfWeek = :dayOfWeek""")
+    Optional<Integer> findRecipeId(Integer householdId, LocalDate weekStart, short dayOfWeek);
 
     /** Ugens dage med deres retter, sorteret efter ugedag. Til visning. */
     @Query("""

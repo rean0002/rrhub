@@ -17,12 +17,14 @@ import dk.rrhub.madplan.model.Item;
 import dk.rrhub.madplan.model.LineStatus;
 import dk.rrhub.madplan.model.PlanMeal;
 import dk.rrhub.madplan.model.Recipe;
+import dk.rrhub.madplan.model.RecipeAdjustment;
 import dk.rrhub.madplan.model.RecipeIngredient;
 import dk.rrhub.madplan.model.ShoppingList;
 import dk.rrhub.madplan.model.ShoppingListLine;
 import dk.rrhub.madplan.model.WeekPlan;
 import dk.rrhub.madplan.repository.ItemRepository;
 import dk.rrhub.madplan.repository.PlanMealRepository;
+import dk.rrhub.madplan.repository.RecipeAdjustmentRepository;
 import dk.rrhub.madplan.repository.RecipeRepository;
 import dk.rrhub.madplan.repository.ShoppingListLineRepository;
 import dk.rrhub.madplan.repository.ShoppingListRepository;
@@ -83,11 +85,13 @@ public class ShoppingListService {
     private final ShoppingListCalculator calculator;
     private final CurrentHousehold currentHousehold;
     private final RecipeRepository recipes;
+    private final RecipeAdjustmentRepository adjustments;
 
     public ShoppingListService(WeekPlanRepository weeks, PlanMealRepository meals, ShoppingListRepository lists,
                                ShoppingListLineRepository lines, ItemRepository items,
                                DepartmentRepository departments, ShoppingListCalculator calculator,
-                               CurrentHousehold currentHousehold, RecipeRepository recipes) {
+                               CurrentHousehold currentHousehold, RecipeRepository recipes,
+                               RecipeAdjustmentRepository adjustments) {
         this.weeks = weeks;
         this.meals = meals;
         this.lists = lists;
@@ -97,6 +101,7 @@ public class ShoppingListService {
         this.calculator = calculator;
         this.currentHousehold = currentHousehold;
         this.recipes = recipes;
+        this.adjustments = adjustments;
     }
 
     /**
@@ -148,7 +153,7 @@ public class ShoppingListService {
                 .map(Department::getId).orElse(null);
         List<PlanMeal> weekMeals = meals.findForShoppingList(week.getId());
         List<CalculatedLine> calculated = calculator.calculate(weekMeals, components(weekMeals, householdId),
-                unknownDepartmentId);
+                adjustmentsByMeal(week), unknownDepartmentId);
         if (!calculated.isEmpty()) {
             lists.insertIfMissing(week.getId());
         }
@@ -166,6 +171,18 @@ public class ShoppingListService {
             list.bumpRevision();
         }
         return list;
+    }
+
+    /**
+     * Ugens tilpasninger (trin 7e) pr. dag (plan_meal-id) i én forespørgsel. Ugens dage er låst af kalderen, og alle,
+     * der ændrer en tilpasning, låser dem også (WeekPlanService), så listen altid regnes med den gemte tilpasning.
+     */
+    private Map<Integer, List<RecipeAdjustment>> adjustmentsByMeal(WeekPlan week) {
+        Map<Integer, List<RecipeAdjustment>> byMeal = new HashMap<>();
+        for (RecipeAdjustment adjustment : adjustments.findForWeek(week.getId())) {
+            byMeal.computeIfAbsent(adjustment.getPlanMeal().getId(), k -> new ArrayList<>()).add(adjustment);
+        }
+        return byMeal;
     }
 
     /**

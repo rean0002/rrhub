@@ -192,8 +192,8 @@ public class RecipeIngredient {
     }
 
     /**
-     * Om linjen hører til en "vælg selv"-gruppe (trin 7d). Indtil dagens valg findes (trin 7e), tæller alle linjer i
-     * gruppen stadig på indkøbslisten.
+     * Om linjen hører til en "vælg selv"-gruppe (trin 7d). Fra trin 7e tæller kun dagens valg i gruppen på
+     * indkøbslisten (DayIngredientsCalculator); intet valgt giver intet fra gruppen.
      */
     public boolean isChoosable() {
         return choosable;

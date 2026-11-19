@@ -71,6 +71,27 @@ public class IngredientParseService {
         return new WithCatalog(linkComponents(parsed), matcher.namesByItemId());
     }
 
+    /**
+     * Hver tekst tolket for sig med ét opslag i kataloget (trin 7e: tilføjede linjer på en dag).
+     *
+     * @throws InvalidInputException (400) hvis en tekst er for lang
+     */
+    @Transactional(readOnly = true)
+    public List<List<ParsedIngredient>> parseEach(List<String> texts) {
+        CatalogItemMatcher matcher = matcherForCurrentHousehold();
+        IngredientParser parser = new IngredientParser(matcher);
+        List<List<ParsedIngredient>> result = new ArrayList<>(texts.size());
+        for (String text : texts) {
+            try {
+                IngredientParser.checkSize(text);
+            } catch (IllegalArgumentException e) {
+                throw new InvalidInputException("ingredientsText", e.getMessage());
+            }
+            result.add(linkComponents(parser.parse(text)));
+        }
+        return result;
+    }
+
     /** Linjer som "1 portion guacamole", hvis navn er en af husstandens opskrifter, bliver del-opskrifter. */
     private List<ParsedIngredient> linkComponents(List<ParsedIngredient> parsed) {
         if (parsed.stream().noneMatch(IngredientParseService::mayBeComponent)) {

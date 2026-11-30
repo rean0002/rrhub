@@ -1354,3 +1354,167 @@ body.cooking-done { background: var(--tone); }
   .cook .from { margin: 0 0 var(--s-2); }
   .cook .from + .step-head { margin-top: 0; }
 }
+
+/* ================= Tilpas til i dag (trin 7f og 7g) =================
+ * Efter design/v1b/tilpas-dag.html og tilpas-dag-spec.md. En rettelse ser ud som en rettelse i en kogebog: den nye
+ * mængde står fed, den gamle lille og streget over (del.was). En fjernet linje bliver streget over og står med
+ * Fortryd, til man gemmer. Samme mønster i arket og på opskriften åbnet fra dagen. Kun eksisterende tokens.
+ */
+
+/* Søndagens brede felt med billede: billedet må ikke tage hele bredden (min-width: auto på <img>) */
+.wide .tile .ph { min-width: 0; }
+
+/* Tavlen: dagens øverste linje med »MAN 16« til venstre og mærket til højre */
+.tile-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-1); min-width: 0; }
+.tile .mark {
+  flex: none; font-size: var(--fs-xs); font-weight: 600; line-height: 1.3; color: var(--ink-on-tone); white-space: nowrap;
+}
+/* »Vælg fyld« kræver noget af en: en lille lys flade, så den ses fra den anden ende af ugen */
+.tile .mark.todo { padding: 1px 8px; border-radius: var(--r-pill); background: var(--surface); color: var(--ink); }
+
+/* Arket: fælles */
+.adj-sec { margin-top: var(--s-5); }
+.day-sheet .adj-sec > .sheet-label { margin-top: 0; }
+.adj-status { margin: var(--s-1) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.adj-status.warn { color: var(--peach-ink); font-weight: 600; }
+.adj-status .text-btn { min-height: var(--target); margin: calc(var(--s-3) * -1) 0; vertical-align: middle; }
+.adj-sec .err-msg { margin: var(--s-2) 0 0; }
+.adj-sec .btn-sec { margin-top: var(--s-2); }
+.panel { margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-2); }
+.panel > label { display: block; font-weight: 600; font-size: var(--fs-sm); }
+.panel .input { background: var(--surface); }
+.panel .hint { margin: var(--s-1) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.panel .err-msg { margin: var(--s-1) 0 0; }
+.panel-acts { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+
+/* Vælg fyld: afkrydsning */
+.checks { margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.check-row {
+  display: grid; grid-template-columns: 24px 1fr auto; align-items: center; column-gap: var(--s-3);
+  min-height: 52px; padding: var(--s-1) 0; border-bottom: 1px solid var(--line); cursor: pointer;
+}
+.check-row .nm { font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; }
+.check-row .amt { font-size: var(--fs-sm); color: var(--ink-soft); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.check {
+  appearance: none; -webkit-appearance: none; position: relative; margin: 0; width: 24px; height: 24px;
+  border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer;
+}
+.check:checked { background: var(--ink); box-shadow: none; }
+.check:checked::after {
+  content: ""; position: absolute; left: 8px; top: 4px; width: 6px; height: 11px;
+  border: solid var(--bg); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+.check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.check:disabled { cursor: default; opacity: .6; }
+.check-row:has(.check:not(:checked)) .amt { opacity: .7; }
+
+/* Tilpas til i dag: foldes ud */
+.adj-toggle {
+  display: grid; grid-template-columns: 1fr 20px; align-items: center; gap: var(--s-2);
+  width: 100%; min-height: 64px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4);
+  border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); text-align: left; cursor: pointer;
+}
+.adj-toggle:hover { background: var(--line); }
+.adj-toggle .t { display: flex; flex-direction: column; min-width: 0; }
+.adj-toggle strong { font-weight: 600; }
+.adj-toggle .t span { font-size: var(--fs-sm); color: var(--ink-soft); }
+.adj-toggle .cnt { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.adj-toggle .ico { transition: transform var(--dur) var(--ease); }
+.adj-toggle[aria-expanded="true"] { border-radius: var(--r-md) var(--r-md) 0 0; }
+.adj-toggle[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.adj-body { padding: var(--s-1) var(--s-4) var(--s-4); border-radius: 0 0 var(--r-md) var(--r-md); box-shadow: inset 0 0 0 1px var(--surface-2); }
+.adj-body > .hint { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.adj-body .grp-name { margin: var(--s-4) 0 0; }
+
+/* En linje: mængde (knap) · navn · fjern. Mængdekolonnen flugter som på opskriften */
+.adj-list { margin: 0; padding: 0; list-style: none; }
+.adj {
+  display: grid; grid-template-columns: 5.5rem 1fr var(--target); column-gap: var(--s-2); align-items: center;
+  min-height: 52px; border-bottom: 1px solid var(--line);
+}
+.adj .nm { font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; padding: var(--s-1) 0; }
+.adj .nm .note { display: block; font-size: var(--fs-sm); color: var(--ink-soft); }
+.adj .icon-btn { justify-self: end; margin-right: calc(var(--s-2) * -1); color: var(--ink-soft); }
+.adj .icon-btn:hover { color: var(--ink); }
+.adj .ico.sm { width: 16px; height: 16px; stroke-width: 2; }
+/* Mængden er en knap, der ligner en mængde: fed, tal i kolonner, stiplet streg som tegn på, at den kan rettes */
+.amt-btn {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
+  min-height: var(--target); margin-left: calc(var(--s-2) * -1); padding: 2px var(--s-2);
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); cursor: pointer; text-align: left;
+  font-weight: 600; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap;
+}
+.amt-btn > span:first-child { text-decoration: underline dotted; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }
+.amt-btn:hover { background: var(--surface-2); }
+.amt-plain { font-weight: 600; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+
+/* Signaturen: den gamle mængde streget over under den nye */
+del.was {
+  display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--ink-soft); line-height: 1.2;
+  text-decoration-thickness: 1px; font-variant-numeric: tabular-nums;
+}
+/* Fjernet: hele linjen streget over og dæmpet, Fortryd i stedet for × */
+.adj.removed .nm, .adj.removed .amt-plain { color: var(--ink-soft); text-decoration: line-through; text-decoration-thickness: 1px; }
+.adj.removed { grid-template-columns: 5.5rem 1fr auto; }
+/*
+ * Lange mængder ("12–14 skiver", "2 håndfulde"): kolonnen bliver bredere for hele listen (som .ings på opskriften),
+ * højst 9rem, og en endnu længere mængde brydes i stedet for at løbe ind i navnet.
+ */
+.adj .amt-btn, .adj .amt-plain { max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
+@supports (grid-template-columns: subgrid) {
+  .adj-list { display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr minmax(var(--target), max-content); column-gap: var(--s-2); }
+  .adj, .adj.removed { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+.adj.removed .text-btn { margin-right: calc(var(--s-2) * -1); }
+/* Under redigering: feltet fylder hele rækken */
+.adj.editing { display: block; padding: var(--s-3) 0; }
+.edit-row { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+.unit-input {
+  display: flex; align-items: center; width: 9rem; min-height: 48px; padding-right: var(--s-3);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface);
+}
+.unit-input:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+.unit-input input {
+  flex: 1; min-width: 0; min-height: 46px; padding: 0 var(--s-2) 0 var(--s-3); border: 0; background: transparent; outline: none;
+  color: var(--ink); font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
+}
+.unit-input span { color: var(--ink-soft); }
+.unit-input:has(input[aria-invalid="true"]) { border: 2px solid var(--error); }
+.edit-row .btn-sec { min-height: 48px; margin-top: 0; }
+.adj.editing .lbl { font-weight: 600; }
+.adj.editing .lbl .note { font-weight: 400; color: var(--ink-soft); }
+.adj.editing .text-btn { margin-left: calc(var(--s-2) * -1); }
+.adj.editing .err-msg { margin: var(--s-1) 0 0; }
+
+/* Tilføj en linje */
+.adj-add { margin-top: var(--s-4); }
+/* Rettelser, der ikke passer på opskriften længere */
+.dead { margin-top: var(--s-3); padding: var(--s-3) var(--s-2) var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--peach-soft); }
+.dead h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
+.dead ul { margin: var(--s-1) 0 0; padding: 0; list-style: none; }
+.dead li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); }
+.dead li + li { border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.dead li p { margin: 0; padding: var(--s-1) 0; overflow-wrap: anywhere; }
+
+/* Restedag: fyld og rettelser følger kildedagen */
+.chosen-note { font-size: var(--fs-sm); color: var(--ink-on-tone); }
+
+/* Opskriften åbnet fra dagen */
+.day-note {
+  margin-top: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-2); border-radius: var(--r-md); background: var(--surface-2);
+}
+.day-note h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.day-note > p { margin: 0 0 var(--s-1); font-size: var(--fs-sm); }
+.day-note h2 + h2 { margin-top: var(--s-1); font-size: var(--fs-sm); }
+.day-note ul { margin: var(--s-1) 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--ink-soft); }
+.day-note li { padding: 1px 0; }
+.day-note li b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.day-note .chosen-link { margin-top: var(--s-1); }
+.ing .amt del.was { margin-top: 1px; }
+.grp-empty { margin: var(--s-2) 0 0; font-size: var(--fs-sm); color: var(--ink-soft); }
+.grp-empty .chosen-link { display: inline-flex; }
+
+/* Kogetilstand: start */
+.cook-day { margin-top: var(--s-1); font-size: var(--fs-sm); font-weight: 600; color: var(--ink-on-tone); }
+
+@media (prefers-reduced-motion: reduce) { .adj-toggle .ico { transition: none; } }

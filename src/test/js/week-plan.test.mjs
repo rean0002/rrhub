@@ -5,7 +5,7 @@ import {
     localIsoDate, parseIsoDate, addDays, addWeeks, isoDayOfWeek, mondayOf, weekDates, isoWeek, weekFromParam,
     weekRangeLabel, sheetTitle, longDate, joinDays, leftoverDaysLabel, leftoversFromLabel, leftoverSources,
     leftoverHint, tileModel, choiceOf, draftOf, dayChange, clampPersons, leftoverWarning, pickerGroups,
-    saveErrorMessage,
+    saveErrorMessage, dayMark, MARK_TEXT,
 } from "../../main/resources/static/js/week-plan.js";
 
 // En opdigtet uge (9.-15. november 2026) som fra GET /api/weeks/2026-11-09:
@@ -273,4 +273,26 @@ test("fejlbeskeder ved gem", () => {
     assert.equal(saveErrorMessage(400, { message: "Antal personer skal være mellem 1 og 20.", fields: {} }), "Antal personer skal være mellem 1 og 20.");
     assert.equal(saveErrorMessage(500, { message: "Intern fejl", fields: {} }), "Dagen kunne ikke gemmes. Prøv igen om lidt.");
     assert.equal(saveErrorMessage(502, null), "Dagen kunne ikke gemmes. Prøv igen om lidt.");
+});
+
+// ---------- Mærket på dagen (trin 7g) ----------
+
+test("dayMark: Vælg fyld vinder over Tilpasset, og restedage, ude og tomme dage har intet mærke", () => {
+    const day = { ...WEEK[0], adjusted: true, needsChoice: true };
+    assert.equal(dayMark(day), "todo");
+    assert.equal(dayMark({ ...day, needsChoice: false }), "adjusted");
+    assert.equal(dayMark({ ...day, needsChoice: false, adjusted: false }), null);
+    assert.equal(dayMark({ ...WEEK[1], adjusted: true, needsChoice: true }), null);
+    assert.equal(dayMark({ ...WEEK[3], adjusted: true }), null);
+    assert.equal(dayMark(WEEK[4]), null);
+    assert.equal(MARK_TEXT.todo, "Vælg fyld");
+});
+
+test("tileModel har mærket med i skærmlæserens tekst", () => {
+    const m = tileModel({ ...WEEK[0], adjusted: true, needsChoice: false }, WEEK, 2);
+    assert.equal(m.mark, "adjusted");
+    assert.equal(m.label, "mandag 9. november: Lasagne, rester tirsdag, tilpasset");
+    const todo = tileModel({ ...WEEK[5], adjusted: true, needsChoice: true }, WEEK, 2);
+    assert.equal(todo.label, "lørdag 14. november: Kyllingecurry, vælg fyld");
+    assert.equal(tileModel(WEEK[1], WEEK, 2).mark, null);
 });

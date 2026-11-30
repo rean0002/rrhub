@@ -64,13 +64,62 @@ export function nameNode(ingredient, className, { unknown = false } = {}) {
     return name;
 }
 
-/** En ingrediensrække: mængden i sin egen kolonne og navnet. Uden mængde (class "free") står navnet over begge kolonner. */
-export function ingredientRow(ingredient, amount, { className = "", unknown = false } = {}) {
+/**
+ * En ingrediensrække: mængden i sin egen kolonne og navnet. Uden mængde (class "free") står navnet over begge kolonner.
+ * `was` (trin 7f): opskriftens mængde ved en mængde, der er rettet til dagen, lille og streget over under den nye.
+ */
+export function ingredientRow(ingredient, amount, { className = "", unknown = false, was = "" } = {}) {
     const classes = [className, amount ? "" : "free"].filter(Boolean).join(" ");
     const li = el("li", classes || null);
-    if (amount) li.append(el("span", "amt", amount));
+    if (amount) {
+        const amt = el("span", "amt", amount);
+        if (was && was !== amount) {
+            const del = el("del", "was");
+            del.append(el("span", "sr-only", "før "), document.createTextNode(was));
+            amt.append(del);
+        }
+        li.append(amt);
+    }
     li.append(nameNode(ingredient, "nm", { unknown }));
     return li;
+}
+
+/**
+ * Ingredienserne på opskriften fra en dag (trin 7f, dayRecipe i day-recipe.js): `groups` er [{name, choosable,
+ * empty}] i opskriftens rækkefølge, og `ingredients` dagens linjer. En "vælg selv"-gruppe får "valgt til mandag" og
+ * kun det valgte; er intet valgt, står "Intet fyld valgt til onsdag." med et link til ugeplanen. En rettet mængde
+ * har opskriftens mængde streget over (`original`).
+ */
+export function dayIngredientGroupNodes(groups, ingredients, amountFor, { chosenMark, emptyText, weekUrl, unknown = false }) {
+    const byGroup = new Map();
+    for (const i of ingredients) {
+        const key = i.group ?? "";
+        if (!byGroup.has(key)) byGroup.set(key, []);
+        byGroup.get(key).push(i);
+    }
+    return groups.map((g) => {
+        const wrap = el("div", "grp");
+        if (g.name) {
+            const heading = el("h3", "grp-name", g.name);
+            if (g.choosable) heading.append(" ", el("span", "mk-choose", chosenMark));
+            wrap.append(heading);
+        }
+        if (g.empty) {
+            const p = el("p", "grp-empty", emptyText(g.name) + " ");
+            const link = el("a", "chosen-link", "Vælg på ugeplanen");
+            link.href = weekUrl;
+            p.append(link);
+            wrap.append(p);
+            return wrap;
+        }
+        const ul = el("ul", "ings");
+        for (const i of byGroup.get(g.name) ?? []) {
+            const was = i.original ? amountFor({ ...i, ...i.original }) : "";
+            ul.append(ingredientRow(i, amountFor(i), { className: "ing", unknown, was }));
+        }
+        wrap.append(ul);
+        return wrap;
+    });
 }
 
 /**

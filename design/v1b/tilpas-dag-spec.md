@@ -112,7 +112,7 @@ Mængderne i arket er til **dagens portioner inkl. rester**, og en rettelse send
 
 - Alle mål mindst 44 × 44 (afkrydsningsrækker 52, toggle 64). Kontrast: `--ink-on-tone` på tonerne ≥ 4,5:1; `--peach-ink` på `--surface` 5,4:1; kanten på afkrydsningen 3,3:1.
 - Rigtige formularelementer: `checkbox`, `button[aria-expanded]`, `role="switch"`. Ingen farve alene: rettet = gennemstregning + tekst for skærmlæsere, fjernet = gennemstregning + »Fjernet i dag« + Fortryd, »Vælg fyld« = tekst.
-- Fokus: efter × går fokus til Fortryd på samme linje og omvendt; efter OK tilbage til mængdeknappen; efter Tilføj til den nye linjes mængde.
+- Fokus: efter × går fokus til Fortryd på samme linje og omvendt; efter OK tilbage til mængdeknappen; efter Tilføj til den nye linjes mængde. *I appen (trin 7g) kan en tilføjet linjes mængde ikke rettes, så fokus går til den nye linjes × i stedet.*
 - Statuslinjer for »Sat ind fra …«, »… er gemt/slettet« og »Majs tilføjet.« er `role="status"`.
 - Bevægelse kun på toggle-pilen (180 ms), slået fra ved `prefers-reduced-motion`.
 

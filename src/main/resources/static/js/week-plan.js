@@ -157,10 +157,25 @@ export function leftoverHint(source, day, persons) {
 
 // ---------- Feltet på tavlen ----------
 
+/** Mærkets tekst på feltet (trin 7g). */
+export const MARK_TEXT = { todo: "Vælg fyld", adjusted: "Tilpasset" };
+
+/**
+ * Mærket på en dag med egen ret (trin 7g, tilpas-dag-spec.md 1): "todo" (Vælg fyld, needsChoice), "adjusted"
+ * (Tilpasset) eller null. Har dagen begge, vises kun Vælg fyld. Restedage, ude og tomme dage har intet mærke.
+ */
+export function dayMark(day) {
+    if (!day?.home || !day.recipe || day.leftoversFromDay != null) return null;
+    if (day.needsChoice === true) return "todo";
+    if (day.adjusted === true) return "adjusted";
+    return null;
+}
+
 /**
  * Hvad feltet for en dag viser.
  * kind: "out" (ude), "empty" (hjemme, intet valgt), "recipe" eller "leftovers".
  * title: navnet eller "Rester fra mandag", sub: "rester tirsdag" eller rettens navn ved rester,
+ * mark: "todo" | "adjusted" | null (dayMark),
  * extra: "4 pers." kun når dagen afviger fra husstandens standard, toneId: id'et, rettens farve regnes ud fra
  * (ved rester kildedagens ret, så parret ses med det samme), recipe: retten, hvis billede vises (ved rester
  * kildedagens ret).
@@ -171,13 +186,14 @@ export function tileModel(day, days, defaultPersons) {
     const extra = day.home && day.persons != null && day.persons !== defaultPersons ? `${day.persons} pers.` : null;
     const extraLong = extra ? `, ${day.persons} personer` : "";
     if (!day.home) {
-        return { kind: "out", title: "Ude", sub: null, extra: null, toneId: null, recipe: null, label: `${when}: ude` };
+        return { kind: "out", title: "Ude", sub: null, extra: null, toneId: null, recipe: null, mark: null, label: `${when}: ude` };
     }
     if (day.recipe) {
         const sub = leftoverDaysLabel(day.leftoverDays) || null;
+        const mark = dayMark(day);
         return {
-            kind: "recipe", title: day.recipe.name, sub, extra, toneId: day.recipe.id, recipe: day.recipe,
-            label: `${when}: ${day.recipe.name}${extraLong}${sub ? `, ${sub}` : ""}`,
+            kind: "recipe", title: day.recipe.name, sub, extra, toneId: day.recipe.id, recipe: day.recipe, mark,
+            label: `${when}: ${day.recipe.name}${extraLong}${sub ? `, ${sub}` : ""}${mark ? `, ${MARK_TEXT[mark].toLowerCase()}` : ""}`,
         };
     }
     if (day.leftoversFromDay != null) {
@@ -185,11 +201,11 @@ export function tileModel(day, days, defaultPersons) {
         const title = leftoversFromLabel(day.leftoversFromDay);
         const name = source?.recipe?.name ?? null;
         return {
-            kind: "leftovers", title, sub: name, extra, toneId: source?.recipe?.id ?? null, recipe: source?.recipe ?? null,
+            kind: "leftovers", title, sub: name, extra, toneId: source?.recipe?.id ?? null, recipe: source?.recipe ?? null, mark: null,
             label: `${when}: ${title.toLowerCase()}${name ? `, ${name}` : ""}${extraLong}`,
         };
     }
-    return { kind: "empty", title: "Vælg ret", sub: null, extra, toneId: null, recipe: null, label: `${when}: vælg ret${extraLong}` };
+    return { kind: "empty", title: "Vælg ret", sub: null, extra, toneId: null, recipe: null, mark: null, label: `${when}: vælg ret${extraLong}` };
 }
 
 // ---------- Arket: kladde og ændringer ----------

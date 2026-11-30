@@ -211,6 +211,7 @@ docker compose exec -w /etc/caddy caddy caddy reload --config /etc/caddy/Caddyfi
 - **Caddy kan forbindes uden genstart.** `docker network connect web <caddy-container>` kobler den kørende Caddy på `web` med det samme, så det andet site ikke er nede. Ret alligevel det andet projekts compose (trin 3), så det holder, næste gang containeren bliver oprettet igen.
 - **Ældre Caddy afviser ikke store uploads før appen.** Med `caddy:2.7.6` giver testen med 3 MB `401` (eller appens egen fejl) i stedet for `413`. Appens egen grænse på 1 MB virker stadig. Opdatér det andet projekts Caddy-image, hvis I vil have afvisningen allerede i Caddy.
 - **DNS med wildcard.** Har domænet et wildcard-record hos udbyderen (fx en parkeringsside), har resolvere måske gemt det gamle svar i op til en time. Browseren viser så "Din forbindelse er ikke privat", fordi parkeringssiden ikke har et certifikat til underdomænet. Klik ikke forbi advarslen. Prøv på telefonen uden wifi, eller vent, til svaret udløber (`dig mad.example.dk` viser, hvor mange sekunder der er tilbage).
+- **Den fælles Caddyfile kan miste RRhub-blokken.** Bliver Caddyfilen skrevet om fra et andet projekt, forsvinder blokken fra `deploy/Caddyfile.rrhub` let, og siden giver en TLS-fejl. Tjek efter hver ændring, at blokken er der: tag en kopi af filen, sæt blokken ind igen, kør `caddy validate` og derefter `caddy reload` (ingen genstart).
 - **1 GB RAM.** Byg og to Java-apps kan ikke være der uden swap. Sådan oprettes 2 GB swap (som root):
 
   ```

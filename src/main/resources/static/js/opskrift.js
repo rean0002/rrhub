@@ -19,6 +19,7 @@
 import {
     $, el, icon, api, PageError, requireLogin, showPageError, favoriteButton, toneClass, persText,
     stepTextNode, ingredientRow, ingredientGroupNodes, componentGroupNode, fromLabel, createStaleView,
+    dayIngredientGroupNodes,
 } from "./recipe-ui.js";
 import { createPageCache, showFromCache } from "./page-cache.js";
 import { prepareImage, uploadImage, fetchImageUrl, cachedImageUrl, THUMB } from "./recipe-image.js";
@@ -26,12 +27,27 @@ import {
     groupsOf, stepParts, linkedIngredients, withComponents, viewAmount, componentMeta, stepAmountFor,
 } from "./recipe-steps.js";
 import { createCookMode } from "./cook-mode.js";
+import { formatAmount } from "./amount.js";
+import { DAY_NAMES } from "./week-plan.js";
+import {
+    dayFromParam, dayRecipe, dayNote, dayPortionsText, chosenMark, emptyChoiceText, dayCacheName,
+} from "./day-recipe.js";
 
 const MIN_PERSONS = 1;
 const MAX_PERSONS = 50;
 
 let recipe = null;
 let persons = 4;
+/**
+ * Opskriften fra en dag (trin 7f, ?dato=2026-11-16): `dayRef` er {date, weekStart, dayOfWeek} fra adressen, `day`
+ * svaret fra GET /api/weeks/{uge}/days/{dag}, og `dv` dagens version (dayRecipe i day-recipe.js), eller null, når
+ * dagen ikke (længere) har denne ret. Så vises opskriften som uden dag.
+ */
+let dayRef = null;
+let day = null;
+let dv = null;
+/** Dagen kunne ikke hentes (ikke 404): opskriften vises uden dag med en kort besked. */
+let dayFailed = false;
 let view = null; // withComponents(recipe): flad trinliste med del-opskrifternes trin sat ind (trin 6i)
 let steps = [];
 let cook = null;
@@ -44,7 +60,9 @@ let stale = null;
 
 // ---------- Portioner, husket pr. opskrift ----------
 
-const storageKey = (id) => `rrhub.persons.${id}`;
+const storageKey = (id) => (dv ? `rrhub.persons.${id}.${dayRef.date}` : `rrhub.persons.${id}`);
+/** Portionerne, siden starter med: dagens personer inkl. rester fra en dag, ellers opskriftens. */
+const defaultPersons = () => (dv ? dv.total : recipe.servings);
 
 function readPersons(id, fallback) {
     try {
@@ -56,16 +74,18 @@ function readPersons(id, fallback) {
 
 function savePersons(id, n) {
     try {
-        if (n === recipe.servings) sessionStorage.removeItem(storageKey(id));
+        if (n === defaultPersons()) sessionStorage.removeItem(storageKey(id));
         else sessionStorage.setItem(storageKey(id), String(n));
     } catch { /* ignoreres: valget huskes bare ikke */ }
 }
 
 /** Opskrifter til flere end 50 kan stadig vises med deres eget antal. */
-const maxPersons = () => Math.max(MAX_PERSONS, recipe?.servings ?? 0);
+const maxPersons = () => Math.max(MAX_PERSONS, recipe?.servings ?? 0, dv?.total ?? 0);
 
 /** Mængden til det valgte antal personer; del-opskriftens ingredienser også gange antal portioner (viewAmount). */
 const amountFor = (ingredient) => viewAmount(ingredient, recipe.servings, persons);
+/** Opskriften, siden viser: dagens version fra en dag, ellers opskriften selv. */
+const shown = () => dv?.recipe ?? recipe;
 
 // ---------- Forside ----------
 
@@ -248,7 +268,7 @@ function renderPortions() {
     const out = $("persons");
     out.replaceChildren(document.createTextNode(persons + " "), el("span", "add", "pers."));
     document.querySelectorAll(".pers-add").forEach((n) => { n.textContent = persText(persons); });
-    $("scaled-from").textContent = `Opskriften er til ${recipe.servings}`;
+    $("scaled-from").textContent = portionsNote();
     $("minus").disabled = persons <= MIN_PERSONS;
     $("plus").disabled = persons >= maxPersons();
 }
@@ -261,18 +281,87 @@ function setPersons(n) {
     renderPortions();
     renderIngredients();
     renderSteps();
+    renderDayNote();
 }
+
+/** Underlinjen ved portionerne: "2 mandag og 2 rester tirsdag" fra en dag med rester, ellers "Opskriften er til 4". */
+const portionsNote = () => (dv && dayPortionsText(day)) || `Opskriften er til ${recipe.servings}`;
+
+// ---------- Fra en dag (trin 7f) ----------
+
+/**
+ * "Tilpasset til mandag" under forsiden med en kort liste over ændringerne og linket "Se opskriften uden
+ * tilpasning"; på en restedag "Rester fra mandag" over. Mængderne følger portionerne.
+ */
+function renderDayNote() {
+    const box = $("day-note");
+    // Fra en dag, men uden dagens version: dagen kunne ikke hentes, eller den har ikke (længere) retten
+    if (dayRef && !dv) {
+        const name = DAY_NAMES[dayRef.dayOfWeek - 1];
+        const text = dayFailed
+            ? "Dagens tilpasning kunne ikke hentes. Opskriften vises uden."
+            : `${name[0].toUpperCase()}${name.slice(1)} har ikke længere denne ret.`;
+        const p = el("p", null, text);
+        box.removeAttribute("aria-labelledby");
+        box.replaceChildren(p);
+        box.hidden = false;
+        return;
+    }
+    const note = dv ? dayNote(day, (line) => formatAmount(line, dv.total, persons)) : null;
+    if (!note || (!note.title && !note.leftoverTitle)) {
+        box.hidden = true;
+        box.replaceChildren();
+        return;
+    }
+    const nodes = [];
+    if (note.leftoverTitle) nodes.push(el("h2", null, note.leftoverTitle));
+    if (note.title) nodes.push(el("h2", null, note.title));
+    if (note.lines.length) {
+        const ul = el("ul");
+        for (const parts of note.lines) {
+            const li = el("li");
+            for (const part of parts) li.append(part.strong ? el("b", null, part.text) : document.createTextNode(part.text));
+            ul.append(li);
+        }
+        nodes.push(ul);
+    }
+    if (day.adjusted) {
+        const link = el("a", "chosen-link", "Se opskriften uden tilpasning");
+        link.href = `/opskrift.html?id=${encodeURIComponent(recipe.id)}`;
+        nodes.push(link);
+    }
+    box.setAttribute("aria-labelledby", "day-note-h");
+    nodes.find((n) => n.tagName === "H2").id = "day-note-h";
+    box.replaceChildren(...nodes);
+    box.hidden = false;
+}
+
+/** Ugeplanen for dagens uge (link fra en tom "vælg selv"-gruppe og tilbage-knappen). */
+const weekUrl = () => `/ugeplan.html?uge=${dayRef.weekStart}`;
 
 // ---------- Ingredienser ----------
 
+/** Ingrediensgrupperne (opskriften og "Find frem" i kogetilstanden): fra en dag med dagens markeringer. */
+function ingredientNodes({ unknown = false } = {}) {
+    if (!dv) return ingredientGroupNodes(groupsOf(view.ingredients), amountFor, { unknown });
+    return dayIngredientGroupNodes(dv.groups, view.ingredients, amountFor, {
+        chosenMark: chosenMark(dv.dayName),
+        emptyText: (group) => emptyChoiceText(group, dv.dayName),
+        weekUrl: weekUrl(),
+        unknown,
+    });
+}
+
 function renderIngredients() {
-    const nodes = ingredientGroupNodes(groupsOf(view.ingredients), amountFor, { unknown: true });
+    const nodes = ingredientNodes({ unknown: true });
     // Del-opskrifterne som grupper efter rettens egne, med link til dem (trin 6i). Deres ukendte varer tjekkes på
     // del-opskriften selv, så "ukendt vare" står ikke her
     for (const c of view.components) {
         nodes.push(componentGroupNode(c, amountFor, componentMeta(c, recipe.servings, persons), { link: true }));
     }
-    if (nodes.length === 0) nodes.push(el("p", "state", "Opskriften har ingen ingredienser endnu."));
+    if (nodes.length === 0) {
+        nodes.push(el("p", "state", dv ? "Ingen ingredienser i dag." : "Opskriften har ingen ingredienser endnu."));
+    }
     $("ingredients").replaceChildren(...nodes);
 }
 
@@ -322,18 +411,32 @@ async function loadRecipe(id) {
     return response.json();
 }
 
-/** Tegner opskriften (fra serveren eller fra cachen). Kan kaldes igen med friske data. */
-function showRecipe(data) {
+/** Dagen fra ugeplanen (trin 7f). 404 (dagen er ikke hjemme længere) giver null, så opskriften vises uden dag. */
+async function loadDay() {
+    const response = await api(`/api/weeks/${dayRef.weekStart}/days/${dayRef.dayOfWeek}`);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Dagen kunne ikke hentes. Prøv igen om lidt.");
+    return response.json();
+}
+
+/**
+ * Tegner opskriften (fra serveren eller fra cachen). Kan kaldes igen med friske data. Med `dayData` (fra en dag)
+ * vises dagens version, hvis dagen stadig har retten.
+ */
+function showRecipe(data, dayData = null) {
     recipe = data;
     recipe.ingredients ??= [];
-    view = withComponents(recipe);
+    day = dayData;
+    dv = dayData ? dayRecipe(recipe, dayData) : null;
+    view = withComponents(shown());
     steps = view.steps;
-    persons = readPersons(recipe.id, recipe.servings);
+    persons = readPersons(recipe.id, defaultPersons());
     renderHead();
     renderPortions();
     renderIngredients();
     renderSteps();
     renderTips();
+    renderDayNote();
     $("loading").hidden = true;
     $("content").hidden = false;
 }
@@ -345,13 +448,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
 
+    dayRef = dayFromParam(new URLSearchParams(location.search).get("dato"));
+    if (dayRef) {
+        const back = $("content").querySelector(".hero-bar > .float-btn");
+        back.href = weekUrl();
+        back.setAttribute("aria-label", "Tilbage til ugeplanen");
+    }
+    // Fra en dag gemmes opskriften og dagen sammen under deres egen nøgle, så de aldrig blandes med opskriften alene
+    const cacheKey = dayRef ? dayCacheName(id, dayRef.date) : cacheName(id);
+    const unpack = (data) => (dayRef ? data : { recipe: data, day: null });
+
     // Sidst sete udgave med det samme, før Clerk er klar. Den kan læses, men ikke bruges, til den friske er hentet
     stale = createStaleView($("content"), $("cache-status"));
-    showFromCache(pageCache, cacheName(id), {
-        valid: (data) => data?.id === Number(id),
-        show: ({ data, savedAt }) => {
+    showFromCache(pageCache, cacheKey, {
+        valid: (data) => (dayRef ? data?.recipe?.id === Number(id) && (data.day === null || data.day?.date === dayRef.date)
+            : data?.id === Number(id)),
+        show: ({ data: stored, savedAt }) => {
+            const { recipe: data, day: dayData } = unpack(stored);
             stale.showCached(savedAt);
-            showRecipe(data);
+            showRecipe(data, dayData);
             showPhoto(null, { pending: data.imageVersion != null });
             quickPhoto = showPhotoFromCache(data);
         },
@@ -368,17 +483,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!(await requireLogin({ onClerkError: () => stale.showFailed() }))) return;
 
     let fresh;
+    let freshDay = null;
     try {
-        fresh = await loadRecipe(id);
+        // Kan dagen ikke hentes, vises opskriften alligevel (uden dagens version og med en kort besked)
+        const dayPromise = dayRef ? loadDay().catch((err) => {
+            if (err instanceof PageError || err.name === "AbortError") throw err;
+            dayFailed = true;
+            return null;
+        }) : null;
+        [fresh, freshDay] = await Promise.all([loadRecipe(id), dayPromise]);
     } catch (err) {
         if (err instanceof PageError) return;
-        if (err.message.startsWith("Opskriften findes ikke")) pageCache.remove(cacheName(id));
+        if (err.message.startsWith("Opskriften findes ikke")) pageCache.remove(cacheKey);
         else if (stale.showFailed()) return;
         showPageError(err.message);
         return;
     }
-    pageCache.write(cacheName(id), fresh, { max: CACHED_RECIPES });
-    showRecipe(fresh);
+    if (dayRef && !dayFailed) pageCache.write(cacheKey, { recipe: fresh, day: freshDay }, { max: CACHED_RECIPES });
+    else pageCache.write(cacheName(id), fresh, { max: CACHED_RECIPES });
+    showRecipe(fresh, freshDay);
     stale.showFresh();
     loadPhoto();
     $("cam").addEventListener("click", () => $("cam-input").click());
@@ -410,6 +533,10 @@ function setUpCooking() {
         recipe,
         view,
         amountFor,
+        // Fra en dag (trin 7f): samme version som opskriften, "Tilpasset til mandag" på start og samme "Find frem"
+        dayLabel: dv ? (day.adjusted ? `Tilpasset til ${dv.dayName}` : (dv.leftover ? `Rester fra ${dv.dayName}` : null)) : null,
+        portionsNote,
+        ingredientNodes: () => ingredientNodes(),
         getPersons: () => persons,
         setPersons,
         limits: () => ({ min: MIN_PERSONS, max: maxPersons() }),

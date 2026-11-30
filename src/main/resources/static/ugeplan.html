@@ -77,7 +77,7 @@
     </div>
 </footer>
 
-<!-- Arket for en dag: hjemme/ude, personer, rester og ret-vælgeren (ugeplan.js fylder det) -->
+<!-- Arket for en dag: hjemme/ude, personer, den valgte ret med fyld og tilpasning, rester og ret-vælgeren (ugeplan.js fylder det) -->
 <dialog class="sheet day-sheet" id="day-sheet" aria-labelledby="day-sheet-h">
     <div class="sheet-head">
         <h2 id="day-sheet-h"></h2>
@@ -106,6 +106,10 @@
         <div id="home-part">
             <!-- Den valgte ret: link til opskriften og "Fjern" -->
             <div id="chosen" class="chosen" hidden></div>
+
+            <!-- "Vælg fyld" og "Tilpas til i dag" (trin 7g): ændrer kun kladden; Gem sender alt på én gang -->
+            <div id="adjust-part" hidden></div>
+            <p class="sr-only" id="adj-live" aria-live="polite"></p>
 
             <div id="leftover-opts" class="leftover-opts"></div>
 

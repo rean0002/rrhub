@@ -48,6 +48,8 @@ const svg = (name) => icon(null, ...ICON[name]);
 /**
  * ctx: {recipe, view (withComponents i recipe-steps.js: flad trinliste med del-opskrifternes trin), amountFor(ingredient),
  * getPersons(), setPersons(n), limits() -> {min, max}, onOpen(), onClose(), onTimerBanner(shown)}.
+ * Fra en dag (trin 7f) også dayLabel ("Tilpasset til mandag" på start), portionsNote() ("2 mandag og 2 rester
+ * tirsdag") og ingredientNodes() (samme grupper som opskriften til "Find frem"). `view` er så dagens version.
  *
  * Del-opskrifter (trin 6i): trinene tælles samlet ("Trin 4 af 7"). Et trin fra en del-opskrift har dens navn over
  * overskriften, og "Til dette trin" og de resterende streger i fremskridtet står på dens farve. "Find frem" viser
@@ -267,7 +269,7 @@ export function createCookMode(ctx) {
         const wrap = el("div", "portions");
         const label = el("span", "lbl", "Portioner");
         label.id = `${prefix}-lbl`;
-        label.append(el("small", null, `Opskriften er til ${recipe.servings}`));
+        label.append(el("small", null, ctx.portionsNote?.() ?? `Opskriften er til ${recipe.servings}`));
         const stepper = el("div", "stepper");
         stepper.setAttribute("role", "group");
         stepper.setAttribute("aria-labelledby", label.id);
@@ -311,6 +313,7 @@ export function createCookMode(ctx) {
         const persAdd = el("span", "add");
         h.append(document.createTextNode(recipe.name + ", "), persAdd);
         flat.append(h, el("p", "meta", `${total} trin, ét ad gangen`));
+        if (ctx.dayLabel) flat.append(el("p", "cook-day", ctx.dayLabel));
 
         const cols = el("div", "start-cols");
         const left = el("div");
@@ -336,7 +339,7 @@ export function createCookMode(ctx) {
             persAdd.textContent = persText(n);
             if (note) note.textContent = `Alt til ${n} personer. Mængderne står også ved hvert trin.`;
             if (list) {
-                list.replaceChildren(...ingredientGroupNodes(groupsOf(view.ingredients), ctx.amountFor),
+                list.replaceChildren(...(ctx.ingredientNodes?.() ?? ingredientGroupNodes(groupsOf(view.ingredients), ctx.amountFor)),
                     ...view.components.map((c) => componentGroupNode(c, ctx.amountFor,
                         componentMeta(c, recipe.servings, n))));
             }

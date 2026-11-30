@@ -70,6 +70,8 @@ const ASSETS = [
     "/js/cook-mode.js",
     "/js/cook-timer-ui.js",
     "/js/cook-timers.js",
+    "/js/day-adjust.js",
+    "/js/day-recipe.js",
     "/js/indkoebsliste.js",
     "/js/login.js",
     "/js/opskrift-formular.js",

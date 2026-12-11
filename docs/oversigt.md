@@ -12,7 +12,7 @@ Startside for dokumentationen af RRhub og modulet Madplan. Alle diagrammer er Me
 | [[arkitektur]] | Systemet, lagene, pakkerne, sikkerhed og teknologier |
 | [[sekvensdiagrammer]] | Login, alternativt navn, tolkning og afkrydsning trin for trin |
 
-Oplægget står i [[BRIEF]], og opstart og "Hvad der virker nu" står i README.md.
+Oplægget står i [[BRIEF]], og opstart står i README.md. Hvad hvert trin har tilføjet, står i [[udviklingslog]], og migrationer og databasetests står i [[udvikling]].
 
 ## Holdes opdateret
 

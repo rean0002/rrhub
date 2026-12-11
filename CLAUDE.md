@@ -2,7 +2,7 @@
 
 RRhub: an app hub for a two-person household, with modules behind one login. First module: meal planner (recipes, weekly plan, shopping list, v2 budget). **Read `BRIEF.md` first** (problem, users, features per version, decisions).
 
-Status: building v1 one step at a time from the build plan in `docs/plan-v1.md` (also the data model); README's "Hvad der virker nu" lists finished steps. Mobile mockups are in `design/`.
+Status: building v1 one step at a time from the build plan in `docs/plan-v1.md` (also the data model); `docs/udviklingslog.md` lists what each finished step added (newest first); README keeps only a short feature list for visitors, so update it only when a step adds a feature worth listing. Migrations and database tests are in `docs/udvikling.md`. Mobile mockups are in `design/`.
 
 ## Stack (decided)
 

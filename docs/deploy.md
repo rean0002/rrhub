@@ -259,7 +259,7 @@ Fra Mac'en, når ændringen er på `main`. `src` og `database` slettes først, s
 git archive --format=tar main | ssh bruger@1.2.3.4 'cd ~/rrhub && rm -rf src database deploy docs && tar -x -C ~/rrhub'
 ```
 
-På serveren. Har ændringen en ny migration i `database/migrations/`, så tag en backup og kør den først (se README). Er den natlige backup sat op, kan `sudo systemctl start rrhub-backup.service` bruges i stedet for `pg_dump`-linjen nedenfor; så bliver backuppen også krypteret og lagt i B2:
+På serveren. Har ændringen en ny migration i `database/migrations/`, så tag en backup og kør den først (se [udvikling.md](udvikling.md)). Er den natlige backup sat op, kan `sudo systemctl start rrhub-backup.service` bruges i stedet for `pg_dump`-linjen nedenfor; så bliver backuppen også krypteret og lagt i B2:
 
 ```
 cd ~/rrhub

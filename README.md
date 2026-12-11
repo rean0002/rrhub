@@ -51,6 +51,10 @@ Skærmbillederne er fra en demo med opdigtede opskrifter. Madfotos fra [Unsplash
 - At to personer, der bruger appen samtidig, kræver, at man tænker over låsning og over, hvad der sker, når to ændringer kommer på samme tid.
 - At sætte en app i drift med HTTPS, backup og en gendannelse, der faktisk er afprøvet.
 
+## Udviklet med AI
+
+Projektet er udviklet i samarbejde med AI-værktøjer, primært [Claude Code](https://claude.com/claude-code). Jeg har stået for idé, krav og beslutninger, og AI-værktøjerne har hjulpet med at planlægge, skrive, teste og gennemgå koden.
+
 ## Start lokalt
 
 Kræver Docker. Maven og Java behøver ikke være installeret.

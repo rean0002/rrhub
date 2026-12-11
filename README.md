@@ -4,6 +4,25 @@ En lille app-hub til to personer, der deler en husstand. Hvert program er et mod
 
 Bygget med Java 21, Spring Boot 3, PostgreSQL 16 og almindelig HTML/CSS/JavaScript. Planen for version 1 står i [docs/plan-v1.md](docs/plan-v1.md).
 
+## Skærmbilleder
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/ugeplan.jpg" width="200" alt="Ugeplanen med en ret pr. dag og rester fra mandag om onsdagen"></td>
+    <td><img src="docs/screenshots/opskrifter.jpg" width="200" alt="Opskriftslisten med søgning og favoritter"></td>
+    <td><img src="docs/screenshots/opskrift.jpg" width="200" alt="En opskrift med portioner og ingredienser i grupper"></td>
+    <td><img src="docs/screenshots/indkoebsliste.jpg" width="200" alt="Indkøbslisten samlet fra ugens retter og sorteret efter butikkens afdelinger"></td>
+  </tr>
+  <tr>
+    <td>Ugeplan</td>
+    <td>Opskrifter</td>
+    <td>Opskrift</td>
+    <td>Indkøbsliste</td>
+  </tr>
+</table>
+
+Skærmbillederne er fra en demo med opdigtede opskrifter. Madfotos fra [Unsplash](https://unsplash.com) af Ben Lei, Caroline Attwood, Svitlana, Cala, Luna Hu og Nick Nice.
+
 ## Start lokalt
 
 Kræver Docker. Maven og Java behøver ikke være installeret.
